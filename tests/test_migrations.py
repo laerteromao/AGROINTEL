@@ -44,6 +44,8 @@ class MigrationTests(unittest.TestCase):
             database._run_migration(db, database.SCHEMA_V11, 11)
         if version >= 12:
             database._run_migration(db, database.SCHEMA_V12, 12)
+        if version >= 13:
+            database._run_migration(db, database.SCHEMA_V13, 13)
         db.close()
 
     def upgrade(self):
@@ -53,14 +55,14 @@ class MigrationTests(unittest.TestCase):
 
     def test_fresh_database_reaches_v11(self):
         report = self.upgrade()
-        self.assertEqual(report["schema_version"], 12)
+        self.assertEqual(report["schema_version"], 13)
         self.assertEqual(report["integrity"], "ok")
         self.assertEqual(report["foreign_key_violations"], [])
 
     def test_v1_database_upgrades_to_v12(self):
         self.make_database_at(1)
         report = self.upgrade()
-        self.assertEqual(report["schema_version"], 12)
+        self.assertEqual(report["schema_version"], 13)
         with sqlite3.connect(self.path) as db:
             columns = {row[1] for row in db.execute("PRAGMA table_info(reports)")}
             self.assertIn("document_sha256", columns)
@@ -70,7 +72,7 @@ class MigrationTests(unittest.TestCase):
     def test_v2_database_upgrades_to_v12(self):
         self.make_database_at(2)
         report = self.upgrade()
-        self.assertEqual(report["schema_version"], 12)
+        self.assertEqual(report["schema_version"], 13)
         with sqlite3.connect(self.path) as db:
             names = {row[0] for row in db.execute(
                 "SELECT name FROM sqlite_master WHERE type='trigger'"
@@ -80,7 +82,7 @@ class MigrationTests(unittest.TestCase):
     def test_v3_database_upgrades_to_v12(self):
         self.make_database_at(3)
         report = self.upgrade()
-        self.assertEqual(report["schema_version"], 12)
+        self.assertEqual(report["schema_version"], 13)
         with sqlite3.connect(self.path) as db:
             names = {row[0] for row in db.execute(
                 "SELECT name FROM sqlite_master WHERE type='trigger'"
@@ -90,7 +92,7 @@ class MigrationTests(unittest.TestCase):
     def test_v4_database_upgrades_to_v12(self):
         self.make_database_at(4)
         report = self.upgrade()
-        self.assertEqual(report["schema_version"], 12)
+        self.assertEqual(report["schema_version"], 13)
         with sqlite3.connect(self.path) as db:
             columns = {row[1] for row in db.execute("PRAGMA table_info(reports)")}
             self.assertIn("document_storage_key", columns)
@@ -108,7 +110,7 @@ class MigrationTests(unittest.TestCase):
                 id,report_id,sample_id,original_parameter_label,original_value_text
             ) VALUES('result','report','sample','P','12')""")
         report = self.upgrade()
-        self.assertEqual(report["schema_version"], 12)
+        self.assertEqual(report["schema_version"], 13)
         self.assertEqual(report["integrity"], "ok")
         self.assertEqual(report["foreign_key_violations"], [])
         with sqlite3.connect(self.path) as db:
@@ -126,7 +128,7 @@ class MigrationTests(unittest.TestCase):
     def test_v6_database_upgrades_to_v12_catalog(self):
         self.make_database_at(6)
         report = self.upgrade()
-        self.assertEqual(report["schema_version"], 12)
+        self.assertEqual(report["schema_version"], 13)
         self.assertEqual(report["integrity"], "ok")
         self.assertEqual(report["foreign_key_violations"], [])
         with sqlite3.connect(self.path) as db:
@@ -149,14 +151,14 @@ class MigrationTests(unittest.TestCase):
         self.make_database_at(7)
         self.upgrade()
         with sqlite3.connect(self.path) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 12)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 13)
             names={row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             self.assertIn("lab_result_catalog_links", names)
 
     def test_v8_database_upgrades_to_v12_normalization_tables(self):
         self.make_database_at(8)
         report=self.upgrade()
-        self.assertEqual(report["schema_version"], 12)
+        self.assertEqual(report["schema_version"], 13)
         self.assertEqual(report["integrity"],"ok")
         with sqlite3.connect(self.path) as db:
             names={row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -165,7 +167,7 @@ class MigrationTests(unittest.TestCase):
     def test_v9_database_upgrades_to_v12_source_review_history(self):
         self.make_database_at(9)
         report = self.upgrade()
-        self.assertEqual(report["schema_version"], 12)
+        self.assertEqual(report["schema_version"], 13)
         self.assertEqual(report["integrity"], "ok")
         self.assertEqual(report["foreign_key_violations"], [])
         with sqlite3.connect(self.path) as db:
@@ -185,7 +187,7 @@ class MigrationTests(unittest.TestCase):
                 id,matrix_id,parameter_id,method_id,input_unit_id,source_id,status
             ) VALUES('comp','m','p','met','u','src','approved')""")
         report = self.upgrade()
-        self.assertEqual(report["schema_version"], 12)
+        self.assertEqual(report["schema_version"], 13)
         self.assertEqual(report["integrity"], "ok")
         with sqlite3.connect(self.path) as db:
             self.assertEqual(db.execute("SELECT status FROM matrices WHERE id='m'").fetchone()[0], "under_review")
@@ -219,7 +221,7 @@ class MigrationTests(unittest.TestCase):
     def test_v11_database_upgrades_to_v12_with_version_lineage(self):
         self.make_database_at(11)
         report = self.upgrade()
-        self.assertEqual(report["schema_version"], 12)
+        self.assertEqual(report["schema_version"], 13)
         self.assertEqual(report["integrity"], "ok")
         self.assertEqual(report["foreign_key_violations"], [])
         with sqlite3.connect(self.path) as db:
@@ -233,6 +235,23 @@ class MigrationTests(unittest.TestCase):
             self.assertIn("trg_matrix_successor_valid", triggers)
             self.assertIn("trg_compatibility_lineage_immutable", triggers)
 
+
+
+    def test_v12_database_upgrades_to_v13_metadata_audit(self):
+        self.make_database_at(12)
+        report = self.upgrade()
+        self.assertEqual(report["schema_version"], 13)
+        self.assertEqual(report["integrity"], "ok")
+        self.assertEqual(report["foreign_key_violations"], [])
+        with sqlite3.connect(self.path) as db:
+            names = {row[0] for row in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )}
+            self.assertIn("catalog_item_metadata_reviews", names)
+            triggers = {row[0] for row in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='trigger'"
+            )}
+            self.assertIn("trg_compatibility_metadata_edit_history", triggers)
 
 if __name__ == "__main__":
     unittest.main()
