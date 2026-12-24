@@ -11,8 +11,8 @@ from .services import new_id
 MAX_DOCUMENT_BYTES = 20 * 1024 * 1024
 ALLOWED_SIGNATURES = {
     "application/pdf": (b"%PDF-", ".pdf"),
-    "image/png": (b"\\x89PNG\\r\\n\\x1a\\n", ".png"),
-    "image/jpeg": (b"\\xff\\xd8\\xff", ".jpg"),
+    "image/png": (b"\x89PNG\r\n\x1a\n", ".png"),
+    "image/jpeg": (b"\xff\xd8\xff", ".jpg"),
 }
 
 
@@ -96,7 +96,7 @@ def read_report_document(org_id, report_id):
     if not row or not row["document_storage_key"]:
         raise FileNotFoundError("Documento original não encontrado.")
     key = row["document_storage_key"]
-    if not re.fullmatch(r"[0-9a-f]{32}\\.(pdf|png|jpg)", key):
+    if not re.fullmatch(r"[0-9a-f]{32}\.(pdf|png|jpg)", key):
         raise ValueError("Chave de armazenamento inválida.")
     root = document_root()
     path = (root / key).resolve()
