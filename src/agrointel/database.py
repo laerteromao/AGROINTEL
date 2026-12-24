@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -60,6 +60,9 @@ def initialize_database():
             version = 7
         if version < 8:
             _run_migration(db, SCHEMA_V8, 8)
+            version = 8
+        if version < 9:
+            _run_migration(db, SCHEMA_V9, 9)
     return path
 
 SCHEMA_V1 = """
@@ -401,4 +404,65 @@ WHEN NOT EXISTS (
  WHERE ac.id=NEW.compatibility_id AND ac.version_number=NEW.compatibility_version
 )
 BEGIN SELECT RAISE(ABORT,'catalog compatibility version mismatch'); END;
+"""
+
+
+SCHEMA_V9 = """
+-- Regras de conversão explícitas; nenhum código/fórmula executável é armazenado.
+CREATE TABLE unit_conversion_rules(
+ id TEXT PRIMARY KEY,
+ source_unit_id TEXT NOT NULL REFERENCES measurement_units(id) ON DELETE RESTRICT,
+ target_unit_id TEXT NOT NULL REFERENCES measurement_units(id) ON DELETE RESTRICT,
+ factor_decimal TEXT NOT NULL,
+ offset_decimal TEXT NOT NULL DEFAULT '0',
+ source_id TEXT NOT NULL REFERENCES technical_sources(id) ON DELETE RESTRICT,
+ version_number INTEGER NOT NULL DEFAULT 1 CHECK(version_number>0),
+ status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','approved','rejected','suspended','obsolete')),
+ reviewer_label TEXT,
+ reviewed_at TEXT,
+ valid_from TEXT,
+ valid_until TEXT,
+ reason TEXT NOT NULL CHECK(length(trim(reason))>0),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(valid_until IS NULL OR valid_from IS NULL OR valid_until>=valid_from),
+ UNIQUE(source_unit_id,target_unit_id,version_number)
+);
+CREATE TABLE lab_result_normalizations(
+ id TEXT PRIMARY KEY,
+ organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
+ lab_result_id TEXT NOT NULL REFERENCES lab_results(id) ON DELETE RESTRICT,
+ catalog_link_id TEXT NOT NULL REFERENCES lab_result_catalog_links(id) ON DELETE RESTRICT,
+ conversion_rule_id TEXT REFERENCES unit_conversion_rules(id) ON DELETE RESTRICT,
+ conversion_rule_version INTEGER,
+ original_value_text TEXT NOT NULL,
+ original_unit_text TEXT,
+ normalized_value_decimal TEXT NOT NULL,
+ normalized_unit_id TEXT NOT NULL REFERENCES measurement_units(id) ON DELETE RESTRICT,
+ status TEXT NOT NULL DEFAULT 'pending_review' CHECK(status IN ('pending_review','approved','rejected','superseded')),
+ reviewer_label TEXT,
+ reviewed_at TEXT,
+ reason TEXT NOT NULL CHECK(length(trim(reason))>0),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK((conversion_rule_id IS NULL AND conversion_rule_version IS NULL) OR
+       (conversion_rule_id IS NOT NULL AND conversion_rule_version IS NOT NULL))
+);
+CREATE UNIQUE INDEX idx_normalization_one_active
+ ON lab_result_normalizations(lab_result_id)
+ WHERE status IN ('pending_review','approved');
+CREATE INDEX idx_normalizations_org ON lab_result_normalizations(organization_id,lab_result_id);
+CREATE TRIGGER trg_normalization_scope_insert
+BEFORE INSERT ON lab_result_normalizations
+WHEN NOT EXISTS (
+ SELECT 1 FROM lab_result_catalog_links l
+ WHERE l.id=NEW.catalog_link_id AND l.lab_result_id=NEW.lab_result_id
+ AND l.organization_id=NEW.organization_id AND l.status='approved'
+)
+BEGIN SELECT RAISE(ABORT,'normalization requires approved catalog link in same organization'); END;
+CREATE TRIGGER trg_normalization_rule_version_insert
+BEFORE INSERT ON lab_result_normalizations
+WHEN NEW.conversion_rule_id IS NOT NULL AND NOT EXISTS (
+ SELECT 1 FROM unit_conversion_rules cr
+ WHERE cr.id=NEW.conversion_rule_id AND cr.version_number=NEW.conversion_rule_version
+)
+BEGIN SELECT RAISE(ABORT,'conversion rule version mismatch'); END;
 """
