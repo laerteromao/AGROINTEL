@@ -17,7 +17,7 @@
 - Testes automatizados iniciais.
 
 ## Ainda não implementado
-Autenticação, autorização, isolamento multi-organização completo, importação/retificação de laudos, catálogo validado de matriz/parâmetro/método/unidade, motor de cálculo, referências regionais aprovadas, diagnósticos, recomendações, operações, criptografia, LGPD operacional e restauração testada.
+Autenticação e autorização; isolamento multi-organização completo; importação automatizada de laudos (PDF/OCR/Excel); catálogo validado de matriz/parâmetro/método/unidade; motor de cálculo; referências regionais aprovadas; diagnósticos; recomendações; operações; criptografia em repouso; LGPD operacional e validação de restauração em ambiente operacional. A retificação documental manual já está implementada, mas não equivale à validação da autenticidade do documento.
 
 ## Instalação (Windows)
 ```powershell
