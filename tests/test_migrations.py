@@ -55,13 +55,13 @@ class MigrationTests(unittest.TestCase):
             database.initialize_database()
             return database.integrity_report()
 
-    def test_fresh_database_reaches_v14(self):
+    def test_fresh_database_reaches_v15(self):
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 15)
         self.assertEqual(report["integrity"], "ok")
         self.assertEqual(report["foreign_key_violations"], [])
 
-    def test_v1_database_upgrades_to_v14(self):
+    def test_v1_database_upgrades_to_v15(self):
         self.make_database_at(1)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 15)
@@ -71,7 +71,7 @@ class MigrationTests(unittest.TestCase):
             self.assertIn("document_storage_key", columns)
             self.assertIn("document_size_bytes", columns)
 
-    def test_v2_database_upgrades_to_v14(self):
+    def test_v2_database_upgrades_to_v15(self):
         self.make_database_at(2)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 15)
@@ -81,7 +81,7 @@ class MigrationTests(unittest.TestCase):
             )}
             self.assertIn("trg_report_sample_protect_results_delete", names)
 
-    def test_v3_database_upgrades_to_v14(self):
+    def test_v3_database_upgrades_to_v15(self):
         self.make_database_at(3)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 15)
@@ -91,7 +91,7 @@ class MigrationTests(unittest.TestCase):
             )}
             self.assertIn("trg_lab_result_sample_required_insert", names)
 
-    def test_v4_database_upgrades_to_v14(self):
+    def test_v4_database_upgrades_to_v15(self):
         self.make_database_at(4)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 15)
@@ -101,7 +101,7 @@ class MigrationTests(unittest.TestCase):
             self.assertIn("document_size_bytes", columns)
 
 
-    def test_v5_database_upgrades_to_v14_and_backfills_report_results(self):
+    def test_v5_database_upgrades_to_v15_and_backfills_report_results(self):
         self.make_database_at(5)
         with sqlite3.connect(self.path) as db:
             db.execute("INSERT INTO organizations(id,name) VALUES('org','Org')")
@@ -127,7 +127,7 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(result_revision, revision[0])
 
 
-    def test_v6_database_upgrades_to_v14_catalog(self):
+    def test_v6_database_upgrades_to_v15_catalog(self):
         self.make_database_at(6)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 15)
@@ -149,7 +149,7 @@ class MigrationTests(unittest.TestCase):
                               VALUES('m2','soil','Solo duplicado','approved')""")
             db.rollback()
 
-    def test_v7_database_upgrades_to_v14_result_catalog_links(self):
+    def test_v7_database_upgrades_to_v15_result_catalog_links(self):
         self.make_database_at(7)
         self.upgrade()
         with sqlite3.connect(self.path) as db:
@@ -157,7 +157,7 @@ class MigrationTests(unittest.TestCase):
             names={row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             self.assertIn("lab_result_catalog_links", names)
 
-    def test_v8_database_upgrades_to_v14_normalization_tables(self):
+    def test_v8_database_upgrades_to_v15_normalization_tables(self):
         self.make_database_at(8)
         report=self.upgrade()
         self.assertEqual(report["schema_version"], 15)
@@ -166,7 +166,7 @@ class MigrationTests(unittest.TestCase):
             names={row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             self.assertTrue({"unit_conversion_rules","lab_result_normalizations"}.issubset(names))
 
-    def test_v9_database_upgrades_to_v14_source_review_history(self):
+    def test_v9_database_upgrades_to_v15_source_review_history(self):
         self.make_database_at(9)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 15)
@@ -220,7 +220,7 @@ class MigrationTests(unittest.TestCase):
             db.close()
 
 
-    def test_v11_database_upgrades_to_v14_with_version_lineage(self):
+    def test_v11_database_upgrades_to_v15_with_version_lineage(self):
         self.make_database_at(11)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 15)
@@ -252,7 +252,7 @@ class MigrationTests(unittest.TestCase):
 
 
 
-    def test_v12_database_upgrades_to_v14_metadata_audit(self):
+    def test_v12_database_upgrades_to_v15_metadata_audit(self):
         self.make_database_at(12)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 15)
