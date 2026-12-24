@@ -219,6 +219,7 @@ CREATE TABLE report_revisions(
 CREATE UNIQUE INDEX idx_report_one_current_revision
  ON report_revisions(report_id) WHERE is_current=1;
 CREATE INDEX idx_report_revisions_org ON report_revisions(organization_id,report_id,version_number);
+ALTER TABLE lab_results ADD COLUMN report_revision_id TEXT REFERENCES report_revisions(id) ON DELETE RESTRICT;
 INSERT INTO report_revisions(
  id,report_id,organization_id,version_number,revision_kind,reason,
  document_filename,document_sha256,document_mime_type,document_storage_key,document_size_bytes,is_current
@@ -227,6 +228,8 @@ SELECT lower(hex(randomblob(16))),r.id,r.organization_id,1,'original',
  'Versão inicial migrada automaticamente; metadados históricos preservados.',
  r.document_filename,r.document_sha256,r.document_mime_type,r.document_storage_key,r.document_size_bytes,1
 FROM reports r;
+UPDATE lab_results SET report_revision_id=(SELECT id FROM report_revisions rr WHERE rr.report_id=lab_results.report_id AND rr.is_current=1);
+CREATE INDEX idx_lab_results_revision ON lab_results(report_revision_id);
 CREATE TRIGGER trg_report_revisions_no_update
 BEFORE UPDATE ON report_revisions
 WHEN OLD.is_current=0 OR (
