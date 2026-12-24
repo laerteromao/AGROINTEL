@@ -84,7 +84,7 @@ class DatabaseTests(unittest.TestCase):
    with transaction() as db: db.execute("UPDATE report_samples SET sample_id=? WHERE report_id=?",(other_sample_id,report))
  def test_schema_version_ten(self):
   with transaction() as db:
-   self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],10)
+   self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],11)
 
  def test_rejected_sample_link_cannot_make_report_accepted(self):
   from agrointel.services import create_report,link_report_sample,review_report_sample,close_report_review,list_reports
@@ -141,7 +141,7 @@ class DatabaseTests(unittest.TestCase):
   source=create_technical_source("Fonte pendente")
   method=create_analytical_method("M-01","Método fictício",source)
   with self.assertRaises(ValueError):
-   set_catalog_item_status("analytical_methods",method,"approved")
+   set_catalog_item_status("analytical_methods",method,"approved","Revisor teste","Fonte verificada e método conferido")
 
  def test_compatibility_requires_approved_items_and_verified_source(self):
   from agrointel.services import (create_technical_source,verify_technical_source,
@@ -155,9 +155,9 @@ class DatabaseTests(unittest.TestCase):
   method=create_analytical_method("MET-01","Método de ensaio",source)
   compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
   with self.assertRaises(ValueError):
-   review_analytical_compatibility(compatibility,True,"Revisor teste")
+   review_analytical_compatibility(compatibility,True,"Revisor teste","Compatibilidade e critérios técnicos conferidos")
   for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
-   set_catalog_item_status(table,item,"approved")
+   set_catalog_item_status(table,item,"approved","Revisor teste","Metadados e evidência conferidos")
   review_analytical_compatibility(compatibility,True,"Revisor teste")
   with transaction() as db:
    self.assertEqual(db.execute("SELECT status FROM analytical_compatibilities WHERE id=?",(compatibility,)).fetchone()[0],"approved")
@@ -202,7 +202,7 @@ class DatabaseTests(unittest.TestCase):
   for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
    set_catalog_item_status(table,item,"approved")
   compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
-  review_analytical_compatibility(compatibility,True,"Revisor catálogo")
+  review_analytical_compatibility(compatibility,True,"Revisor catálogo","Associação técnica revisada para cenário fictício")
   return compatibility
 
  def test_result_catalog_link_requires_accepted_result_and_approved_compatibility(self):
