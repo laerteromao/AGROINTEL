@@ -437,4 +437,25 @@ class DatabaseTests(unittest.TestCase):
   self.assertEqual(versions[1]["status"],"draft")
   self.assertEqual(versions[1]["version_number"],2)
 
+ def test_catalog_audit_json_export_contains_all_event_families(self):
+  import json
+  from agrointel.services import (
+   create_technical_source,verify_technical_source,create_catalog_item,
+   update_catalog_item_metadata,set_catalog_item_status,export_catalog_audit_history_json,
+  )
+  source=create_technical_source("Fonte fictícia para exportação")
+  verify_technical_source(source,"under_review","Revisor A","Recebimento para conferência")
+  verify_technical_source(source,"verified","Revisor B","Conferência documental concluída")
+  matrix=create_catalog_item("matrices","MAT-EXPORT","Matriz inicial")
+  update_catalog_item_metadata(
+   "matrices",matrix,{"name":"Matriz revisada"},
+   "Revisor C","Correção de nome em rascunho",
+  )
+  set_catalog_item_status("matrices",matrix,"under_review","Revisor D","Encaminhamento para avaliação")
+  exported=json.loads(export_catalog_audit_history_json())
+  self.assertEqual(exported["format"],"agrointel-catalog-audit")
+  event_types={event["event_type"] for event in exported["events"]}
+  self.assertTrue({"technical_source_review","catalog_item_metadata_edit","catalog_item_status_review"}.issubset(event_types))
+  self.assertTrue(any(event.get("before_json") for event in exported["events"]))
+
 if __name__=="__main__": unittest.main()
