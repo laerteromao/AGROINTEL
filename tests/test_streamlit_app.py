@@ -11,6 +11,33 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class StreamlitCatalogPageTests(unittest.TestCase):
+
+    def test_field_assistant_cannot_access_catalog_or_backup(self):
+        with tempfile.TemporaryDirectory(prefix="agrointel-role-test-") as data_dir:
+            with patch.dict(os.environ, {"AGROINTEL_DATA_DIR": data_dir}):
+                import sys
+                sys.path.insert(0, str(ROOT / "src"))
+                from agrointel.database import initialize_database
+                from agrointel.auth import create_initial_admin, create_user
+                initialize_database()
+                admin_id = create_initial_admin(
+                    "admin.role", "Admin", "RoleAdmin2026!Safe", "RoleAdmin2026!Safe"
+                )
+                create_user(
+                    admin_id, "campo.role", "Auxiliar", "CampoRole2026!Safe", "field_assistant"
+                )
+                app = AppTest.from_file(str(ROOT / "app_novo.py"), default_timeout=30)
+                app.run()
+                app.text_input(key="login_username").set_value("campo.role")
+                app.text_input(key="login_password").set_value("CampoRole2026!Safe")
+                app.button(key="login_submit").click().run()
+                self.assertEqual(len(app.exception), 0, str(app.exception))
+                available = list(app.sidebar.radio[0].options)
+                self.assertIn("Amostras", available)
+                self.assertNotIn("Catálogo técnico", available)
+                self.assertNotIn("Backup e restauração", available)
+                self.assertNotIn("Usuários e acesso", available)
+
     def test_catalog_page_renders_versioning_audit_and_export_controls(self):
         with tempfile.TemporaryDirectory(prefix="agrointel-app-test-") as data_dir:
             with patch.dict(os.environ, {"AGROINTEL_DATA_DIR": data_dir}):
