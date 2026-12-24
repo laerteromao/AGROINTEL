@@ -62,6 +62,7 @@ if not session_user:
 
 USER=get_user(session_user["id"])
 ROLE=USER["role"]
+CAN_REVIEW=ROLE in {"administrator","responsible_technician"}
 st.session_state["agrointel_last_activity"]=time.time()
 ORG=ensure_default_organization()
 st.warning("Versão inicial de desenvolvimento. Não utilizar com dados reais nem emitir recomendações agronômicas.")
@@ -197,7 +198,7 @@ elif page=="Laudos laboratoriais":
         linked=list_report_samples(ORG,rid)
         for item in linked:
             st.write(f"{item['laboratory_sample_label']} → {item['sample_code']} · {item['link_status']}")
-            if item["link_status"]=="pending":
+            if item["link_status"]=="pending" and CAN_REVIEW:
                 c1,c2=st.columns(2)
                 if c1.button("Confirmar vínculo",key="confirm_"+item["sample_id"]):
                     try: review_report_sample(ORG,rid,item["sample_id"],True); st.rerun()
@@ -220,21 +221,21 @@ elif page=="Laudos laboratoriais":
                         except Exception as e: st.error(str(e))
             for item in list_lab_results(ORG,rid):
                 st.write(f"{item['original_parameter_label']}: {item['original_value_text']} {item['original_unit_text'] or ''} · {item['quality_status']}")
-                if item["quality_status"]=="unreviewed":
+                if item["quality_status"]=="unreviewed" and CAN_REVIEW:
                     choice=st.selectbox("Conferência",["accepted","accepted_with_warning","restricted","rejected_for_use"],key="quality_"+item["id"])
                     if st.button("Salvar conferência",key="save_quality_"+item["id"]):
                         try: review_lab_result(ORG,item["id"],choice); st.rerun()
                         except Exception as e: st.error(str(e))
-            if st.button("Encerrar laudo como aceito",key="accept_report_"+rid):
+            if CAN_REVIEW and st.button("Encerrar laudo como aceito",key="accept_report_"+rid):
                 try: close_report_review(ORG,rid,True); st.success("Laudo aceito para registro.")
                 except Exception as e: st.error(str(e))
-            if st.button("Encerrar laudo como rejeitado",key="reject_report_"+rid):
+            if CAN_REVIEW and st.button("Encerrar laudo como rejeitado",key="reject_report_"+rid):
                 try: close_report_review(ORG,rid,False); st.success("Laudo rejeitado.")
                 except Exception as e: st.error(str(e))
 
         # Associação controlada ao catálogo: somente após encerramento e aceitação do laudo.
         current=next(r for r in reports if r["id"]==rid)
-        if current["status"]=="accepted":
+        if current["status"]=="accepted" and CAN_REVIEW:
             st.divider()
             st.subheader("Associação revisada ao catálogo técnico")
             catalog=list_technical_catalog()
@@ -763,6 +764,35 @@ elif page=="Catálogo técnico":
                     try:
                         review_analytical_compatibility(comp_map[comp],approve=="Aprovar",reviewer,compatibility_reason)
                         st.success("Revisão da compatibilidade registrada."); st.rerun()
+                    except Exception as e: st.error(str(e))
+
+elif page=="Usuários e acesso":
+    st.subheader("Gestão de usuários e perfis")
+    st.warning("Contas administradoras adicionais não podem ser criadas pela interface. Guarde a senha do administrador inicial em local seguro.")
+    with st.form("create_user_form",clear_on_submit=True):
+        new_username=st.text_input("Nome de usuário")
+        new_display_name=st.text_input("Nome de exibição")
+        new_role=st.selectbox("Perfil",[(k,v) for k,v in ROLES.items() if k!="administrator"],format_func=lambda x:x[1])
+        new_user_password=st.text_input("Senha inicial (mínimo de 12 caracteres)",type="password")
+        new_user_password_confirm=st.text_input("Confirme a senha inicial",type="password")
+        if st.form_submit_button("Criar conta"):
+            try:
+                create_user(USER["id"],new_username,new_display_name,new_user_password,new_role[0])
+                st.success("Conta criada. Compartilhe a senha inicial por canal seguro e oriente a troca no primeiro acesso.")
+                st.rerun()
+            except Exception as e: st.error(str(e))
+    st.divider()
+    for account in list_users():
+        with st.container(border=True):
+            st.write(f"**{account['display_name']}** · {account['username']} · {ROLES[account['role']]}")
+            st.caption(f"Status: {account['status']} · Último acesso: {account['last_login_at'] or 'nunca'}")
+            if account["id"]!=USER["id"]:
+                label="Desativar conta" if account["status"]=="active" else "Reativar conta"
+                if st.button(label,key=f"user_status_{account['id']}"):
+                    try:
+                        set_user_status(USER["id"],account["id"],account["status"]!="active")
+                        st.success("Status da conta atualizado.")
+                        st.rerun()
                     except Exception as e: st.error(str(e))
 
 elif page=="Backup e restauração":
