@@ -82,9 +82,9 @@ class DatabaseTests(unittest.TestCase):
    with transaction() as db: db.execute("UPDATE lab_results SET sample_id=NULL WHERE report_id=?",(report,))
   with self.assertRaises(Exception):
    with transaction() as db: db.execute("UPDATE report_samples SET sample_id=? WHERE report_id=?",(other_sample_id,report))
- def test_schema_version_nine(self):
+ def test_schema_version_ten(self):
   with transaction() as db:
-   self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],9)
+   self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],10)
 
  def test_rejected_sample_link_cannot_make_report_accepted(self):
   from agrointel.services import create_report,link_report_sample,review_report_sample,close_report_review,list_reports
@@ -130,7 +130,7 @@ class DatabaseTests(unittest.TestCase):
    create_catalog_item,create_analytical_method,set_catalog_item_status,
    create_analytical_compatibility,review_analytical_compatibility)
   source=create_technical_source("Referência fictícia")
-  verify_technical_source(source,"verified")
+  verify_technical_source(source,"verified","Revisor teste","Fonte fictícia conferida para teste")
   matrix=create_catalog_item("matrices","MAT-01","Matriz")
   parameter=create_catalog_item("parameters","PAR-01","Parâmetro",dimension="mass_concentration")
   unit=create_catalog_item("measurement_units","UNIT-01","mg/L",dimension="mass_concentration",unit_name="miligrama por litro")
@@ -148,7 +148,7 @@ class DatabaseTests(unittest.TestCase):
   from agrointel.services import (create_technical_source,verify_technical_source,
    create_catalog_item,create_analytical_method,set_catalog_item_status,
    create_analytical_compatibility,review_analytical_compatibility)
-  source=create_technical_source("Referência de teste"); verify_technical_source(source,"verified")
+  source=create_technical_source("Referência de teste"); verify_technical_source(source,"verified","Revisor teste","Fonte fictícia conferida para teste")
   matrix=create_catalog_item("matrices","MAT-D","Matriz")
   parameter=create_catalog_item("parameters","PAR-D","Parâmetro",dimension="mass_concentration")
   unit=create_catalog_item("measurement_units","UNIT-D","pH",dimension="dimensionless",unit_name="unidade de pH")
@@ -176,7 +176,7 @@ class DatabaseTests(unittest.TestCase):
    create_catalog_item,create_analytical_method,set_catalog_item_status,
    create_analytical_compatibility,review_analytical_compatibility)
   source=create_technical_source("Fonte fictícia para teste")
-  verify_technical_source(source,"verified")
+  verify_technical_source(source,"verified","Revisor teste","Fonte fictícia conferida para teste")
   matrix=create_catalog_item("matrices","MAT-LINK","Matriz fictícia")
   parameter=create_catalog_item("parameters","PAR-LINK","Parâmetro fictício",dimension="dimensionless")
   unit=create_catalog_item("measurement_units","UNIT-LINK","1",dimension="dimensionless",unit_name="adimensional")
