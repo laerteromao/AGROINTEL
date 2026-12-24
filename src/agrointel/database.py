@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -69,6 +69,9 @@ def initialize_database():
             version = 10
         if version < 11:
             _run_migration(db, SCHEMA_V11, 11)
+            version = 11
+        if version < 12:
+            _run_migration(db, SCHEMA_V12, 12)
     return path
 
 SCHEMA_V1 = """
@@ -706,4 +709,62 @@ UPDATE analytical_compatibilities SET status='under_review',
  reviewer_label=COALESCE(NULLIF(trim(reviewer_label),''),'migração schema v11'),
  review_reason='Estado legado migrado; não havia trilha completa de revisão. Exige nova avaliação.'
  WHERE status IN ('approved','suspended','obsolete');
+"""
+
+
+SCHEMA_V12 = """
+-- Relação explícita de sucessão: versões anteriores permanecem imutáveis e referenciáveis.
+ALTER TABLE matrices ADD COLUMN supersedes_id TEXT REFERENCES matrices(id) ON DELETE RESTRICT;
+ALTER TABLE parameters ADD COLUMN supersedes_id TEXT REFERENCES parameters(id) ON DELETE RESTRICT;
+ALTER TABLE measurement_units ADD COLUMN supersedes_id TEXT REFERENCES measurement_units(id) ON DELETE RESTRICT;
+ALTER TABLE analytical_methods ADD COLUMN supersedes_id TEXT REFERENCES analytical_methods(id) ON DELETE RESTRICT;
+ALTER TABLE analytical_compatibilities ADD COLUMN supersedes_id TEXT REFERENCES analytical_compatibilities(id) ON DELETE RESTRICT;
+
+CREATE UNIQUE INDEX idx_matrices_one_successor ON matrices(supersedes_id) WHERE supersedes_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_parameters_one_successor ON parameters(supersedes_id) WHERE supersedes_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_units_one_successor ON measurement_units(supersedes_id) WHERE supersedes_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_methods_one_successor ON analytical_methods(supersedes_id) WHERE supersedes_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_compatibilities_one_successor ON analytical_compatibilities(supersedes_id) WHERE supersedes_id IS NOT NULL;
+
+CREATE TRIGGER trg_matrix_successor_valid
+BEFORE INSERT ON matrices WHEN NEW.supersedes_id IS NOT NULL AND NOT EXISTS(
+ SELECT 1 FROM matrices p WHERE p.id=NEW.supersedes_id AND p.status='obsolete'
+ AND NEW.version_number=p.version_number+1)
+BEGIN SELECT RAISE(ABORT,'matrix successor must follow an obsolete prior version'); END;
+CREATE TRIGGER trg_parameter_successor_valid
+BEFORE INSERT ON parameters WHEN NEW.supersedes_id IS NOT NULL AND NOT EXISTS(
+ SELECT 1 FROM parameters p WHERE p.id=NEW.supersedes_id AND p.status='obsolete'
+ AND NEW.version_number=p.version_number+1)
+BEGIN SELECT RAISE(ABORT,'parameter successor must follow an obsolete prior version'); END;
+CREATE TRIGGER trg_unit_successor_valid
+BEFORE INSERT ON measurement_units WHEN NEW.supersedes_id IS NOT NULL AND NOT EXISTS(
+ SELECT 1 FROM measurement_units p WHERE p.id=NEW.supersedes_id AND p.status='obsolete'
+ AND NEW.version_number=p.version_number+1)
+BEGIN SELECT RAISE(ABORT,'unit successor must follow an obsolete prior version'); END;
+CREATE TRIGGER trg_method_successor_valid
+BEFORE INSERT ON analytical_methods WHEN NEW.supersedes_id IS NOT NULL AND NOT EXISTS(
+ SELECT 1 FROM analytical_methods p WHERE p.id=NEW.supersedes_id AND p.status='obsolete'
+ AND NEW.version_number=p.version_number+1)
+BEGIN SELECT RAISE(ABORT,'method successor must follow an obsolete prior version'); END;
+CREATE TRIGGER trg_compatibility_successor_valid
+BEFORE INSERT ON analytical_compatibilities WHEN NEW.supersedes_id IS NOT NULL AND NOT EXISTS(
+ SELECT 1 FROM analytical_compatibilities p WHERE p.id=NEW.supersedes_id AND p.status='obsolete'
+ AND NEW.version_number=p.version_number+1)
+BEGIN SELECT RAISE(ABORT,'compatibility successor must follow an obsolete prior version'); END;
+
+CREATE TRIGGER trg_matrix_lineage_immutable BEFORE UPDATE OF supersedes_id,version_number ON matrices
+WHEN NEW.supersedes_id IS NOT OLD.supersedes_id OR NEW.version_number<>OLD.version_number
+BEGIN SELECT RAISE(ABORT,'matrix version lineage is immutable'); END;
+CREATE TRIGGER trg_parameter_lineage_immutable BEFORE UPDATE OF supersedes_id,version_number ON parameters
+WHEN NEW.supersedes_id IS NOT OLD.supersedes_id OR NEW.version_number<>OLD.version_number
+BEGIN SELECT RAISE(ABORT,'parameter version lineage is immutable'); END;
+CREATE TRIGGER trg_unit_lineage_immutable BEFORE UPDATE OF supersedes_id,version_number ON measurement_units
+WHEN NEW.supersedes_id IS NOT OLD.supersedes_id OR NEW.version_number<>OLD.version_number
+BEGIN SELECT RAISE(ABORT,'unit version lineage is immutable'); END;
+CREATE TRIGGER trg_method_lineage_immutable BEFORE UPDATE OF supersedes_id,version_number ON analytical_methods
+WHEN NEW.supersedes_id IS NOT OLD.supersedes_id OR NEW.version_number<>OLD.version_number
+BEGIN SELECT RAISE(ABORT,'method version lineage is immutable'); END;
+CREATE TRIGGER trg_compatibility_lineage_immutable BEFORE UPDATE OF supersedes_id,version_number ON analytical_compatibilities
+WHEN NEW.supersedes_id IS NOT OLD.supersedes_id OR NEW.version_number<>OLD.version_number
+BEGIN SELECT RAISE(ABORT,'compatibility version lineage is immutable'); END;
 """
