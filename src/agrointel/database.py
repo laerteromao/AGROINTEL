@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -45,6 +45,9 @@ def initialize_database():
             version = 2
         if version < 3:
             _run_migration(db, SCHEMA_V3, 3)
+            version = 3
+        if version < 4:
+            _run_migration(db, SCHEMA_V4, 4)
     return path
 
 SCHEMA_V1 = """
@@ -138,4 +141,41 @@ WHEN NEW.sample_id IS NOT NULL AND NOT EXISTS (
  SELECT 1 FROM report_samples rs WHERE rs.report_id=NEW.report_id
  AND rs.sample_id=NEW.sample_id AND rs.link_status='confirmed')
 BEGIN SELECT RAISE(ABORT, 'lab result requires confirmed report/sample link'); END;
+"""
+
+
+SCHEMA_V4 = """
+-- Completa as verificações de organização em operações de atualização.
+CREATE TRIGGER trg_sample_field_org_update BEFORE UPDATE OF sample_id,field_id ON sample_territory_links
+WHEN NEW.field_id IS NOT NULL AND NOT EXISTS (
+ SELECT 1 FROM samples s JOIN fields f ON f.id=NEW.field_id
+ WHERE s.id=NEW.sample_id AND s.organization_id=f.organization_id)
+BEGIN SELECT RAISE(ABORT, 'sample/field organization mismatch'); END;
+
+CREATE TRIGGER trg_report_sample_org_update BEFORE UPDATE OF report_id,sample_id ON report_samples
+WHEN NOT EXISTS (
+ SELECT 1 FROM reports r JOIN samples s ON s.id=NEW.sample_id
+ WHERE r.id=NEW.report_id AND r.organization_id=s.organization_id)
+BEGIN SELECT RAISE(ABORT, 'report/sample organization mismatch'); END;
+
+-- Resultados laboratoriais precisam sempre de uma amostra e vínculo confirmado.
+CREATE TRIGGER trg_lab_result_sample_required_insert BEFORE INSERT ON lab_results
+WHEN NEW.sample_id IS NULL
+BEGIN SELECT RAISE(ABORT, 'lab result requires a sample'); END;
+CREATE TRIGGER trg_lab_result_sample_required_update BEFORE UPDATE OF sample_id ON lab_results
+WHEN NEW.sample_id IS NULL
+BEGIN SELECT RAISE(ABORT, 'lab result requires a sample'); END;
+
+-- Um vínculo utilizado por resultados não pode ser rejeitado, removido ou redirecionado
+-- silenciosamente. Uma futura rotina explícita de retificação deverá tratar isso.
+CREATE TRIGGER trg_report_sample_protect_results_update BEFORE UPDATE OF report_id,sample_id,link_status ON report_samples
+WHEN EXISTS (SELECT 1 FROM lab_results lr
+             WHERE lr.report_id=OLD.report_id AND lr.sample_id=OLD.sample_id)
+ AND (NEW.report_id<>OLD.report_id OR NEW.sample_id<>OLD.sample_id OR NEW.link_status<>'confirmed')
+BEGIN SELECT RAISE(ABORT, 'report/sample link has results and cannot be changed'); END;
+
+CREATE TRIGGER trg_report_sample_protect_results_delete BEFORE DELETE ON report_samples
+WHEN EXISTS (SELECT 1 FROM lab_results lr
+             WHERE lr.report_id=OLD.report_id AND lr.sample_id=OLD.sample_id)
+BEGIN SELECT RAISE(ABORT, 'report/sample link has results and cannot be deleted'); END;
 """
