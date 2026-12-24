@@ -179,7 +179,7 @@ class MigrationTests(unittest.TestCase):
                     "CREATE TABLE should_rollback(id TEXT); THIS IS NOT SQL;",
                     1,
                 )
-            self.assertEqual(db.execute("PRAGMA undefined").fetchone()[0], 0)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 0)
             self.assertIsNone(db.execute(
                 "SELECT name FROM sqlite_master WHERE name='should_rollback'"
             ).fetchone())
