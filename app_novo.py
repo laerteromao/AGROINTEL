@@ -518,6 +518,22 @@ elif page=="Catálogo técnico":
             if metadata_history:
                 st.dataframe([dict(x) for x in metadata_history],use_container_width=True,hide_index=True)
 
+
+        compatibility_suspendable=[x for x in catalog["compatibilities"] if x["status"]=="approved"]
+        if compatibility_suspendable:
+            suspend_options={f"v{x['version_number']} · {x['id'][:8]}":x["id"] for x in compatibility_suspendable}
+            with st.form("suspend_approved_compatibility",clear_on_submit=True):
+                suspend_choice=st.selectbox("Compatibilidade aprovada para suspensão",list(suspend_options))
+                suspend_reviewer=st.text_input("Revisor da suspensão")
+                suspend_reason=st.text_area("Justificativa da suspensão")
+                if st.form_submit_button("Suspender compatibilidade aprovada"):
+                    try:
+                        review_analytical_compatibility(
+                            suspend_options[suspend_choice],False,suspend_reviewer,suspend_reason,
+                        )
+                        st.success("Compatibilidade suspensa. Uma nova versão poderá ser criada sem alterar vínculos antigos.")
+                        st.rerun()
+                    except Exception as e: st.error(str(e))
         compatibility_version_candidates=[x for x in catalog["compatibilities"] if x["status"] in {"approved","suspended"}]
         if compatibility_version_candidates:
             compatibility_version_options={f"v{x['version_number']} · {x['id'][:8]} · {x['status']}":x["id"] for x in compatibility_version_candidates}
