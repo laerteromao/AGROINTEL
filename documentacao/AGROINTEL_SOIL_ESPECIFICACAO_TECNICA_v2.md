@@ -256,3 +256,29 @@ A migração v8 introduz `lab_result_catalog_links`, separando o texto transcrit
 - mantém o texto, valor e unidade originais intactos.
 
 Esta etapa **não converte unidades, não preenche valores normalizados, não interpreta fertilidade e não gera recomendação**. A normalização fica para uma etapa posterior, com regras dimensionais explícitas e testes próprios. Uma associação aprovada identifica o parâmetro/método/unidade por meio da compatibilidade versionada; não prova que a referência seja regionalmente aplicável.
+
+
+## 13. Normalização controlada — implementação inicial v9
+
+A migração v9 acrescenta `unit_conversion_rules` e `lab_result_normalizations`.
+
+### Regras de conversão
+- Representação declarativa decimal: fator multiplicativo e deslocamento aditivo; não há execução de expressão arbitrária.
+- Unidade de origem e destino precisam existir e possuir a mesma dimensão.
+- Fonte técnica verificada, vigência e revisor são necessários para aprovação.
+- Regra guarda versão, fonte, justificativa, fator, deslocamento e período de validade.
+- Conversões dimensionais diferentes são bloqueadas.
+
+### Registro de normalização
+- Exige resultado de laudo aceito, qualidade laboratorial aceita e associação de catálogo aprovada.
+- Guarda cópia literal do valor e unidade originais, valor decimal calculado, unidade de destino, vínculo de catálogo e eventual regra/versão utilizada.
+- Formato numérico ambíguo é rejeitado para revisão manual; não se presume separador de milhar.
+- Normalização começa pendente e exige revisão humana; aprovação revalida o estado da evidência laboratorial.
+- Uma normalização pendente/aprovada por resultado; registros rejeitados permanecem no histórico.
+- Valor original em `lab_results` não é alterado.
+
+### Limites atuais
+- Serviços de backend e schema estão implementados; a interface Streamlit ainda não oferece fluxo para cadastrar/aprovar regras de conversão nem propor/revisar normalizações.
+- Não há validação científica de fatores de conversão cadastrados; fonte e dimensão são controles necessários, mas não suficientes.
+- Não preencher automaticamente campos legados `normalized_value` e `normalized_unit`.
+- Não ativar interpretação de fertilidade, cálculo de corretivos/adubação ou recomendações.
