@@ -897,4 +897,26 @@ BEGIN
  json_object('matrix_id',OLD.matrix_id,'parameter_id',OLD.parameter_id,'method_id',OLD.method_id,'input_unit_id',OLD.input_unit_id,'normalized_unit_id',OLD.normalized_unit_id,'source_id',OLD.source_id,'conditions',OLD.conditions,'limitations',OLD.limitations,'valid_from',OLD.valid_from,'valid_until',OLD.valid_until),
  json_object('matrix_id',NEW.matrix_id,'parameter_id',NEW.parameter_id,'method_id',NEW.method_id,'input_unit_id',NEW.input_unit_id,'normalized_unit_id',NEW.normalized_unit_id,'source_id',NEW.source_id,'conditions',NEW.conditions,'limitations',NEW.limitations,'valid_from',NEW.valid_from,'valid_until',NEW.valid_until));
 END;
+
+-- Consome o contexto de autoria após cada edição: a próxima alteração deve declarar nova justificativa.
+CREATE TRIGGER trg_matrix_metadata_clear_context
+AFTER UPDATE OF code,name,description ON matrices
+WHEN OLD.code<>NEW.code OR OLD.name<>NEW.name OR COALESCE(OLD.description,'')<>COALESCE(NEW.description,'')
+BEGIN UPDATE matrices SET reviewer_label=NULL,review_reason=NULL WHERE id=NEW.id; END;
+CREATE TRIGGER trg_parameter_metadata_clear_context
+AFTER UPDATE OF code,preferred_name,dimension,description ON parameters
+WHEN OLD.code<>NEW.code OR OLD.preferred_name<>NEW.preferred_name OR COALESCE(OLD.dimension,'')<>COALESCE(NEW.dimension,'') OR COALESCE(OLD.description,'')<>COALESCE(NEW.description,'')
+BEGIN UPDATE parameters SET reviewer_label=NULL,review_reason=NULL WHERE id=NEW.id; END;
+CREATE TRIGGER trg_unit_metadata_clear_context
+AFTER UPDATE OF code,symbol,name,dimension,definition ON measurement_units
+WHEN OLD.code<>NEW.code OR OLD.symbol<>NEW.symbol OR OLD.name<>NEW.name OR COALESCE(OLD.dimension,'')<>COALESCE(NEW.dimension,'') OR COALESCE(OLD.definition,'')<>COALESCE(NEW.definition,'')
+BEGIN UPDATE measurement_units SET reviewer_label=NULL,review_reason=NULL WHERE id=NEW.id; END;
+CREATE TRIGGER trg_method_metadata_clear_context
+AFTER UPDATE OF code,name,description,source_id,version_label,limitations ON analytical_methods
+WHEN OLD.code<>NEW.code OR OLD.name<>NEW.name OR COALESCE(OLD.description,'')<>COALESCE(NEW.description,'') OR OLD.source_id IS NOT NEW.source_id OR COALESCE(OLD.version_label,'')<>COALESCE(NEW.version_label,'') OR COALESCE(OLD.limitations,'')<>COALESCE(NEW.limitations,'')
+BEGIN UPDATE analytical_methods SET reviewer_label=NULL,review_reason=NULL WHERE id=NEW.id; END;
+CREATE TRIGGER trg_compatibility_metadata_clear_context
+AFTER UPDATE OF matrix_id,parameter_id,method_id,input_unit_id,normalized_unit_id,source_id,conditions,limitations,valid_from,valid_until ON analytical_compatibilities
+WHEN OLD.matrix_id<>NEW.matrix_id OR OLD.parameter_id<>NEW.parameter_id OR OLD.method_id<>NEW.method_id OR OLD.input_unit_id<>NEW.input_unit_id OR OLD.normalized_unit_id IS NOT NEW.normalized_unit_id OR OLD.source_id IS NOT NEW.source_id OR COALESCE(OLD.conditions,'')<>COALESCE(NEW.conditions,'') OR COALESCE(OLD.limitations,'')<>COALESCE(NEW.limitations,'') OR COALESCE(OLD.valid_from,'')<>COALESCE(NEW.valid_from,'') OR COALESCE(OLD.valid_until,'')<>COALESCE(NEW.valid_until,'')
+BEGIN UPDATE analytical_compatibilities SET reviewer_label=NULL,review_reason=NULL WHERE id=NEW.id; END;
 """
