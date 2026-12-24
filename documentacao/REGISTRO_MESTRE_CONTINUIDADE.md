@@ -941,5 +941,6 @@ PR #4 permanece draft, sem merge. Nenhuma branch protegida foi alterada. Nenhum 
 - Trigger rejeita ator inativo/inexistente; UPDATE e DELETE de eventos operacionais são bloqueados.
 - Registros legados recebem `actor_user_id=NULL`; não há tentativa de inferir quem realizou ações passadas.
 - O rótulo de revisor permanece descritivo; a FK melhora rastreabilidade, mas não equivale a assinatura digital.
-- Testes cobrem autoria em criação de propriedade/documento, nulidade histórica e imutabilidade.
+- Testes cobrem autoria em criação de propriedade/documento, nulidade histórica, bloqueio de ator inativo, consulta da trilha e imutabilidade.
+- Tela de integridade permite consultar os 200 eventos operacionais mais recentes e exportar JSON.
 - **CI do schema v16 ainda pendente.**
