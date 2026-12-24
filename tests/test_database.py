@@ -534,6 +534,8 @@ class DatabaseTests(unittest.TestCase):
   )
   source=create_technical_source("Fonte fictícia para sucessoras")
   verify_technical_source(source,"verified","Revisor fonte","Fonte verificada para teste")
+  replacement_source=create_technical_source("Fonte fictícia sucessora")
+  verify_technical_source(replacement_source,"verified","Revisor fonte","Nova fonte verificada para teste")
   parameter=create_catalog_item("parameters","PAR-V1","Parâmetro original",dimension="mass_concentration")
   unit=create_catalog_item("measurement_units","UNIT-V1","mg/L",dimension="mass_concentration",unit_name="miligrama por litro")
   method=create_analytical_method("MET-V1","Método original",source)
@@ -549,7 +551,7 @@ class DatabaseTests(unittest.TestCase):
   )
   successor_method=create_catalog_item_version(
    "analytical_methods",method,"MET-V2","Revisor B","Nova versão de método",
-   changes={"name":"Método atualizado"},
+   changes={"name":"Método atualizado","source_id":replacement_source},
   )
   for table,original,successor in (
    ("parameters",parameter,successor_parameter),
@@ -560,5 +562,7 @@ class DatabaseTests(unittest.TestCase):
    self.assertEqual([row["id"] for row in lineage],[original,successor])
    self.assertEqual(lineage[1]["version_number"],2)
    self.assertEqual(lineage[1]["supersedes_id"],original)
+   if table=="analytical_methods":
+    self.assertEqual(lineage[1]["source_id"],replacement_source)
 
 if __name__=="__main__": unittest.main()
