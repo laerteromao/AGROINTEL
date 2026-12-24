@@ -512,7 +512,7 @@ elif page=="Catálogo técnico":
             if metadata_history:
                 st.dataframe([dict(x) for x in metadata_history],use_container_width=True,hide_index=True)
 
-        compatibility_version_candidates=[x for x in catalog["compatibilities"] if x["status"] in {"approved","suspended"}]
+        compatibility_version_candidates=[x for x in catalog["compatibilities"] if x["status"] in {"approved","suspended","rejected"}]
         if compatibility_version_candidates:
             compatibility_version_options={f"v{x['version_number']} · {x['id'][:8]} · {x['status']}":x["id"] for x in compatibility_version_candidates}
             with st.form("create_compatibility_successor",clear_on_submit=True):
