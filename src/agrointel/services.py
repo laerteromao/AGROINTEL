@@ -194,17 +194,32 @@ def create_technical_source(title, institution=None, authors=None, edition=None,
     return rid
 
 
-def verify_technical_source(source_id, verification_status, reviewer_label=None):
+def verify_technical_source(source_id, verification_status, reviewer_label, reason):
     allowed={"under_review","verified","rejected"}
+    reviewer=(reviewer_label or "").strip()
+    reason=(reason or "").strip()
     if verification_status not in allowed:
         raise ValueError("Estado de verificação da fonte inválido.")
+    if not reviewer or not reason:
+        raise ValueError("Identifique o revisor e registre a justificativa da verificação.")
+    review_id=new_id()
     with transaction() as db:
-        row=db.execute("SELECT id FROM technical_sources WHERE id=?",(source_id,)).fetchone()
+        row=db.execute("SELECT id,verification_status FROM technical_sources WHERE id=?",(source_id,)).fetchone()
         if not row: raise ValueError("Fonte técnica não encontrada.")
+        if row["verification_status"]==verification_status:
+            raise ValueError("A fonte já está nesse estado; registre uma nova revisão somente quando houver nova avaliação.")
         db.execute("UPDATE technical_sources SET verification_status=? WHERE id=?",
                    (verification_status,source_id))
-        # A trilha de auditoria global ainda não possui entidade própria para catálogo;
-        # a revisão fica registrada nos metadados de compatibilidade quando aplicável.
+        db.execute("""INSERT INTO technical_source_reviews(
+          id,source_id,verification_status,reviewer_label,reason)
+          VALUES(?,?,?,?,?)""",(review_id,source_id,verification_status,reviewer,reason))
+    return review_id
+
+
+def list_technical_source_reviews(source_id):
+    with transaction() as db:
+        return db.execute("""SELECT * FROM technical_source_reviews
+          WHERE source_id=? ORDER BY created_at DESC,id DESC""",(source_id,)).fetchall()
 
 
 def create_catalog_item(table, code, name, dimension=None, description=None, unit_name=None, definition=None):
