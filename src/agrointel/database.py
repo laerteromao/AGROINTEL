@@ -1019,4 +1019,53 @@ WHEN OLD.verification_status='verified' AND NEW.verification_status<>'verified' 
  OR EXISTS(SELECT 1 FROM unit_conversion_rules cr WHERE cr.source_id=OLD.id AND cr.status='approved')
 )
 BEGIN SELECT RAISE(ABORT,'suspend approved technical dependencies before changing source verification'); END;
+
+-- Revisão de fontes técnicas também é aplicada no banco, não apenas no serviço.
+ALTER TABLE technical_sources ADD COLUMN reviewer_label TEXT;
+ALTER TABLE technical_sources ADD COLUMN review_reason TEXT;
+ALTER TABLE technical_source_reviews ADD COLUMN snapshot_json TEXT NOT NULL DEFAULT '{}';
+
+CREATE TRIGGER trg_source_status_requires_review_context
+BEFORE UPDATE OF verification_status ON technical_sources
+WHEN OLD.verification_status<>NEW.verification_status AND (
+ NEW.reviewer_label IS NULL OR length(trim(NEW.reviewer_label))=0
+ OR NEW.review_reason IS NULL OR length(trim(NEW.review_reason))=0
+)
+BEGIN SELECT RAISE(ABORT,'source verification change requires reviewer and reason'); END;
+
+CREATE TRIGGER trg_source_status_review_history
+AFTER UPDATE OF verification_status ON technical_sources
+WHEN OLD.verification_status<>NEW.verification_status
+BEGIN
+ INSERT INTO technical_source_reviews(
+  id,source_id,verification_status,reviewer_label,reason,snapshot_json
+ )
+ VALUES(
+  lower(hex(randomblob(16))),NEW.id,NEW.verification_status,NEW.reviewer_label,NEW.review_reason,
+  json_object('title',NEW.title,'institution',NEW.institution,'authors',NEW.authors,
+   'edition',NEW.edition,'publication_year',NEW.publication_year,'identifier',NEW.identifier,
+   'url',NEW.url,'locator',NEW.locator,'accessed_at',NEW.accessed_at,'notes',NEW.notes)
+ );
+END;
+CREATE TRIGGER trg_source_status_clear_review_context
+AFTER UPDATE OF verification_status ON technical_sources
+WHEN OLD.verification_status<>NEW.verification_status
+BEGIN UPDATE technical_sources SET reviewer_label=NULL,review_reason=NULL WHERE id=NEW.id; END;
+
+CREATE TRIGGER trg_source_metadata_locked_after_review
+BEFORE UPDATE OF title,institution,authors,edition,publication_year,identifier,url,locator,accessed_at,notes
+ON technical_sources
+WHEN OLD.title<>NEW.title OR COALESCE(OLD.institution,'')<>COALESCE(NEW.institution,'')
+ OR COALESCE(OLD.authors,'')<>COALESCE(NEW.authors,'')
+ OR COALESCE(OLD.edition,'')<>COALESCE(NEW.edition,'')
+ OR OLD.publication_year IS NOT NEW.publication_year
+ OR COALESCE(OLD.identifier,'')<>COALESCE(NEW.identifier,'')
+ OR COALESCE(OLD.url,'')<>COALESCE(NEW.url,'')
+ OR COALESCE(OLD.locator,'')<>COALESCE(NEW.locator,'')
+ OR COALESCE(OLD.accessed_at,'')<>COALESCE(NEW.accessed_at,'')
+ OR COALESCE(OLD.notes,'')<>COALESCE(NEW.notes,'')
+BEGIN
+ SELECT CASE WHEN OLD.verification_status<>'unverified' OR NEW.verification_status<>'unverified'
+  THEN RAISE(ABORT,'source metadata is immutable after review begins; create a new source record') END;
+END;
 """
