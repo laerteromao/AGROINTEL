@@ -339,3 +339,79 @@ def list_technical_catalog():
             "methods":db.execute("SELECT * FROM analytical_methods ORDER BY code").fetchall(),
             "compatibilities":db.execute("SELECT * FROM analytical_compatibilities ORDER BY created_at DESC").fetchall(),
         }
+
+
+# Vínculo explícito entre resultado transcrito e compatibilidade do catálogo.
+def create_lab_result_catalog_link(org_id, result_id, compatibility_id, reason):
+    reason=(reason or "").strip()
+    if not reason: raise ValueError("Informe a justificativa para propor o vínculo.")
+    rid=new_id()
+    with transaction() as db:
+        result=db.execute("""SELECT lr.quality_status,r.status AS report_status
+            FROM lab_results lr JOIN reports r ON r.id=lr.report_id
+            WHERE lr.id=? AND r.organization_id=?""",(result_id,org_id)).fetchone()
+        if not result: raise ValueError("Resultado não encontrado nesta organização.")
+        if result["report_status"]!="accepted" or result["quality_status"] not in {"accepted","accepted_with_warning"}:
+            raise ValueError("Somente resultados aceitos na conferência laboratorial podem receber proposta de associação.")
+        compatibility=db.execute("""SELECT id,version_number,status,valid_from,valid_until
+            FROM analytical_compatibilities WHERE id=?""",(compatibility_id,)).fetchone()
+        if not compatibility or compatibility["status"]!="approved":
+            raise ValueError("A compatibilidade analítica precisa existir e estar aprovada.")
+        today=db.execute("SELECT date('now')").fetchone()[0]
+        if compatibility["valid_from"] and compatibility["valid_from"]>today:
+            raise ValueError("A compatibilidade ainda não está vigente.")
+        if compatibility["valid_until"] and compatibility["valid_until"]<today:
+            raise ValueError("A vigência da compatibilidade terminou.")
+        db.execute("""INSERT INTO lab_result_catalog_links(
+            id,organization_id,lab_result_id,compatibility_id,compatibility_version,reason)
+            VALUES(?,?,?,?,?,?)""",(rid,org_id,result_id,compatibility_id,compatibility["version_number"],reason))
+        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
+            VALUES(?,?,?,?,?,?)""",(new_id(),org_id,"lab_result_catalog_link",rid,"proposed",reason))
+    return rid
+
+
+def review_lab_result_catalog_link(org_id, link_id, approved, reviewer_label, reason=None):
+    reviewer=(reviewer_label or "").strip()
+    if not reviewer: raise ValueError("Identifique o revisor responsável pela associação.")
+    with transaction() as db:
+        link=db.execute("""SELECT l.*,lr.quality_status,r.status AS report_status,
+            ac.status AS compatibility_status,ac.version_number AS current_compatibility_version,
+            ac.valid_from,ac.valid_until
+            FROM lab_result_catalog_links l
+            JOIN lab_results lr ON lr.id=l.lab_result_id
+            JOIN reports r ON r.id=lr.report_id
+            JOIN analytical_compatibilities ac ON ac.id=l.compatibility_id
+            WHERE l.id=? AND l.organization_id=? AND r.organization_id=?""",
+            (link_id,org_id,org_id)).fetchone()
+        if not link or link["status"]!="pending_review":
+            raise ValueError("Proposta de associação não encontrada ou já revisada.")
+        status="approved" if approved else "rejected"
+        if approved:
+            if link["report_status"]!="accepted" or link["quality_status"] not in {"accepted","accepted_with_warning"}:
+                raise ValueError("O resultado deixou de atender aos critérios de aceitação laboratorial.")
+            if link["compatibility_status"]!="approved" or link["current_compatibility_version"]!=link["compatibility_version"]:
+                raise ValueError("A compatibilidade foi alterada ou deixou de estar aprovada; revise a proposta.")
+            today=db.execute("SELECT date('now')").fetchone()[0]
+            if (link["valid_from"] and link["valid_from"]>today) or (link["valid_until"] and link["valid_until"]<today):
+                raise ValueError("A compatibilidade não está vigente na data da revisão.")
+        db.execute("""UPDATE lab_result_catalog_links SET status=?,reviewer_label=?,
+            reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'""",
+            (status,reviewer,link_id))
+        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
+            VALUES(?,?,?,?,?,?)""",(new_id(),org_id,"lab_result_catalog_link",link_id,status,(reason or "").strip() or None))
+
+
+def list_lab_result_catalog_links(org_id, result_id=None):
+    with transaction() as db:
+        sql="""SELECT l.*,lr.original_parameter_label,lr.original_value_text,lr.original_unit_text,
+            ac.matrix_id,ac.parameter_id,ac.method_id,ac.input_unit_id,ac.normalized_unit_id,
+            ac.version_number AS catalog_version
+            FROM lab_result_catalog_links l
+            JOIN lab_results lr ON lr.id=l.lab_result_id
+            JOIN reports r ON r.id=lr.report_id
+            JOIN analytical_compatibilities ac ON ac.id=l.compatibility_id
+            WHERE l.organization_id=? AND r.organization_id=?"""
+        args=[org_id,org_id]
+        if result_id:
+            sql+=" AND l.lab_result_id=?"; args.append(result_id)
+        return db.execute(sql+" ORDER BY l.created_at DESC",(args)).fetchall()
