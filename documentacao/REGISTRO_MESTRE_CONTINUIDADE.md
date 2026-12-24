@@ -649,3 +649,66 @@ Estados legados `approved`, `suspended` e `obsolete` de matrizes, parâmetros, u
 2. Especificar e implementar versionamento formal do catálogo com relação explícita de substituição, sem reaproveitar ou sobrescrever IDs referenciados por resultados laboratoriais.
 3. Criar trilha auditável de edições de metadados em rascunho e testar concorrência/transições.
 4. Manter recomendações agronômicas e cadastro de dados reais bloqueados até validação científica regional independente.
+
+
+---
+
+## 23. Versionamento formal do catálogo — schema v12
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`  
+**Commit de schema:** `eee069bd4a1b8be0836964e4d0e30795241922be`  
+**Commit de serviços:** `d63f101a6733b51fc1ee8938de3f9214dbe48564`  
+**Commit de interface:** `97152c61dbfa47c982bded51430b9758e7b2b9be`
+
+### Entregas
+- Schema v12 adiciona `supersedes_id` a matrizes, parâmetros, unidades, métodos e compatibilidades.
+- Triggers validam predecessor obsoleto, versão sucessora consecutiva e imutabilidade da relação.
+- Índices únicos impedem sucessoras concorrentes para o mesmo predecessor.
+- Novos registros-raiz devem iniciar em v1; compatibilidades iniciais passam pelo mesmo controle.
+- Serviços criam versões sucessoras como rascunho, aposentam o predecessor na mesma transação e mantêm os IDs históricos.
+- Vínculos de resultados laboratoriais permanecem associados à compatibilidade e versão originalmente usadas.
+- Interface permite criar e consultar linhagens de versões.
+
+### Testes e observações
+- Migrações anteriores atualizadas para alcançar schema v12.
+- Testes cobrem sucessão, imutabilidade da linhagem, bloqueio de sucessora duplicada e preservação de vínculos laboratoriais.
+- CI do commit `97152c61`: sucesso, com compilação, testes e smoke test da interface.  
+  [Execução 51657130640](https://github.com/laerteromao/AGROINTEL/actions/runs/51657130640).
+- A implementação foi ampliada depois dessa execução; considerar o CI final mais recente como critério definitivo.
+
+## 24. Auditoria de metadados de rascunho — schema v13
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`  
+**Commit de schema:** `1a71eba4524bde91a4b15065d0391f7649843d95`  
+**Commit de serviços:** `4c54fff0ba505487cf38a2b3592bb5313c80f31c`  
+**Commit de interface:** `07c6b261e5f9ac858b3525478ba11e94a5e3a092`
+
+### Entregas
+- Schema v13 cria `catalog_item_metadata_reviews`, com snapshots anterior/posterior e contexto de autoria.
+- Matrizes, parâmetros, unidades, métodos e compatibilidades só podem ter metadados editados em estado `draft`.
+- Triggers exigem revisor e justificativa em alterações via serviço ou SQL direto.
+- Histórico de metadados é append-only.
+- Contexto de autoria é consumido após cada edição, exigindo nova justificativa na próxima alteração.
+- Serviços e interface oferecem edição controlada de rascunhos e consulta do histórico.
+
+### Validação intermediária
+- CI do commit `0faa56ad89f5b387fa2140029b84de15fa61df9e`: 61 testes aprovados, compilação, smoke test Streamlit e ensaio ponta a ponta de backup/restauração com schema v13 aprovados.  
+  [Execução 51657387256](https://github.com/laerteromao/AGROINTEL/actions/runs/51657387256).
+- CI do commit `31d1098ff8c9a06a815c26c6596d5beb25e675d0`: também concluiu com sucesso, incluindo compilação, 61 testes, smoke test e backup/restauração.  
+  [Execução 51657437990](https://github.com/laerteromao/AGROINTEL/actions/runs/51657437990).
+- Depois desses resultados foram acrescentados controles de versão-raiz, atualizações condicionais para concorrência e bloqueio de redecisão final de compatibilidade. O CI do HEAD mais recente deve ser consultado antes de declarar toda a sequência validada.
+
+### Limitações e salvaguardas
+- Rótulo de revisor não é autenticação ou assinatura digital.
+- Registros legados de compatibilidade com número de versão maior que 1 não recebem predecessor presumido.
+- Não foi executado ensaio manual visual da interface nem teste operacional em ambiente de usuário.
+- Nenhum dado agronômico real foi inserido ou aprovado; cálculos, interpretação e recomendações permanecem bloqueados.
+- `main`, `laboratorio-mvp` e PR #3 não foram alterados ou mesclados.
+
+### Próxima etapa
+1. Confirmar CI verde no HEAD atual e corrigir qualquer falha.
+2. Verificar o diff completo e revisar os controles de sucessão/concorrência.
+3. Acrescentar exportação legível dos históricos para auditoria externa, sem permitir edição.
+4. Fazer revisão de segurança da interface e dos serviços antes de qualquer validação de conteúdo agronômico.
