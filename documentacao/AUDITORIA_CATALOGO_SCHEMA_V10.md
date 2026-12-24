@@ -142,6 +142,7 @@ A migração v11 e o código associado passaram pelo CI no commit informado. A b
 
 ### Limitações
 - Registros históricos de compatibilidade com `version_number` maior que 1, criados antes do schema v12, não recebem predecessor presumido. A migração não inventa uma cadeia sem evidência.
+- Compatibilidades rejeitadas podem ser sucedidas por nova versão em rascunho; a decisão final antiga é preservada e não pode ser regravada.
 - O rótulo de revisor ainda é textual e não equivale a autenticação.
 - A interface não foi submetida a teste visual/manual completo; o smoke test automatizado verifica inicialização e resposta HTTP.
 
@@ -156,6 +157,7 @@ A migração v11 e o código associado passaram pelo CI no commit informado. A b
 - Após cada edição, o contexto de autoria é limpo no registro corrente, obrigando uma nova justificativa para a próxima edição.
 - Serviços de domínio validam campos permitidos e estado do registro.
 - Interface Streamlit oferece edição de rascunhos e consulta dos históricos de metadados para itens e compatibilidades.
+- Serviço e interface exportam em JSON consolidado os históricos de fontes, estados, compatibilidades e metadados, sem modificar registros.
 
 ### Testes
 - Migração v11→v12 e v12→v13.
