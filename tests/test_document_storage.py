@@ -10,7 +10,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from agrointel import database
 from agrointel.services import ensure_default_organization, create_report
-from agrointel.document_storage import attach_report_document, read_report_document, MAX_DOCUMENT_BYTES
+from agrointel.document_storage import attach_report_document, read_report_document, attach_report_revision, read_report_revision_document, MAX_DOCUMENT_BYTES
 
 
 class ReportDocumentStorageTests(unittest.TestCase):
