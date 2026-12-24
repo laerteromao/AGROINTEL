@@ -26,6 +26,8 @@ class MigrationTests(unittest.TestCase):
             database._run_migration(db, database.SCHEMA_V2, 2)
         if version >= 3:
             database._run_migration(db, database.SCHEMA_V3, 3)
+        if version >= 4:
+            database._run_migration(db, database.SCHEMA_V4, 4)
         db.close()
 
     def upgrade(self):
@@ -33,19 +35,21 @@ class MigrationTests(unittest.TestCase):
             database.initialize_database()
             return database.integrity_report()
 
-    def test_fresh_database_reaches_v4(self):
+    def test_fresh_database_reaches_v5(self):
         report = self.upgrade()
-        self.assertEqual(report["schema_version"], 4)
+        self.assertEqual(report["schema_version"], 5)
         self.assertEqual(report["integrity"], "ok")
         self.assertEqual(report["foreign_key_violations"], [])
 
-    def test_v1_database_upgrades_to_v4(self):
+    def test_v1_database_upgrades_to_v5(self):
         self.make_database_at(1)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 4)
         with sqlite3.connect(self.path) as db:
             columns = {row[1] for row in db.execute("PRAGMA table_info(reports)")}
             self.assertIn("document_sha256", columns)
+            self.assertIn("document_storage_key", columns)
+            self.assertIn("document_size_bytes", columns)
 
     def test_v2_database_upgrades_to_v4(self):
         self.make_database_at(2)
@@ -66,6 +70,15 @@ class MigrationTests(unittest.TestCase):
                 "SELECT name FROM sqlite_master WHERE type='trigger'"
             )}
             self.assertIn("trg_lab_result_sample_required_insert", names)
+
+    def test_v4_database_upgrades_to_v5(self):
+        self.make_database_at(4)
+        report = self.upgrade()
+        self.assertEqual(report["schema_version"], 5)
+        with sqlite3.connect(self.path) as db:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(reports)")}
+            self.assertIn("document_storage_key", columns)
+            self.assertIn("document_size_bytes", columns)
 
     def test_failed_migration_rolls_back_ddl_and_version(self):
         db = sqlite3.connect(self.path)
