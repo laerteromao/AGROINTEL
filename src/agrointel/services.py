@@ -262,19 +262,42 @@ def create_analytical_method(code, name, source_id, description=None,
     return rid
 
 
-def set_catalog_item_status(table, item_id, status):
+def set_catalog_item_status(table, item_id, status, reviewer_label=None, reason=None):
     if table not in {"matrices","parameters","measurement_units","analytical_methods"}:
         raise ValueError("Tipo de item de catálogo inválido.")
     if status not in {"under_review","approved","suspended","obsolete"}:
         raise ValueError("Estado de catálogo inválido.")
+    reviewer=(reviewer_label or "").strip()
+    reason=(reason or "").strip()
+    if not reviewer or not reason:
+        raise ValueError("Toda mudança de estado exige revisor e justificativa.")
     with transaction() as db:
         row=db.execute(f"SELECT * FROM {table} WHERE id=?",(item_id,)).fetchone()
         if not row: raise ValueError("Item de catálogo não encontrado.")
+        if row["status"]==status:
+            raise ValueError("O item já está nesse estado.")
         if status=="approved" and table=="analytical_methods":
             source=db.execute("SELECT verification_status FROM technical_sources WHERE id=?",(row["source_id"],)).fetchone()
             if not source or source["verification_status"]!="verified":
                 raise ValueError("Método exige fonte técnica verificada.")
-        db.execute(f"UPDATE {table} SET status=? WHERE id=?",(status,item_id))
+        db.execute(f"UPDATE {table} SET status=?,reviewer_label=?,review_reason=? WHERE id=?",
+                   (status,reviewer,reason,item_id))
+
+
+def list_catalog_item_reviews(table, item_id):
+    if table not in {"matrices","parameters","measurement_units","analytical_methods"}:
+        raise ValueError("Tipo de item de catálogo inválido.")
+    with transaction() as db:
+        return db.execute("""SELECT * FROM catalog_item_reviews
+            WHERE entity_type=? AND entity_id=? ORDER BY created_at DESC,id DESC""",
+            (table,item_id)).fetchall()
+
+
+def list_analytical_compatibility_reviews(compatibility_id):
+    with transaction() as db:
+        return db.execute("""SELECT * FROM analytical_compatibility_reviews
+            WHERE compatibility_id=? ORDER BY created_at DESC,id DESC""",
+            (compatibility_id,)).fetchall()
 
 
 def create_analytical_compatibility(matrix_id, parameter_id, method_id,
@@ -309,9 +332,11 @@ def create_analytical_compatibility(matrix_id, parameter_id, method_id,
 
 
 def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
-                                    reviewed_at=None):
+                                    reason=None, reviewed_at=None):
     reviewer=(reviewer_label or "").strip()
-    if not reviewer: raise ValueError("Identifique o revisor da compatibilidade.")
+    reason=(reason or "").strip()
+    if not reviewer or not reason:
+        raise ValueError("A revisão da compatibilidade exige revisor e justificativa.")
     with transaction() as db:
         row=db.execute("""SELECT ac.*,m.status AS matrix_status,p.status AS parameter_status,
             p.dimension AS parameter_dimension,am.status AS method_status,am.source_id AS method_source_id,
@@ -342,8 +367,8 @@ def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
                 if row["input_dimension"] and row["normalized_dimension"] and row["input_dimension"]!=row["normalized_dimension"]:
                     raise ValueError("Unidades de dimensões diferentes não podem ser associadas.")
         db.execute("""UPDATE analytical_compatibilities
-            SET status=?,reviewer_label=?,reviewed_at=COALESCE(?,CURRENT_TIMESTAMP)
-            WHERE id=?""",(status,reviewer,reviewed_at,compatibility_id))
+            SET status=?,reviewer_label=?,review_reason=?,reviewed_at=COALESCE(?,CURRENT_TIMESTAMP)
+            WHERE id=?""",(status,reviewer,reason,reviewed_at,compatibility_id))
 
 
 def list_technical_catalog():
