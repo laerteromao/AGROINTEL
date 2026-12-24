@@ -980,4 +980,43 @@ CREATE TRIGGER trg_compatibility_obsolete_terminal
 BEFORE UPDATE OF status ON analytical_compatibilities
 WHEN OLD.status='obsolete' AND NEW.status<>'obsolete'
 BEGIN SELECT RAISE(ABORT,'obsolete compatibility versions are terminal'); END;
+
+-- Impede que evidências ou itens sejam invalidados enquanto compatibilidades/regras dependentes seguem aprovadas.
+CREATE TRIGGER trg_matrix_status_preserves_approved_compatibilities
+BEFORE UPDATE OF status ON matrices
+WHEN OLD.status='approved' AND NEW.status<>'approved' AND EXISTS(
+ SELECT 1 FROM analytical_compatibilities ac WHERE ac.matrix_id=OLD.id AND ac.status='approved'
+)
+BEGIN SELECT RAISE(ABORT,'suspend approved compatibilities before changing matrix status'); END;
+CREATE TRIGGER trg_parameter_status_preserves_approved_compatibilities
+BEFORE UPDATE OF status ON parameters
+WHEN OLD.status='approved' AND NEW.status<>'approved' AND EXISTS(
+ SELECT 1 FROM analytical_compatibilities ac WHERE ac.parameter_id=OLD.id AND ac.status='approved'
+)
+BEGIN SELECT RAISE(ABORT,'suspend approved compatibilities before changing parameter status'); END;
+CREATE TRIGGER trg_method_status_preserves_approved_compatibilities
+BEFORE UPDATE OF status ON analytical_methods
+WHEN OLD.status='approved' AND NEW.status<>'approved' AND EXISTS(
+ SELECT 1 FROM analytical_compatibilities ac WHERE ac.method_id=OLD.id AND ac.status='approved'
+)
+BEGIN SELECT RAISE(ABORT,'suspend approved compatibilities before changing method status'); END;
+CREATE TRIGGER trg_unit_status_preserves_approved_dependencies
+BEFORE UPDATE OF status ON measurement_units
+WHEN OLD.status='approved' AND NEW.status<>'approved' AND (
+ EXISTS(SELECT 1 FROM analytical_compatibilities ac
+        WHERE ac.status='approved' AND (ac.input_unit_id=OLD.id OR ac.normalized_unit_id=OLD.id))
+ OR EXISTS(SELECT 1 FROM unit_conversion_rules cr
+           WHERE cr.status='approved' AND (cr.source_unit_id=OLD.id OR cr.target_unit_id=OLD.id))
+)
+BEGIN SELECT RAISE(ABORT,'suspend approved analytical dependencies before changing unit status'); END;
+CREATE TRIGGER trg_source_status_preserves_approved_dependencies
+BEFORE UPDATE OF verification_status ON technical_sources
+WHEN OLD.verification_status='verified' AND NEW.verification_status<>'verified' AND (
+ EXISTS(SELECT 1 FROM analytical_methods am WHERE am.source_id=OLD.id AND am.status='approved')
+ OR EXISTS(SELECT 1 FROM analytical_compatibilities ac
+           LEFT JOIN analytical_methods am ON am.id=ac.method_id
+           WHERE ac.status='approved' AND COALESCE(ac.source_id,am.source_id)=OLD.id)
+ OR EXISTS(SELECT 1 FROM unit_conversion_rules cr WHERE cr.source_id=OLD.id AND cr.status='approved')
+)
+BEGIN SELECT RAISE(ABORT,'suspend approved technical dependencies before changing source verification'); END;
 """
