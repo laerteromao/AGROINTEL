@@ -116,10 +116,11 @@ class DatabaseTests(unittest.TestCase):
     db.execute("UPDATE technical_sources SET verification_status='verified' WHERE id=?",(source,))
   with self.assertRaises(ValueError):
    verify_technical_source(source,"verified","","")
-  first=verify_technical_source(source,"under_review","Revisor A","Documentação recebida para análise")
-  second=verify_technical_source(source,"verified","Revisor B","Metadados e método conferidos")
+  verify_technical_source(source,"under_review","Revisor A","Documentação recebida para análise")
+  verify_technical_source(source,"verified","Revisor B","Metadados e método conferidos")
   rows=list_technical_source_reviews(source)
-  self.assertEqual({row["id"] for row in rows},{first,second})
+  self.assertEqual(len(rows),2)
+  self.assertEqual({row["verification_status"] for row in rows},{"under_review","verified"})
   self.assertEqual({row["reviewer_label"] for row in rows},{"Revisor A","Revisor B"})
   self.assertTrue(all(row["snapshot_json"] for row in rows))
   with self.assertRaises(Exception):
