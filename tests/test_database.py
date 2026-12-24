@@ -107,6 +107,24 @@ class DatabaseTests(unittest.TestCase):
   with self.assertRaises(ValueError):
    add_lab_result(self.org,report,sample,"pH","5,2")
 
+
+ def test_technical_source_verification_requires_reviewer_and_preserves_history(self):
+  from agrointel.services import create_technical_source,verify_technical_source,list_technical_source_reviews
+  source=create_technical_source("Fonte auditável de teste")
+  with self.assertRaises(ValueError):
+   verify_technical_source(source,"verified","","")
+  first=verify_technical_source(source,"under_review","Revisor A","Documentação recebida para análise")
+  second=verify_technical_source(source,"verified","Revisor B","Metadados e método conferidos")
+  rows=list_technical_source_reviews(source)
+  self.assertEqual({row["id"] for row in rows},{first,second})
+  self.assertEqual({row["reviewer_label"] for row in rows},{"Revisor A","Revisor B"})
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE technical_source_reviews SET reason='alterado' WHERE id=?",(second,))
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("DELETE FROM technical_source_reviews WHERE id=?",(first,))
+
  def test_catalog_items_start_as_draft_and_source_unverified(self):
   from agrointel.services import create_technical_source,create_catalog_item,list_technical_catalog
   source=create_technical_source("Fonte técnica fictícia")
