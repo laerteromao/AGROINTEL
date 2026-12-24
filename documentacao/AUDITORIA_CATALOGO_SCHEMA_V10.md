@@ -225,3 +225,14 @@ A migração v11 e o código associado passaram pelo CI no commit informado. A b
 - A senha nova precisa ser diferente da senha inicial e atender à política mínima.
 - A conta administradora inicial escolhe sua própria senha durante a configuração e não é bloqueada por esse fluxo.
 - Testes de migração cobrem bancos v13 e v14; AppTest cobre fluxo obrigatório dos perfis de campo e operador de dados.
+
+
+---
+
+## 11. Integridade de documentos e backups
+
+- Leitura de documentos originais e revisões valida SHA-256 contra o valor armazenado no banco.
+- Restauração de ZIP rejeita nomes duplicados, traversal, caminhos aninhados, nomes internos inválidos, manifesto acima de 1 MB, arquivos/backup acima do limite, excesso de entradas e compressões não suportadas.
+- Arquivos são extraídos em blocos de 1 MiB e o hash é verificado durante a escrita no diretório temporário.
+- A substituição de banco e documentos continua ocorrendo apenas após validação e com rollback em falha.
+- UI oferece caminho local para backups acima do limite de upload de 20 MB.
