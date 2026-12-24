@@ -213,3 +213,15 @@ A migração v11 e o código associado passaram pelo CI no commit informado. A b
 - Hash PBKDF2, autenticação correta/incorreta, bloqueio após cinco falhas, criação e desativação de contas, restrição ao administrador, proteção do último administrador, troca de senha, log append-only e migração v13→v14.
 - AppTest valida login e restrição de páginas para auxiliar de campo.
 - O CI deve ser executado no HEAD após estas alterações antes de considerar a etapa aprovada.
+
+
+---
+
+## 10. Schema v15 — troca obrigatória de senha inicial
+
+- Migração incremental v14→v15 adiciona `users.must_change_password`, sem alterar contas ou registros técnicos existentes.
+- Contas novas criadas pelo administrador recebem sinalizador de troca obrigatória.
+- O primeiro login de um novo perfil é limitado à troca de senha; a navegação só é liberada após a mudança.
+- A senha nova precisa ser diferente da senha inicial e atender à política mínima.
+- A conta administradora inicial escolhe sua própria senha durante a configuração e não é bloqueada por esse fluxo.
+- Testes de migração cobrem bancos v13 e v14; AppTest cobre fluxo obrigatório dos perfis de campo e operador de dados.
