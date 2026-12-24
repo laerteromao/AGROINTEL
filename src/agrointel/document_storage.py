@@ -74,6 +74,12 @@ def attach_report_document(org_id, report_id, filename, content):
                 (original_name, digest, mime, storage_key, len(content), report_id, org_id),
             )
             db.execute(
+                """UPDATE report_revisions SET document_filename=?,document_sha256=?,document_mime_type=?,
+                   document_storage_key=?,document_size_bytes=?
+                   WHERE report_id=? AND version_number=1 AND revision_kind='original' AND document_storage_key IS NULL""",
+                (original_name,digest,mime,storage_key,len(content),report_id),
+            )
+            db.execute(
                 "INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason) VALUES(?,?,?,?,?,?)",
                 (new_id(), org_id, "report", report_id, "document_attached", f"sha256:{digest}"),
             )
