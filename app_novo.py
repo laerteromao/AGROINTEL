@@ -509,7 +509,7 @@ elif page=="Catálogo técnico":
                         st.success("Compatibilidade cadastrada como rascunho."); st.rerun()
                     except Exception as e: st.error(str(e))
         st.dataframe([dict(x) for x in catalog["compatibilities"]],width="stretch",hide_index=True)
-        reviewed_compatibilities=[x for x in catalog["compatibilities"] if x["status"] in {"approved","rejected","suspended","obsolete"}]
+        reviewed_compatibilities=[x for x in catalog["compatibilities"] if x["status"] in {"approved","suspended","obsolete"}]
         if reviewed_compatibilities:
             history_map={f"{x['id'][:8]} · v{x['version_number']} · {x['status']}":x["id"] for x in reviewed_compatibilities}
             history_choice=st.selectbox("Histórico da compatibilidade",list(history_map))
@@ -534,27 +534,78 @@ elif page=="Catálogo técnico":
                         st.success("Compatibilidade suspensa. Uma nova versão poderá ser criada sem alterar vínculos antigos.")
                         st.rerun()
                     except Exception as e: st.error(str(e))
+
         compatibility_version_candidates=[x for x in catalog["compatibilities"] if x["status"] in {"approved","suspended"}]
+        approved_matrix_map={f"{x['code']} · v{x['version_number']} · {x['name']}":x["id"] for x in catalog["matrices"] if x["status"]=="approved"}
+        approved_parameter_map={f"{x['code']} · v{x['version_number']} · {x['preferred_name']}":x["id"] for x in catalog["parameters"] if x["status"]=="approved"}
+        approved_method_map={f"{x['code']} · v{x['version_number']} · {x['name']}":x["id"] for x in catalog["methods"] if x["status"]=="approved"}
+        approved_unit_map={f"{x['code']} · v{x['version_number']} · {x['symbol']}":x["id"] for x in catalog["units"] if x["status"]=="approved"}
+        verified_source_map={f"{x['title']} · {x['id'][:8]}":x["id"] for x in catalog["sources"] if x["verification_status"]=="verified"}
         if compatibility_version_candidates:
             compatibility_version_options={f"v{x['version_number']} · {x['id'][:8]} · {x['status']}":x["id"] for x in compatibility_version_candidates}
-            with st.form("create_compatibility_successor",clear_on_submit=True):
-                source_compatibility=st.selectbox("Compatibilidade de origem",list(compatibility_version_options))
-                successor_conditions=st.text_area("Condições revisadas (opcional)")
-                successor_limitations=st.text_area("Limitações revisadas (opcional)")
-                successor_reviewer=st.text_input("Revisor responsável pela nova versão")
-                successor_reason=st.text_area("Justificativa da nova versão")
-                if st.form_submit_button("Criar sucessora da compatibilidade"):
-                    try:
-                        changes={}
-                        if successor_conditions.strip(): changes["conditions"]=successor_conditions
-                        if successor_limitations.strip(): changes["limitations"]=successor_limitations
-                        create_analytical_compatibility_version(
-                            compatibility_version_options[source_compatibility],
-                            successor_reviewer,successor_reason,changes,
-                        )
-                        st.success("Nova versão criada como rascunho; vínculos laboratoriais anteriores continuam ligados à versão original.")
-                        st.rerun()
-                    except Exception as e: st.error(str(e))
+            source_compatibility_choice=st.selectbox("Compatibilidade de origem para nova versão",list(compatibility_version_options),key="compatibility_successor_source")
+            source_compatibility_id=compatibility_version_options[source_compatibility_choice]
+            source_compatibility_row=next(x for x in compatibility_version_candidates if x["id"]==source_compatibility_id)
+            if not all([approved_matrix_map,approved_parameter_map,approved_method_map,approved_unit_map,verified_source_map]):
+                st.info("Para criar uma sucessora, mantenha matriz, parâmetro, método, unidade e fonte verificada aprovados. Se algum foi substituído, aprove primeiro a versão sucessora.")
+            else:
+                matrix_values=list(approved_matrix_map.values())
+                parameter_values=list(approved_parameter_map.values())
+                method_values=list(approved_method_map.values())
+                unit_values=list(approved_unit_map.values())
+                source_values=list(verified_source_map.values())
+                normalized_options=["Nenhuma"]+list(approved_unit_map)
+                normalized_values=[None]+unit_values
+                with st.form("create_compatibility_successor",clear_on_submit=True):
+                    successor_matrix=st.selectbox(
+                        "Matriz da nova versão",list(approved_matrix_map),
+                        index=matrix_values.index(source_compatibility_row["matrix_id"]) if source_compatibility_row["matrix_id"] in matrix_values else 0,
+                    )
+                    successor_parameter=st.selectbox(
+                        "Parâmetro da nova versão",list(approved_parameter_map),
+                        index=parameter_values.index(source_compatibility_row["parameter_id"]) if source_compatibility_row["parameter_id"] in parameter_values else 0,
+                    )
+                    successor_method=st.selectbox(
+                        "Método da nova versão",list(approved_method_map),
+                        index=method_values.index(source_compatibility_row["method_id"]) if source_compatibility_row["method_id"] in method_values else 0,
+                    )
+                    successor_input_unit=st.selectbox(
+                        "Unidade de entrada da nova versão",list(approved_unit_map),
+                        index=unit_values.index(source_compatibility_row["input_unit_id"]) if source_compatibility_row["input_unit_id"] in unit_values else 0,
+                    )
+                    successor_normalized_unit=st.selectbox(
+                        "Unidade normalizada da nova versão",normalized_options,
+                        index=normalized_values.index(source_compatibility_row["normalized_unit_id"]) if source_compatibility_row["normalized_unit_id"] in normalized_values else 0,
+                    )
+                    successor_source=st.selectbox(
+                        "Fonte verificada da nova versão",list(verified_source_map),
+                        index=source_values.index(source_compatibility_row["source_id"]) if source_compatibility_row["source_id"] in source_values else 0,
+                    )
+                    successor_conditions=st.text_area("Condições revisadas (opcional)")
+                    successor_limitations=st.text_area("Limitações revisadas (opcional)")
+                    successor_reviewer=st.text_input("Revisor responsável pela nova versão")
+                    successor_reason=st.text_area("Justificativa da nova versão")
+                    if st.form_submit_button("Criar sucessora da compatibilidade"):
+                        try:
+                            changes={
+                                "matrix_id":approved_matrix_map[successor_matrix],
+                                "parameter_id":approved_parameter_map[successor_parameter],
+                                "method_id":approved_method_map[successor_method],
+                                "input_unit_id":approved_unit_map[successor_input_unit],
+                                "normalized_unit_id":approved_unit_map[successor_normalized_unit] if successor_normalized_unit!="Nenhuma" else None,
+                                "source_id":verified_source_map[successor_source],
+                            }
+                            if successor_conditions.strip(): changes["conditions"]=successor_conditions
+                            if successor_limitations.strip(): changes["limitations"]=successor_limitations
+                            for key in ("matrix_id","parameter_id","method_id","input_unit_id","normalized_unit_id","source_id"):
+                                if changes[key]==source_compatibility_row[key]:
+                                    changes.pop(key)
+                            create_analytical_compatibility_version(
+                                source_compatibility_id,successor_reviewer,successor_reason,changes,
+                            )
+                            st.success("Nova versão criada como rascunho; vínculos laboratoriais antigos continuam associados à versão original.")
+                            st.rerun()
+                        except Exception as e: st.error(str(e))
         for compatibility_row in catalog["compatibilities"]:
             lineage=list_analytical_compatibility_versions(compatibility_row["id"])
             metadata_history=list_catalog_item_metadata_reviews("analytical_compatibilities",compatibility_row["id"])
