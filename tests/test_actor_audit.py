@@ -56,6 +56,22 @@ class ActorAuditTests(unittest.TestCase):
             ).fetchone()
         self.assertIsNone(row["actor_user_id"])
 
+    def test_inactive_actor_cannot_create_operational_audit_events(self):
+        from agrointel.auth import create_user, set_user_status
+        assistant_id = create_user(
+            self.admin_id, "audit.assistant", "Auxiliar auditado",
+            "AuditAssistant2026!Safe", "field_assistant",
+        )
+        set_current_actor(assistant_id)
+        set_user_status(self.admin_id, assistant_id, False)
+        with self.assertRaises(Exception):
+            create_property(self.org, "Não deve ser gravada")
+        with transaction() as db:
+            row = db.execute(
+                "SELECT COUNT(*) FROM properties WHERE name='Não deve ser gravada'"
+            ).fetchone()
+        self.assertEqual(row[0], 0)
+
     def test_operational_audit_events_are_append_only(self):
         set_current_actor(self.admin_id)
         create_property(self.org, "Imutabilidade")
