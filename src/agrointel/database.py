@@ -1112,19 +1112,4 @@ WHEN OLD.verification_status=NEW.verification_status
 BEGIN SELECT RAISE(ABORT,'source review context can only accompany a verification event'); END;
 
 -- Limpa o contexto atual após gravar o evento de mudança de estado.
-CREATE TRIGGER trg_matrix_status_clear_context
-AFTER UPDATE OF status ON matrices WHEN OLD.status<>NEW.status
-BEGIN UPDATE matrices SET reviewer_label=NULL,review_reason=NULL WHERE id=NEW.id; END;
-CREATE TRIGGER trg_parameter_status_clear_context
-AFTER UPDATE OF status ON parameters WHEN OLD.status<>NEW.status
-BEGIN UPDATE parameters SET reviewer_label=NULL,review_reason=NULL WHERE id=NEW.id; END;
-CREATE TRIGGER trg_unit_status_clear_context
-AFTER UPDATE OF status ON measurement_units WHEN OLD.status<>NEW.status
-BEGIN UPDATE measurement_units SET reviewer_label=NULL,review_reason=NULL WHERE id=NEW.id; END;
-CREATE TRIGGER trg_method_status_clear_context
-AFTER UPDATE OF status ON analytical_methods WHEN OLD.status<>NEW.status
-BEGIN UPDATE analytical_methods SET reviewer_label=NULL,review_reason=NULL WHERE id=NEW.id; END;
-CREATE TRIGGER trg_compatibility_status_clear_context
-AFTER UPDATE OF status ON analytical_compatibilities WHEN OLD.status<>NEW.status
-BEGIN UPDATE analytical_compatibilities SET reviewer_label=NULL,review_reason=NULL WHERE id=NEW.id; END;
 """
