@@ -9,7 +9,7 @@ import streamlit as st
 from agrointel.database import initialize_database,integrity_report
 from agrointel.document_storage import attach_report_document,read_report_document,attach_report_revision,read_report_revision_document
 from agrointel.backup_service import create_full_backup,restore_full_backup
-from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,list_catalog_item_reviews,list_analytical_compatibility_reviews,list_catalog_item_metadata_reviews,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility,create_catalog_item_version,create_analytical_compatibility_version,list_catalog_item_versions,list_analytical_compatibility_versions,update_catalog_item_metadata,update_analytical_compatibility_metadata)
+from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,list_catalog_item_reviews,list_analytical_compatibility_reviews,list_catalog_item_metadata_reviews,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility,create_catalog_item_version,create_analytical_compatibility_version,list_catalog_item_versions,list_analytical_compatibility_versions,update_catalog_item_metadata,update_analytical_compatibility_metadata,export_catalog_audit_history_json)
 st.set_page_config(page_title="AGROINTEL Soil",page_icon="🌱",layout="wide")
 DB=initialize_database(); ORG=ensure_default_organization()
 st.title("AGROINTEL Soil")
@@ -240,6 +240,12 @@ elif page=="Laudos laboratoriais":
 elif page=="Catálogo técnico":
     st.subheader("Catálogo técnico controlado")
     st.warning("Registros começam como rascunho. Não cadastre referências agronômicas como aprovadas sem conferência documental e técnica.")
+    st.download_button(
+        "Exportar trilha de auditoria do catálogo (JSON)",
+        data=export_catalog_audit_history_json(),
+        file_name="agrointel_catalog_audit.json",
+        mime="application/json",
+    )
     catalog=list_technical_catalog()
     tab_sources,tab_items,tab_methods,tab_compat=st.tabs(["Fontes técnicas","Matrizes, parâmetros e unidades","Métodos analíticos","Compatibilidades"])
     with tab_sources:
