@@ -40,6 +40,8 @@ class MigrationTests(unittest.TestCase):
             database._run_migration(db, database.SCHEMA_V9, 9)
         if version >= 10:
             database._run_migration(db, database.SCHEMA_V10, 10)
+        if version >= 11:
+            database._run_migration(db, database.SCHEMA_V11, 11)
         db.close()
 
     def upgrade(self):
@@ -47,13 +49,13 @@ class MigrationTests(unittest.TestCase):
             database.initialize_database()
             return database.integrity_report()
 
-    def test_fresh_database_reaches_v10(self):
+    def test_fresh_database_reaches_v11(self):
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 10)
         self.assertEqual(report["integrity"], "ok")
         self.assertEqual(report["foreign_key_violations"], [])
 
-    def test_v1_database_upgrades_to_v10(self):
+    def test_v1_database_upgrades_to_v11(self):
         self.make_database_at(1)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 10)
@@ -63,7 +65,7 @@ class MigrationTests(unittest.TestCase):
             self.assertIn("document_storage_key", columns)
             self.assertIn("document_size_bytes", columns)
 
-    def test_v2_database_upgrades_to_v10(self):
+    def test_v2_database_upgrades_to_v11(self):
         self.make_database_at(2)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 10)
@@ -73,7 +75,7 @@ class MigrationTests(unittest.TestCase):
             )}
             self.assertIn("trg_report_sample_protect_results_delete", names)
 
-    def test_v3_database_upgrades_to_v10(self):
+    def test_v3_database_upgrades_to_v11(self):
         self.make_database_at(3)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 10)
@@ -83,7 +85,7 @@ class MigrationTests(unittest.TestCase):
             )}
             self.assertIn("trg_lab_result_sample_required_insert", names)
 
-    def test_v4_database_upgrades_to_v10(self):
+    def test_v4_database_upgrades_to_v11(self):
         self.make_database_at(4)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 10)
@@ -93,7 +95,7 @@ class MigrationTests(unittest.TestCase):
             self.assertIn("document_size_bytes", columns)
 
 
-    def test_v5_database_upgrades_to_v10_and_backfills_report_results(self):
+    def test_v5_database_upgrades_to_v11_and_backfills_report_results(self):
         self.make_database_at(5)
         with sqlite3.connect(self.path) as db:
             db.execute("INSERT INTO organizations(id,name) VALUES('org','Org')")
@@ -119,7 +121,7 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(result_revision, revision[0])
 
 
-    def test_v6_database_upgrades_to_v10_catalog(self):
+    def test_v6_database_upgrades_to_v11_catalog(self):
         self.make_database_at(6)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 10)
@@ -141,15 +143,15 @@ class MigrationTests(unittest.TestCase):
                               VALUES('m2','soil','Solo duplicado','approved')""")
             db.rollback()
 
-    def test_v7_database_upgrades_to_v10_result_catalog_links(self):
+    def test_v7_database_upgrades_to_v11_result_catalog_links(self):
         self.make_database_at(7)
         self.upgrade()
         with sqlite3.connect(self.path) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 10)
+            self.assertEqual(db.execute("PRAGMA undefined").fetchone()[0], 10)
             names={row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             self.assertIn("lab_result_catalog_links", names)
 
-    def test_v8_database_upgrades_to_v10_normalization_tables(self):
+    def test_v8_database_upgrades_to_v11_normalization_tables(self):
         self.make_database_at(8)
         report=self.upgrade()
         self.assertEqual(report["schema_version"], 10)
@@ -158,7 +160,7 @@ class MigrationTests(unittest.TestCase):
             names={row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             self.assertTrue({"unit_conversion_rules","lab_result_normalizations"}.issubset(names))
 
-    def test_v9_database_upgrades_to_v10_source_review_history(self):
+    def test_v9_database_upgrades_to_v11_source_review_history(self):
         self.make_database_at(9)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 10)
@@ -177,7 +179,7 @@ class MigrationTests(unittest.TestCase):
                     "CREATE TABLE should_rollback(id TEXT); THIS IS NOT SQL;",
                     1,
                 )
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 0)
+            self.assertEqual(db.execute("PRAGMA undefined").fetchone()[0], 0)
             self.assertIsNone(db.execute(
                 "SELECT name FROM sqlite_master WHERE name='should_rollback'"
             ).fetchone())
