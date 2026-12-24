@@ -6,6 +6,7 @@ import shutil
 import sqlite3
 import tempfile
 import zipfile
+import re
 from pathlib import Path, PurePosixPath
 
 from . import database
@@ -13,6 +14,8 @@ from .document_storage import document_root
 
 FORMAT_VERSION = 1
 MAX_BACKUP_BYTES = 2 * 1024 * 1024 * 1024
+MAX_BACKUP_FILES = 100_000
+MAX_MANIFEST_BYTES = 1_000_000
 
 
 def _sha256(path):
@@ -62,23 +65,42 @@ def create_full_backup(destination):
 
 def _validate_archive(archive):
     names = archive.namelist()
+    if len(names) > MAX_BACKUP_FILES:
+        raise ValueError("Backup contém quantidade excessiva de arquivos.")
     if len(names) != len(set(names)) or "manifest.json" not in names:
         raise ValueError("Pacote de backup inválido: nomes duplicados ou manifesto ausente.")
     for name in names:
         p = PurePosixPath(name)
-        if p.is_absolute() or ".." in p.parts or "\\" in name:
+        if p.is_absolute() or ".." in p.parts or "\\" in name or ":" in name or name.endswith("/"):
             raise ValueError("Pacote de backup contém caminho inseguro.")
+        if name != "manifest.json" and name != "database.sqlite3":
+            if not name.startswith("documents/") or len(p.parts) != 2:
+                raise ValueError("Pacote contém caminho de documento fora da estrutura permitida.")
+    manifest_info = archive.getinfo("manifest.json")
+    if manifest_info.file_size > MAX_MANIFEST_BYTES:
+        raise ValueError("Manifesto do backup excede o limite permitido.")
     manifest = json.loads(archive.read("manifest.json"))
-    if manifest.get("format_version") != FORMAT_VERSION:
-        raise ValueError("Versão do pacote de backup não suportada.")
-    expected = set(manifest.get("files", {}))
+    if not isinstance(manifest, dict) or manifest.get("format_version") != FORMAT_VERSION:
+        raise ValueError("Versão ou estrutura do pacote de backup não suportada.")
+    files = manifest.get("files")
+    if not isinstance(files, dict):
+        raise ValueError("Manifesto do backup não contém uma lista de arquivos válida.")
+    expected = set(files)
     if expected != set(names) - {"manifest.json"} or "database.sqlite3" not in expected:
         raise ValueError("Conteúdo do pacote não corresponde ao manifesto.")
     total = 0
-    for name, metadata in manifest["files"].items():
+    for name, metadata in files.items():
+        if not isinstance(metadata, dict):
+            raise ValueError("Metadados de arquivo inválidos no manifesto.")
+        size = metadata.get("size")
+        digest = metadata.get("sha256")
+        if not isinstance(size, int) or size < 0 or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ValueError("Tamanho ou hash inválido no manifesto.")
         info = archive.getinfo(name)
+        if info.compress_type not in {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED}:
+            raise ValueError("Método de compressão não suportado no backup.")
         total += info.file_size
-        if info.file_size != metadata.get("size") or info.file_size > MAX_BACKUP_BYTES:
+        if info.file_size != size or info.file_size > MAX_BACKUP_BYTES:
             raise ValueError("Tamanho de arquivo inconsistente no backup.")
     if total > MAX_BACKUP_BYTES:
         raise ValueError("Backup excede o limite de restauração de 2 GiB.")
@@ -98,16 +120,26 @@ def restore_full_backup(source):
         with zipfile.ZipFile(backup, "r") as archive:
             manifest = _validate_archive(archive)
             for name, metadata in manifest["files"].items():
-                content = archive.read(name)
-                if hashlib.sha256(content).hexdigest() != metadata["sha256"]:
-                    raise ValueError(f"Falha de integridade no arquivo {name}.")
                 if name.startswith("documents/"):
                     relative = name[len("documents/"):]
                     destination = stage / "documents" / "reports" / relative
                 else:
                     destination = stage / name
                 destination.parent.mkdir(parents=True, exist_ok=True)
-                destination.write_bytes(content)
+                digest = hashlib.sha256()
+                copied = 0
+                with archive.open(name, "r") as source_stream, open(destination, "xb") as target_stream:
+                    while True:
+                        chunk = source_stream.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        copied += len(chunk)
+                        if copied > metadata["size"] or copied > MAX_BACKUP_BYTES:
+                            raise ValueError(f"Arquivo {name} excedeu o tamanho declarado.")
+                        digest.update(chunk)
+                        target_stream.write(chunk)
+                if copied != metadata["size"] or digest.hexdigest() != metadata["sha256"]:
+                    raise ValueError(f"Falha de integridade no arquivo {name}.")
         staged_db = stage / "database.sqlite3"
         with sqlite3.connect(staged_db) as check:
             if check.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
