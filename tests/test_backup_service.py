@@ -37,16 +37,15 @@ class FullBackupTests(unittest.TestCase):
     def test_restore_recovers_database_and_document(self):
         create_full_backup(self.backup)
         with database.transaction() as db:
-            db.execute("DELETE FROM lab_results WHERE report_id=?", (self.report,))
-            db.execute("DELETE FROM report_samples WHERE report_id=?", (self.report,))
-            db.execute("DELETE FROM report_revisions WHERE report_id=?", (self.report,))
-            db.execute("DELETE FROM reports WHERE id=?", (self.report,))
+            db.execute("UPDATE reports SET status='rejected' WHERE id=?", (self.report,))
         doc = next((Path(self.tmp.name) / "documents" / "reports").glob("*.pdf"))
         doc.unlink()
         result = restore_full_backup(self.backup)
         self.assertEqual(result["schema_version"], 6)
         self.assertEqual(result["documents_restored"], 1)
         self.assertEqual(read_report_document(self.org, self.report), self.content)
+        with database.transaction() as db:
+            self.assertEqual(db.execute("SELECT status FROM reports WHERE id=?", (self.report,)).fetchone()[0], "pending_review")
         self.assertEqual(database.integrity_report()["integrity"], "ok")
 
     def test_corrupted_backup_is_rejected_without_changing_live_data(self):
