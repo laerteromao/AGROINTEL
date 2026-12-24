@@ -41,7 +41,7 @@ def initialize_database():
             # executescript() faz commit implícito antes de executar o script.
             # A transação explícita no próprio script torna o DDL + user_version atômicos.
             try:
-                db.executescript("BEGIN IMMEDIATE;\\n" + SCHEMA_V1 + "\\nPRAGMA user_version=1;\\nCOMMIT;")
+                db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA_V1 + "\nPRAGMA user_version=1;\nCOMMIT;")
             except Exception:
                 if db.in_transaction:
                     db.rollback()
