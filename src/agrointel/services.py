@@ -590,6 +590,8 @@ def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
             LEFT JOIN measurement_units nu ON nu.id=ac.normalized_unit_id
             WHERE ac.id=?""",(compatibility_id,)).fetchone()
         if not row: raise ValueError("Compatibilidade analítica não encontrada.")
+        if row["status"] not in {"draft","under_review"}:
+            raise ValueError("Somente compatibilidades em rascunho ou sob revisão podem receber decisão.")
         status="approved" if approved else "rejected"
         if approved:
             if any(row[k]!="approved" for k in
