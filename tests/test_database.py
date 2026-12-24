@@ -410,4 +410,31 @@ class DatabaseTests(unittest.TestCase):
    with transaction() as db:
     db.execute("UPDATE analytical_compatibilities SET limitations='sem auditoria' WHERE id=?",(compatibility,))
 
+ def test_rejected_compatibility_can_be_superseded_without_redecision(self):
+  from agrointel.services import (
+   create_technical_source,verify_technical_source,create_catalog_item,
+   create_analytical_method,set_catalog_item_status,create_analytical_compatibility,
+   review_analytical_compatibility,create_analytical_compatibility_version,
+   list_analytical_compatibility_versions,
+  )
+  source=create_technical_source("Fonte fictícia de revisão")
+  verify_technical_source(source,"verified","Revisor fonte","Fonte de teste verificada")
+  matrix=create_catalog_item("matrices","MAT-REJ","Matriz")
+  parameter=create_catalog_item("parameters","PAR-REJ","Parâmetro",dimension="dimensionless")
+  unit=create_catalog_item("measurement_units","UNIT-REJ","1",dimension="dimensionless",unit_name="adimensional")
+  method=create_analytical_method("MET-REJ","Método",source)
+  for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
+   set_catalog_item_status(table,item,"approved","Revisor catálogo","Item de teste conferido")
+  compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
+  review_analytical_compatibility(compatibility,False,"Revisor compatibilidade","Compatibilidade rejeitada no teste")
+  successor=create_analytical_compatibility_version(
+   compatibility,"Revisor de versão","Nova avaliação com critérios corrigidos",
+   changes={"conditions":"Condições revistas"},
+  )
+  versions=list_analytical_compatibility_versions(successor)
+  self.assertEqual([row["id"] for row in versions],[compatibility,successor])
+  self.assertEqual(versions[0]["status"],"obsolete")
+  self.assertEqual(versions[1]["status"],"draft")
+  self.assertEqual(versions[1]["version_number"],2)
+
 if __name__=="__main__": unittest.main()
