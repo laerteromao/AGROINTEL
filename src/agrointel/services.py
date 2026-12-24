@@ -205,7 +205,7 @@ def verify_technical_source(source_id, verification_status, reviewer_label=None)
         # a revisão fica registrada nos metadados de compatibilidade quando aplicável.
 
 
-def create_catalog_item(table, code, name, dimension=None, description=None):
+def create_catalog_item(table, code, name, dimension=None, description=None, unit_name=None, definition=None):
     definitions={
         "matrices":("name","description"),
         "parameters":("preferred_name","description"),
@@ -223,8 +223,10 @@ def create_catalog_item(table, code, name, dimension=None, description=None):
             db.execute("INSERT INTO parameters(id,code,preferred_name,dimension,description,status) VALUES(?,?,?,?,?,'draft')",
                        (rid,code,name,dimension,description))
         else:
+            unit_label=(unit_name or "").strip()
+            if not unit_label: raise ValueError("Informe o nome por extenso da unidade.")
             db.execute("INSERT INTO measurement_units(id,code,symbol,name,dimension,definition,status) VALUES(?,?,?,?,?,?, 'draft')",
-                       (rid,code,name,description,dimension,None))
+                       (rid,code,name,unit_label,dimension,definition))
     return rid
 
 
