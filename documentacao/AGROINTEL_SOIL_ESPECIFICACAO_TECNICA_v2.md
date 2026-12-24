@@ -242,3 +242,17 @@ O catálogo inicial só será aceito quando:
 ---
 
 **Decisão final:** construir primeiro a integridade semântica dos dados laboratoriais. A inteligência agronômica será confiável somente se souber exatamente o que foi medido, por qual método, em qual matriz, com qual unidade e sob quais condições.
+
+
+## 12. Associação revisada de resultados ao catálogo — implementação v8
+
+A migração v8 introduz `lab_result_catalog_links`, separando o texto transcrito no laudo da identidade técnica atribuída posteriormente. A associação:
+
+- só pode ser proposta para resultado com qualidade laboratorial aceita (ou aceita com ressalva) e laudo aceito;
+- referencia uma compatibilidade analítica aprovada, guardando seu identificador e número de versão;
+- inicia em `pending_review` e exige revisor identificado para aprovação ou rejeição;
+- verifica vigência e versão da compatibilidade na proposta e novamente na revisão;
+- é vinculada à organização do resultado, com proteção adicional no banco;
+- mantém o texto, valor e unidade originais intactos.
+
+Esta etapa **não converte unidades, não preenche valores normalizados, não interpreta fertilidade e não gera recomendação**. A normalização fica para uma etapa posterior, com regras dimensionais explícitas e testes próprios. Uma associação aprovada identifica o parâmetro/método/unidade por meio da compatibilidade versionada; não prova que a referência seja regionalmente aplicável.
