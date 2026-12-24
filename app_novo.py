@@ -1,18 +1,21 @@
 """Interface do núcleo modular AGROINTEL Soil."""
 import sys
+import tempfile
+from datetime import datetime
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/"src"))
 import streamlit as st
 from agrointel.database import initialize_database,integrity_report
 from agrointel.document_storage import attach_report_document,read_report_document
+from agrointel.backup_service import create_full_backup,restore_full_backup
 from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results)
 st.set_page_config(page_title="AGROINTEL Soil",page_icon="🌱",layout="wide")
 DB=initialize_database(); ORG=ensure_default_organization()
 st.title("AGROINTEL Soil")
 st.caption("Gestão técnica de propriedades, talhões e amostras de solo")
 st.warning("Versão inicial de desenvolvimento. Não utilizar com dados reais nem emitir recomendações agronômicas.")
-page=st.sidebar.radio("Navegação",["Painel","Propriedades","Talhões","Amostras","Laudos laboratoriais","Integridade do banco"])
+page=st.sidebar.radio("Navegação",["Painel","Propriedades","Talhões","Amostras","Laudos laboratoriais","Integridade do banco","Backup e restauração"])
 if page=="Painel":
     p,f,s=list_properties(ORG),list_fields(ORG),list_samples(ORG)
     a,b,c=st.columns(3); a.metric("Propriedades",len(p)); b.metric("Talhões",len(f)); c.metric("Amostras",len(s))
@@ -124,6 +127,35 @@ elif page=="Laudos laboratoriais":
                 try: close_report_review(ORG,rid,False); st.success("Laudo rejeitado.")
                 except Exception as e: st.error(str(e))
     st.dataframe([dict(x) for x in reports],use_container_width=True,hide_index=True)
+elif page=="Backup e restauração":
+    st.subheader("Backup completo")
+    st.warning("O pacote inclui o banco SQLite e todos os documentos originais. Guarde-o em local externo protegido.")
+    if st.button("Gerar backup completo",type="primary"):
+        try:
+            backup_dir=Path(DB).parent/"backups"
+            backup_path=backup_dir/f"agrointel_backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
+            result=create_full_backup(backup_path)
+            st.session_state["last_backup_path"]=str(backup_path)
+            st.success(f"Backup criado: {result['files']} arquivos · {result['size_bytes']} bytes.")
+        except Exception as e: st.error(f"Falha ao criar backup: {e}")
+    backup_path=st.session_state.get("last_backup_path")
+    if backup_path and Path(backup_path).is_file():
+        st.download_button("Baixar pacote de backup",Path(backup_path).read_bytes(),file_name=Path(backup_path).name,mime="application/zip")
+    st.divider()
+    st.subheader("Restaurar backup")
+    st.error("A restauração substitui o banco e a pasta de documentos atuais. Faça um backup antes e feche outras instâncias do AGROINTEL.")
+    uploaded_backup=st.file_uploader("Selecionar pacote ZIP de backup",type=["zip"],key="restore_backup")
+    confirm_restore=st.checkbox("Confirmo que desejo substituir os dados locais pelo conteúdo deste backup.")
+    if st.button("Restaurar pacote",disabled=not (uploaded_backup and confirm_restore)):
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".zip",delete=False) as temp:
+                temp.write(uploaded_backup.getvalue())
+                temp_path=Path(temp.name)
+            try:
+                result=restore_full_backup(temp_path)
+                st.success(f"Restauração concluída. Versão do banco: {result['schema_version']}; documentos: {result['documents_restored']}. Reinicie o aplicativo.")
+            finally: temp_path.unlink(missing_ok=True)
+        except Exception as e: st.error(f"Restauração não realizada: {e}")
 else:
     report=integrity_report(); st.json(report)
     if report["integrity"]=="ok" and not report["foreign_key_violations"]: st.success("Verificações estruturais básicas aprovadas.")
