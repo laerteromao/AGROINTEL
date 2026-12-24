@@ -1,0 +1,86 @@
+# Auditoria técnica do catálogo — pós-schema v10
+
+**Data:** 24/12/2026  
+**Branch de trabalho:** `catalogo-auditoria-mvp`, criada a partir de `laboratorio-mvp`  
+**Base auditada:** commit `a07f7a5307ac30d0c0081db84c6f5380e767b805`  
+**Escopo:** leitura estática do schema v7–v10, serviços de catálogo e interface Streamlit. Nenhuma alteração no banco ou dado de usuário.
+
+## 1. Estado confirmado
+
+- A branch `laboratorio-mvp` está em `a07f7a5307ac30d0c0081db84c6f5380e767b805`.
+- O CI do commit está concluído com sucesso: [run 51653263450](https://github.com/laerteromao/AGROINTEL/actions/runs/51653263450).
+- O PR #3 continua draft, aberto, com base `hardening-mvp`, head `laboratorio-mvp`; não foi mesclado.
+- Schema atual: v10.
+- A migração v10 cria histórico append-only somente para verificações de fontes técnicas (`technical_source_reviews`).
+
+## 2. Achados confirmados
+
+### A1 — Estados de matrizes, parâmetros, unidades e métodos sem trilha própria
+
+O serviço `set_catalog_item_status(table, item_id, status)` altera diretamente o estado de matrizes, parâmetros, unidades e métodos. A aprovação de métodos verifica se a fonte está verificada, mas o serviço não exige revisor nem justificativa e não registra histórico específico.
+
+A interface atual bloqueia a aprovação desses itens, mas essa proteção está somente na UI. Chamadas diretas ao serviço podem alterar o estado sem a revisão que a interface tenta exigir.
+
+**Risco:** estado aprovado sem autoria/justificativa auditável; inconsistência entre regras da interface e camada de serviço.
+
+### A2 — Compatibilidades sem histórico append-only
+
+`review_analytical_compatibility` recebe revisor, mas não exige justificativa. A função atualiza `status`, `reviewer_label` e `reviewed_at` diretamente em `analytical_compatibilities`; não cria evento de revisão imutável. Uma revisão posterior pode substituir os dados da revisão anterior.
+
+**Risco:** perda da sequência decisória e impossibilidade de reconstruir por que uma compatibilidade foi aprovada, rejeitada ou suspensa.
+
+### A3 — Registros técnicos sem proteção de imutabilidade/versionamento suficiente
+
+As tabelas de matrizes, parâmetros, unidades, métodos e compatibilidades não possuem, no schema v10, uma trilha geral de versões e revisão equivalente à de fontes técnicas. O campo `version_number` de compatibilidade existe, mas sua presença não garante, por si só, uma cadeia de versões imutável nem impede alterações diretas do registro.
+
+**Risco:** alteração de metadados ou regras já referenciadas por vínculos laboratoriais, sem uma cópia histórica completa e auditável.
+
+### A4 — Justificativa da revisão de compatibilidade não é obrigatória
+
+Embora a proposta de vínculo resultado-catálogo exija justificativa, a revisão da compatibilidade em si não tem esse requisito. São eventos diferentes e precisam manter justificativas próprias.
+
+### A5 — Testes atuais não cobrem os controles ausentes
+
+A suíte cobre condições de aprovação, fonte verificada, compatibilidade dimensional, vínculo resultado-catálogo e imutabilidade de revisões de fontes. Não foram encontrados testes específicos para:
+- rejeitar transição de estado de item sem revisor e justificativa;
+- impedir UPDATE/DELETE do histórico de revisão dos itens;
+- impedir alteração de metadados de item aprovado;
+- preservar histórico de múltiplas revisões de compatibilidade;
+- exigir justificativa em revisão de compatibilidade;
+- impedir alterações diretas de estado que contornem os serviços.
+
+## 3. Plano técnico recomendado
+
+A próxima evolução deve ser uma migração v11, isolada e retrocompatível, com:
+
+1. Tabela append-only de revisões de matrizes, parâmetros, unidades e métodos, registrando tipo de item, ID, estado anterior/novo, versão, revisor, justificativa e data.
+2. Triggers SQLite que impeçam UPDATE/DELETE do histórico e impeçam mudanças de estado sem evento de revisão correspondente.
+3. Política explícita para metadados: itens em rascunho podem ser corrigidos sob regras controladas; itens aprovados não devem ser sobrescritos. Correção técnica deve criar nova versão/novo registro com relação de substituição, preservando referências anteriores.
+4. Tabela append-only de revisões de compatibilidade, com justificativa obrigatória e snapshot dos campos relevantes da compatibilidade no momento da revisão.
+5. Triggers de imutabilidade e validação de transições; revisão não pode reescrever evento anterior.
+6. Serviços de domínio como único caminho normal de transição, com revalidação de fonte, itens relacionados, dimensões e vigência dentro da mesma transação.
+7. Interface que exiba histórico e solicite revisor/justificativa, sem tratar rótulo de revisor como autenticação.
+8. Testes negativos diretos no SQLite, além dos testes de serviço/UI: UPDATE/DELETE, bypass de serviço, concorrência, transição inválida, revisão duplicada, escopo e migração v10→v11.
+9. Testar backup/restauração com schema v11 e banco migrado de v10.
+10. Atualizar o Registro Mestre apenas após execução real dos testes e CI.
+
+## 4. Limites desta auditoria
+
+- Auditoria estática baseada nos arquivos da branch e não execução local da aplicação.
+- Não foram alterados dados, banco, configurações, branches existentes ou PRs.
+- Não foi feita validação agronômica de conteúdo, método, parâmetro, unidade ou compatibilidade.
+- Não há aprovação de itens técnicos reais nem autorização para dados reais.
+- O rótulo textual de revisor continua sem equivaler a identidade autenticada.
+
+## 5. Critério de conclusão da próxima etapa
+
+A migração v11 só deverá ser considerada concluída quando:
+- banco v10 migrar para v11 sem perda;
+- banco novo chegar a v11;
+- histórico resistir a UPDATE/DELETE por SQL direto;
+- estado não puder mudar sem revisão auditada;
+- metadados aprovados não puderem ser sobrescritos;
+- versões e snapshots permitirem reconstruir a decisão anterior;
+- justificativas forem obrigatórias;
+- testes de backup/restauração e CI estiverem verdes no commit exato;
+- nenhuma interpretação ou recomendação agronômica for habilitada.
