@@ -944,3 +944,17 @@ PR #4 permanece draft, sem merge. Nenhuma branch protegida foi alterada. Nenhum 
 - Testes cobrem autoria em criação de propriedade/documento, nulidade histórica, bloqueio de ator inativo, consulta da trilha e imutabilidade.
 - Tela de integridade permite consultar os 200 eventos operacionais mais recentes e exportar JSON.
 - **CI do schema v16 ainda pendente.**
+
+
+---
+
+## 34. Operação local no Windows e proteção de arquivos
+
+**Data:** 24/12/2026
+
+- Criado `iniciar_agrointel.bat`: verifica o Python Launcher, cria ambiente virtual, instala dependências na primeira execução e inicia Streamlit.
+- O inicializador define `AGROINTEL_DATA_DIR` para `%LOCALAPPDATA%\\AGROINTEL\\data`, mantendo banco, documentos e backups fora do repositório.
+- `.gitignore` agora exclui `/data/`, `/backups/`, arquivos ZIP, relatórios temporários do pip-audit e `.streamlit/secrets.toml`.
+- README documenta instalação, inicialização e primeiro cadastro do administrador.
+- A aplicação continua vinculada a `127.0.0.1`; o inicializador não publica serviço na rede.
+- Teste AppTest cobre a tela de primeira execução e a criação explícita do administrador.
