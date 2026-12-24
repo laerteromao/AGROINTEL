@@ -38,3 +38,10 @@ O banco legado agrointel.db não é aberto nem alterado por este novo aplicativo
 app_novo.py (interface) → src/agrointel/services.py (regras de aplicação) → src/agrointel/database.py (persistência) → SQLite.
 
 Não disponibilize em rede pública. Não insira dados reais nesta versão. Antes de uso operacional, implementar e auditar controles de acesso, proteção de dados, backups externos/restauração e trilha de auditoria. Nenhuma fórmula ou dose está habilitada.
+
+
+### Catálogo técnico e associação revisada (schema v8)
+- O catálogo técnico é controlado e começa sem itens aprovados.
+- Resultados laboratoriais podem receber proposta explícita de associação a uma compatibilidade aprovada, versionada e vigente.
+- A proposta exige revisão humana e não altera o texto, valor ou unidade originais.
+- Normalização, interpretação agronômica e recomendações permanecem desabilitadas.
