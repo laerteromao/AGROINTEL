@@ -300,6 +300,160 @@ def list_analytical_compatibility_reviews(compatibility_id):
             (compatibility_id,)).fetchall()
 
 
+
+def create_catalog_item_version(table, source_item_id, new_code,
+                                reviewer_label, reason, changes=None):
+    """Cria sucessora em rascunho e aposenta a versão anterior na mesma transação."""
+    definitions = {
+        "matrices": ("name", "description"),
+        "parameters": ("preferred_name", "dimension", "description"),
+        "measurement_units": ("symbol", "name", "dimension", "definition"),
+        "analytical_methods": ("name", "description", "source_id", "version_label", "limitations"),
+    }
+    if table not in definitions:
+        raise ValueError("Tipo de item de catálogo inválido.")
+    reviewer = (reviewer_label or "").strip()
+    reason = (reason or "").strip()
+    code = (new_code or "").strip()
+    if not reviewer or not reason:
+        raise ValueError("A criação de versão exige revisor e justificativa.")
+    if not code:
+        raise ValueError("Informe um novo código para a versão.")
+    changes = {} if changes is None else changes
+    if not isinstance(changes, dict) or set(changes) - set(definitions[table]):
+        raise ValueError("Metadados de versão contêm campos não permitidos.")
+    clean_changes = {}
+    for key, value in changes.items():
+        clean_changes[key] = value.strip() if isinstance(value, str) else value
+    rid = new_id()
+    with transaction() as db:
+        row = db.execute(f"SELECT * FROM {table} WHERE id=?", (source_item_id,)).fetchone()
+        if not row:
+            raise ValueError("Versão de origem não encontrada.")
+        if row["status"] not in {"approved", "suspended"}:
+            raise ValueError("Somente item aprovado ou suspenso pode originar nova versão.")
+        if db.execute(f"SELECT 1 FROM {table} WHERE supersedes_id=?", (source_item_id,)).fetchone():
+            raise ValueError("Esta versão já possui uma sucessora.")
+        values = {column: row[column] for column in definitions[table]}
+        values.update(clean_changes)
+        values["code"] = code
+        required = {
+            "matrices": ("name",),
+            "parameters": ("preferred_name",),
+            "measurement_units": ("symbol", "name"),
+            "analytical_methods": ("name", "source_id"),
+        }[table]
+        if any(values.get(key) is None or (isinstance(values.get(key), str) and not values[key]) for key in required):
+            raise ValueError("Os metadados obrigatórios da nova versão não podem ficar vazios.")
+        version = int(row["version_number"]) + 1
+        db.execute(
+            f"UPDATE {table} SET status='obsolete',reviewer_label=?,review_reason=? WHERE id=? AND status=?",
+            (reviewer, reason, source_item_id, row["status"]),
+        )
+        columns = ["id", "code", *definitions[table], "status", "version_number", "supersedes_id"]
+        params = [rid, code, *(values[column] for column in definitions[table]),
+                  "draft", version, source_item_id]
+        placeholders = ",".join("?" for _ in columns)
+        db.execute(
+            f"INSERT INTO {table}({','.join(columns)}) VALUES({placeholders})",
+            params,
+        )
+    return rid
+
+
+def create_analytical_compatibility_version(compatibility_id, reviewer_label,
+                                            reason, changes=None):
+    """Cria versão sucessora da compatibilidade sem alterar vínculos laboratoriais antigos."""
+    allowed = {
+        "matrix_id", "parameter_id", "method_id", "input_unit_id",
+        "normalized_unit_id", "source_id", "conditions", "limitations",
+        "valid_from", "valid_until",
+    }
+    reviewer = (reviewer_label or "").strip()
+    reason = (reason or "").strip()
+    if not reviewer or not reason:
+        raise ValueError("A criação de versão exige revisor e justificativa.")
+    changes = {} if changes is None else changes
+    if not isinstance(changes, dict) or set(changes) - allowed:
+        raise ValueError("Metadados da compatibilidade contêm campos não permitidos.")
+    clean = {key: (value.strip() if isinstance(value, str) else value)
+             for key, value in changes.items()}
+    rid = new_id()
+    with transaction() as db:
+        row = db.execute(
+            "SELECT * FROM analytical_compatibilities WHERE id=?",
+            (compatibility_id,),
+        ).fetchone()
+        if not row:
+            raise ValueError("Compatibilidade de origem não encontrada.")
+        if row["status"] not in {"approved", "suspended"}:
+            raise ValueError("Somente compatibilidade aprovada ou suspensa pode originar nova versão.")
+        if db.execute(
+            "SELECT 1 FROM analytical_compatibilities WHERE supersedes_id=?",
+            (compatibility_id,),
+        ).fetchone():
+            raise ValueError("Esta compatibilidade já possui uma sucessora.")
+        values = {key: row[key] for key in allowed}
+        values.update(clean)
+        if values["valid_from"] and values["valid_until"] and values["valid_until"] < values["valid_from"]:
+            raise ValueError("A vigência final não pode anteceder a inicial.")
+        version = int(row["version_number"]) + 1
+        db.execute(
+            """UPDATE analytical_compatibilities
+               SET status='obsolete',reviewer_label=?,review_reason=?,reviewed_at=CURRENT_TIMESTAMP
+               WHERE id=? AND status=?""",
+            (reviewer, reason, compatibility_id, row["status"]),
+        )
+        columns = [
+            "id", "matrix_id", "parameter_id", "method_id", "input_unit_id",
+            "normalized_unit_id", "source_id", "conditions", "limitations",
+            "version_number", "valid_from", "valid_until", "status", "supersedes_id",
+        ]
+        params = [
+            rid, values["matrix_id"], values["parameter_id"], values["method_id"],
+            values["input_unit_id"], values["normalized_unit_id"], values["source_id"],
+            values["conditions"], values["limitations"], version,
+            values["valid_from"], values["valid_until"], "draft", compatibility_id,
+        ]
+        db.execute(
+            f"INSERT INTO analytical_compatibilities({','.join(columns)}) VALUES({','.join('?' for _ in columns)})",
+            params,
+        )
+    return rid
+
+
+def list_catalog_item_versions(table, item_id):
+    if table not in {"matrices", "parameters", "measurement_units", "analytical_methods"}:
+        raise ValueError("Tipo de item de catálogo inválido.")
+    with transaction() as db:
+        return db.execute(
+            f"""WITH RECURSIVE lineage(id,depth) AS (
+                SELECT id,0 FROM {table} WHERE id=?
+                UNION ALL
+                SELECT child.id,lineage.depth+1 FROM {table} child
+                JOIN lineage ON child.supersedes_id=lineage.id
+            )
+            SELECT item.*,lineage.depth FROM {table} item
+            JOIN lineage ON lineage.id=item.id ORDER BY lineage.depth""",
+            (item_id,),
+        ).fetchall()
+
+
+def list_analytical_compatibility_versions(compatibility_id):
+    with transaction() as db:
+        return db.execute(
+            """WITH RECURSIVE lineage(id,depth) AS (
+                SELECT id,0 FROM analytical_compatibilities WHERE id=?
+                UNION ALL
+                SELECT child.id,lineage.depth+1 FROM analytical_compatibilities child
+                JOIN lineage ON child.supersedes_id=lineage.id
+            )
+            SELECT item.*,lineage.depth FROM analytical_compatibilities item
+            JOIN lineage ON lineage.id=item.id ORDER BY lineage.depth""",
+            (compatibility_id,),
+        ).fetchall()
+
+
 def create_analytical_compatibility(matrix_id, parameter_id, method_id,
                                     input_unit_id, normalized_unit_id=None,
                                     source_id=None, conditions=None, limitations=None,
