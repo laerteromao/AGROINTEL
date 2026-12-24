@@ -104,10 +104,10 @@ def authenticate(username, password):
             """SELECT COUNT(*) AS total FROM auth_events
                WHERE username_key=? AND event_type='login_failed'
                AND occurred_at >= datetime('now','-15 minutes')
-               AND occurred_at > COALESCE(
-                   (SELECT MAX(occurred_at) FROM auth_events
+               AND rowid > COALESCE(
+                   (SELECT MAX(rowid) FROM auth_events
                     WHERE username_key=? AND event_type='login_success'),
-                   '0001-01-01 00:00:00'
+                   0
                )""",
             (username_key, username_key),
         ).fetchone()["total"]
