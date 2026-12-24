@@ -171,20 +171,21 @@ elif page=="Laudos laboratoriais":
                         key=f"revision_download_{revision['id']}")
                 except Exception as e:
                     st.error(f"Documento da versão {revision['version_number']} indisponível: {e}")
-        with st.expander("Registrar nova versão / retificação"):
-            st.warning("A versão anterior será preservada. Retificação oficial e correção administrativa são classificações distintas.")
-            with st.form("report_revision",clear_on_submit=True):
-                revision_kind=st.selectbox("Natureza",["official_correction","administrative_correction"],format_func=lambda x:"Retificação oficial emitida pelo laboratório" if x=="official_correction" else "Correção administrativa/manual")
-                revision_reason=st.text_area("Motivo obrigatório")
-                revision_author=st.text_input("Autor/responsável (opcional)")
-                revision_file=st.file_uploader("Novo documento (PDF, PNG ou JPEG; até 20 MB)",type=["pdf","png","jpg","jpeg"],key="revision_document")
-                if st.form_submit_button("Registrar nova versão"):
-                    try:
-                        if revision_file is None: raise ValueError("Anexe o novo documento.")
-                        result=attach_report_revision(ORG,rid,revision_file.name,revision_file.getvalue(),revision_kind,revision_reason,revision_author)
-                        st.success(f"Versão {result['version_number']} registrada. A versão anterior foi preservada.")
-                        st.rerun()
-                    except Exception as e: st.error(f"Retificação não registrada: {e}")
+        if CAN_REVIEW:
+            with st.expander("Registrar nova versão / retificação"):
+                st.warning("A versão anterior será preservada. Retificação oficial e correção administrativa são classificações distintas.")
+                with st.form("report_revision",clear_on_submit=True):
+                    revision_kind=st.selectbox("Natureza",["official_correction","administrative_correction"],format_func=lambda x:"Retificação oficial emitida pelo laboratório" if x=="official_correction" else "Correção administrativa/manual")
+                    revision_reason=st.text_area("Motivo obrigatório")
+                    revision_author=st.text_input("Autor/responsável (opcional)")
+                    revision_file=st.file_uploader("Novo documento (PDF, PNG ou JPEG; até 20 MB)",type=["pdf","png","jpg","jpeg"],key="revision_document")
+                    if st.form_submit_button("Registrar nova versão"):
+                        try:
+                            if revision_file is None: raise ValueError("Anexe o novo documento.")
+                            result=attach_report_revision(ORG,rid,revision_file.name,revision_file.getvalue(),revision_kind,revision_reason,revision_author)
+                            st.success(f"Versão {result['version_number']} registrada. A versão anterior foi preservada.")
+                            st.rerun()
+                        except Exception as e: st.error(f"Retificação não registrada: {e}")
         st.caption("Transcrição manual. O documento original, quando anexado, é armazenado localmente fora do banco e do repositório. Nenhum valor é convertido ou interpretado.")
         samples=list_samples(ORG); sample_map={s["sample_code"]:s["id"] for s in samples}
         with st.form("report_link",clear_on_submit=True):
