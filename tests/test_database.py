@@ -237,4 +237,35 @@ class DatabaseTests(unittest.TestCase):
   with self.assertRaises(ValueError):
    create_lab_result_catalog_link(other,result,compatibility,"Tentativa cruzada")
 
+
+ def test_normalization_requires_approved_link_and_preserves_original(self):
+  from agrointel.services import (create_lab_result_catalog_link,create_lab_result_normalization,
+   review_lab_result_normalization,list_lab_result_normalizations,list_lab_results)
+  result=self._accepted_lab_result_for_catalog_test()
+  compatibility=self._approved_compatibility_for_catalog_test()
+  link=create_lab_result_catalog_link(self.org,result,compatibility,"Vínculo de teste")
+  from agrointel.services import review_lab_result_catalog_link
+  review_lab_result_catalog_link(self.org,link,True,"Revisor do vínculo")
+  normalization=create_lab_result_normalization(self.org,result,link,"Padronização sem conversão de unidade")
+  review_lab_result_normalization(self.org,normalization,True,"Revisor da normalização")
+  row=list_lab_result_normalizations(self.org,result)[0]
+  self.assertEqual(row["status"],"approved")
+  self.assertEqual(row["normalized_value_decimal"],"5.4")
+  report_id=None
+  with transaction() as db: report_id=db.execute("SELECT report_id FROM lab_results WHERE id=?",(result,)).fetchone()[0]
+  original=list_lab_results(self.org,report_id)[0]
+  self.assertEqual(original["original_value_text"],"5,4")
+  self.assertIsNone(original["normalized_value"])
+
+ def test_normalization_rejects_ambiguous_numeric_text(self):
+  from agrointel.services import (create_lab_result_catalog_link,create_lab_result_normalization,
+   review_lab_result_catalog_link)
+  result=self._accepted_lab_result_for_catalog_test()
+  with transaction() as db: db.execute("UPDATE lab_results SET original_value_text='1.234,5' WHERE id=?",(result,))
+  compatibility=self._approved_compatibility_for_catalog_test()
+  link=create_lab_result_catalog_link(self.org,result,compatibility,"Teste numérico")
+  review_lab_result_catalog_link(self.org,link,True,"Revisor do vínculo")
+  with self.assertRaises(ValueError):
+   create_lab_result_normalization(self.org,result,link,"Formato numérico ambíguo")
+
 if __name__=="__main__": unittest.main()
