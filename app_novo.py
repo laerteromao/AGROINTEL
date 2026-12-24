@@ -5,6 +5,7 @@ ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/"src"))
 import streamlit as st
 from agrointel.database import initialize_database,integrity_report
+from agrointel.document_storage import attach_report_document
 from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results)
 st.set_page_config(page_title="AGROINTEL Soil",page_icon="🌱",layout="wide")
 DB=initialize_database(); ORG=ensure_default_organization()
@@ -56,16 +57,20 @@ elif page=="Laudos laboratoriais":
     with st.form("report",clear_on_submit=True):
         code=st.text_input("Identificação do laudo*"); lab_choice=st.selectbox("Laboratório",list(lab_map))
         issued=st.text_input("Data de emissão (texto original, opcional)")
-        filename=st.text_input("Nome do arquivo original (não faz upload)")
-        sha=st.text_input("SHA-256 do arquivo (opcional)"); notes=st.text_area("Observações")
+        uploaded=st.file_uploader("Documento original (PDF, PNG ou JPEG; até 20 MB)",type=["pdf","png","jpg","jpeg"])
+        notes=st.text_area("Observações")
         if st.form_submit_button("Registrar laudo"):
-            try: create_report(ORG,code,lab_map[lab_choice],issued or None,filename or None,sha or None,None,notes); st.success("Laudo registrado como pendente de conferência.")
+            try:
+                report_id=create_report(ORG,code,lab_map[lab_choice],issued or None,notes=notes)
+                if uploaded is not None:
+                    attach_report_document(ORG,report_id,uploaded.name,uploaded.getvalue())
+                st.success("Laudo registrado como pendente de conferência.")
             except Exception as e: st.error(str(e))
     reports=list_reports(ORG)
     if reports:
         labels={f"{r['report_code']} · {r['status']}":r["id"] for r in reports}
         selected=st.selectbox("Laudo para trabalhar",list(labels)); rid=labels[selected]
-        st.caption("Transcrição manual. O documento original não é armazenado nesta versão. Nenhum valor é convertido ou interpretado.")
+        st.caption("Transcrição manual. O documento original, quando anexado, é armazenado localmente fora do banco e do repositório. Nenhum valor é convertido ou interpretado.")
         samples=list_samples(ORG); sample_map={s["sample_code"]:s["id"] for s in samples}
         with st.form("report_link",clear_on_submit=True):
             sample_label=st.text_input("Código da amostra no laudo")
