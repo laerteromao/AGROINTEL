@@ -44,7 +44,7 @@ def _hash_password(password):
     return "pbkdf2_sha256$" + str(PBKDF2_ITERATIONS) + "$" + salt.hex() + "$" + digest.hex()
 
 
-_DUMMY_HASH = _hash_password("DummyAccountPassword2026")
+_DUMMY_HASH = _hash_password(secrets.token_urlsafe(32))
 
 
 def _verify_password(password, encoded):
