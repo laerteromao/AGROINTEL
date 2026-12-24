@@ -687,4 +687,23 @@ AND (
   (SELECT dimension FROM measurement_units WHERE id=NEW.input_unit_id)<>(SELECT dimension FROM measurement_units WHERE id=NEW.normalized_unit_id))
 )
 BEGIN SELECT RAISE(ABORT,'compatibility approval has incompatible dimensions or unapproved normalized unit'); END;
+
+-- Estados aprovados em versões anteriores não tinham trilha completa.
+-- Rebaixá-los para nova revisão evita atribuir retroativamente uma aprovação não auditada.
+UPDATE matrices SET status='under_review',reviewer_label='migração schema v11',
+ review_reason='Estado legado migrado; não havia trilha completa de revisão. Exige nova avaliação.'
+ WHERE status IN ('approved','suspended','obsolete');
+UPDATE parameters SET status='under_review',reviewer_label='migração schema v11',
+ review_reason='Estado legado migrado; não havia trilha completa de revisão. Exige nova avaliação.'
+ WHERE status IN ('approved','suspended','obsolete');
+UPDATE measurement_units SET status='under_review',reviewer_label='migração schema v11',
+ review_reason='Estado legado migrado; não havia trilha completa de revisão. Exige nova avaliação.'
+ WHERE status IN ('approved','suspended','obsolete');
+UPDATE analytical_methods SET status='under_review',reviewer_label='migração schema v11',
+ review_reason='Estado legado migrado; não havia trilha completa de revisão. Exige nova avaliação.'
+ WHERE status IN ('approved','suspended','obsolete');
+UPDATE analytical_compatibilities SET status='under_review',
+ reviewer_label=COALESCE(NULLIF(trim(reviewer_label),''),'migração schema v11'),
+ review_reason='Estado legado migrado; não havia trilha completa de revisão. Exige nova avaliação.'
+ WHERE status IN ('approved','suspended','obsolete');
 """
