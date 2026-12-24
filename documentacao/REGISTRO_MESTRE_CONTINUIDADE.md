@@ -912,3 +912,18 @@ PR #4 permanece draft, sem merge. Nenhuma branch protegida foi alterada. Nenhum 
 - Testes de migração para bancos v13/v14, teste do sinalizador em conta nova e AppTest do fluxo de troca foram adicionados.
 - PBKDF2-HMAC-SHA256 elevado para 600.000 iterações, seguindo a recomendação OWASP para PBKDF2-HMAC-SHA256; hashes armazenam algoritmo, custo e salt para permitir evolução futura.
 - Testes/CI do HEAD com schema v15 ainda precisam concluir antes de declarar esta etapa validada.
+
+
+---
+
+## 32. Integridade de documentos e restauração segura de backups
+
+**Data:** 24/12/2026
+
+- Leitura de originais e retificações agora recalcula SHA-256 e rejeita divergência em relação ao banco.
+- Restauração valida metadados, nomes, caminhos, compressão, quantidade/tamanho de arquivos e hash antes de substituir dados.
+- Extração ZIP em blocos de 1 MiB reduz pico de memória; limite total de restauração permanece 2 GiB.
+- Nomes internos de documentos são restritos a UUID hexadecimal com extensões PDF/PNG/JPEG; caminhos aninhados e traversal são rejeitados.
+- Interface permite restaurar backup por upload até 20 MB ou por caminho local completo para pacotes maiores.
+- Testes cobrem adulteração de documentos, caminhos ZIP aninhados e compressão não permitida.
+- CI do HEAD deve validar os novos testes antes do fechamento da etapa.
