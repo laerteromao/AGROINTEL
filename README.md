@@ -11,7 +11,7 @@
 - Upload local de documentos originais PDF/PNG/JPEG, hash SHA-256, armazenamento privado e download.
 - Backup/restauração ZIP de banco + documentos com manifesto, verificação de integridade e hashes.
 - Histórico de versões de laudos (schema v6), preservação de documentos, classificação de retificação oficial/correção administrativa e vínculo dos resultados à versão.
-- Migrações versionadas de esquema v1 a v9; preservação de valores/unidades originais e normalização decimal separada, versionada e sujeita a revisão humana.
+- Migrações versionadas de esquema v1 a v10; preservação de valores/unidades originais e normalização decimal separada, versionada e sujeita a revisão humana.
 - Preservação de valores ausentes; validações básicas; auditoria de criação.
 - Verificação de integridade e backup por API SQLite.
 - Testes automatizados iniciais.
@@ -47,11 +47,12 @@ Não disponibilize em rede pública. Não insira dados reais nesta versão. Ante
 - Normalização, interpretação agronômica e recomendações permanecem desabilitadas.
 
 
-### Normalização controlada (schema v9)
+### Normalização controlada (schema v9) e auditoria de fontes (schema v10)
 - Regras de conversão declarativas usam fator e deslocamento decimais; nenhum `eval` ou código executável.
 - Aprovação da regra exige fonte verificada, unidades existentes, mesma dimensão e vigência.
 - Normalização só parte de resultado aceito, laudo aceito e associação de catálogo aprovada.
 - Valor original é copiado para o registro de normalização e nunca sobrescrito.
 - Normalização começa pendente e exige revisão humana; histórico e auditoria são preservados.
-- Nesta primeira fatia, a interface ainda não expõe cadastro/seleção de regras de conversão; uso operacional permanece desabilitado.
+- A interface permite propor normalização sem conversão de unidade e revisar propostas. Cadastro/aprovação de regras de conversão ainda não está exposto na interface.
+- Verificações de fontes técnicas exigem revisor e justificativa; o histórico é append-only e protegido contra edição/exclusão.
 - Não interpretar fertilidade nem gerar recomendação agronômica.
