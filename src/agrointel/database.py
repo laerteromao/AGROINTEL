@@ -1,12 +1,13 @@
 """SQLite local com caminho estável, chaves estrangeiras e migrações."""
 import os
 import sqlite3
+from contextvars import ContextVar
 from pathlib import Path
 from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -22,9 +23,24 @@ def connect():
     db.execute("PRAGMA journal_mode=WAL")
     return db
 
+_CURRENT_ACTOR_ID = ContextVar("agrointel_current_actor_id", default=None)
+
+
+def set_current_actor(user_id):
+    """Define o usuário autenticado para auditoria das transações desta sessão/thread."""
+    if user_id is not None and not isinstance(user_id, str):
+        raise TypeError("O identificador do ator deve ser texto ou None.")
+    _CURRENT_ACTOR_ID.set(user_id)
+
+
+def current_actor_id():
+    return _CURRENT_ACTOR_ID.get()
+
+
 @contextmanager
 def transaction():
     db = connect()
+    db.create_function("current_actor_id", 0, current_actor_id)
     try:
         with db:
             yield db
@@ -81,6 +97,9 @@ def initialize_database():
             version = 14
         if version < 15:
             _run_migration(db, SCHEMA_V15, 15)
+            version = 15
+        if version < 16:
+            _run_migration(db, SCHEMA_V16, 16)
     return path
 
 SCHEMA_V1 = """
@@ -1170,4 +1189,22 @@ SCHEMA_V15 = """
 ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0
  CHECK(must_change_password IN (0,1));
 UPDATE users SET must_change_password=1 WHERE role<>'administrator';
+"""
+
+
+SCHEMA_V16 = """
+-- Vincula eventos operacionais à conta autenticada, preservando histórico legado sem inferir autoria.
+ALTER TABLE audit_events ADD COLUMN actor_user_id TEXT REFERENCES users(id) ON DELETE RESTRICT;
+CREATE INDEX idx_audit_events_actor ON audit_events(actor_user_id,occurred_at);
+CREATE TRIGGER trg_audit_events_actor_active
+BEFORE INSERT ON audit_events
+WHEN NEW.actor_user_id IS NOT NULL
+ AND NOT EXISTS(SELECT 1 FROM users WHERE id=NEW.actor_user_id AND status='active')
+BEGIN SELECT RAISE(ABORT,'audit event actor must be an active user'); END;
+CREATE TRIGGER trg_audit_events_no_update
+BEFORE UPDATE ON audit_events
+BEGIN SELECT RAISE(ABORT,'audit event history is immutable'); END;
+CREATE TRIGGER trg_audit_events_no_delete
+BEFORE DELETE ON audit_events
+BEGIN SELECT RAISE(ABORT,'audit event history is immutable'); END;
 """
