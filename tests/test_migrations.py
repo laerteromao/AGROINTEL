@@ -139,8 +139,8 @@ class MigrationTests(unittest.TestCase):
 
     def test_v7_database_upgrades_to_v8_result_catalog_links(self):
         self.make_database_at(7)
-        initialize_database()
-        with transaction() as db:
+        self.upgrade()
+        with sqlite3.connect(self.path) as db:
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 8)
             names={row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             self.assertIn("lab_result_catalog_links", names)
