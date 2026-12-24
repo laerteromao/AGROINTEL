@@ -101,7 +101,11 @@ def restore_full_backup(source):
                 content = archive.read(name)
                 if hashlib.sha256(content).hexdigest() != metadata["sha256"]:
                     raise ValueError(f"Falha de integridade no arquivo {name}.")
-                destination = stage / name
+                if name.startswith("documents/"):
+                    relative = name[len("documents/"):]
+                    destination = stage / "documents" / "reports" / relative
+                else:
+                    destination = stage / name
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(content)
         staged_db = stage / "database.sqlite3"
@@ -113,16 +117,8 @@ def restore_full_backup(source):
             version = check.execute("PRAGMA user_version").fetchone()[0]
             if version != manifest.get("schema_version") or version > database.SCHEMA_VERSION:
                 raise ValueError("Versão do banco incompatível com o aplicativo.")
-        staged_docs = stage / "documents"
-        staged_docs.mkdir(exist_ok=True)
-        for name in manifest["files"]:
-            if name.startswith("documents/"):
-                rel = name[len("documents/"):]
-                if Path(rel).name != rel or not rel:
-                    raise ValueError("Nome de documento inválido no backup.")
-                target = staged_docs / rel
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(stage / name, target)
+        staged_docs = stage / "documents" / "reports"
+        staged_docs.mkdir(parents=True, exist_ok=True)
         live_db = database.database_path()
         backup_db = stage / "previous.sqlite3"
         live_docs = docs_parent / "reports"
