@@ -13,7 +13,7 @@
 ## Controles implementados
 
 1. Primeira execução exige criação de uma conta administradora; não existe senha padrão.
-2. Senhas são armazenadas com PBKDF2-HMAC-SHA256, salt aleatório de 16 bytes e 310.000 iterações.
+2. Senhas são armazenadas com PBKDF2-HMAC-SHA256, salt aleatório de 16 bytes e 600.000 iterações.
 3. Senha mínima de 12 caracteres, com letras e números.
 4. Login genérico para usuário inexistente, senha incorreta ou conta desativada; hash fictício é usado para reduzir diferença temporal.
 5. Cinco falhas recentes por nome de usuário em 15 minutos provocam bloqueio temporário de novas tentativas.
