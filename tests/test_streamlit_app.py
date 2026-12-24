@@ -75,6 +75,10 @@ class StreamlitCatalogPageTests(unittest.TestCase):
                     "Suspender compatibilidade aprovada" in str(button.label)
                     for button in app.get("button")
                 ))
+                self.assertTrue(any(
+                    "Criar sucessora da compatibilidade" in str(button.label)
+                    for button in app.get("button")
+                ))
 
 
 if __name__ == "__main__":
