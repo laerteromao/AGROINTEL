@@ -48,6 +48,20 @@ class AuthenticationTests(unittest.TestCase):
         self.assertIn("login_success", events)
         self.assertIn("login_failed", events)
 
+    def test_successful_login_resets_recent_failure_counter(self):
+        from agrointel.auth import authenticate
+        for _ in range(4):
+            authenticate("admin.local", "senha-errada")
+        user, error = authenticate("admin.local", "SenhaForte2026!")
+        self.assertIsNone(error)
+        self.assertIsNotNone(user)
+        for _ in range(4):
+            user, error = authenticate("admin.local", "senha-errada")
+            self.assertIsNone(user)
+        user, error = authenticate("admin.local", "SenhaForte2026!")
+        self.assertIsNone(error)
+        self.assertEqual(user["id"], self.admin_id)
+
     def test_five_failed_attempts_lock_username_for_fifteen_minutes(self):
         from agrointel.auth import authenticate
         for _ in range(5):
