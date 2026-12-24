@@ -79,6 +79,10 @@ class StreamlitCatalogPageTests(unittest.TestCase):
                     "Criar sucessora da compatibilidade" in str(button.label)
                     for button in app.get("button")
                 ))
+                self.assertTrue(any(
+                    "Criar nova versão do método" in str(button.label)
+                    for button in app.get("button")
+                ))
 
 
 if __name__ == "__main__":
