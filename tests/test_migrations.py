@@ -48,7 +48,7 @@ class MigrationTests(unittest.TestCase):
     def test_v1_database_upgrades_to_v7(self):
         self.make_database_at(1)
         report = self.upgrade()
-        self.assertEqual(report["schema_version"], 6)
+        self.assertEqual(report["schema_version"], 7)
         with sqlite3.connect(self.path) as db:
             columns = {row[1] for row in db.execute("PRAGMA table_info(reports)")}
             self.assertIn("document_sha256", columns)
@@ -85,7 +85,7 @@ class MigrationTests(unittest.TestCase):
             self.assertIn("document_size_bytes", columns)
 
 
-    def test_v5_database_upgrades_to_v6_and_backfills_report_results(self):
+    def test_v5_database_upgrades_to_v7_and_backfills_report_results(self):
         self.make_database_at(5)
         with sqlite3.connect(self.path) as db:
             db.execute("INSERT INTO organizations(id,name) VALUES('org','Org')")
