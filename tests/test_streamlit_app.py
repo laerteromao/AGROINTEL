@@ -170,12 +170,6 @@ class StreamlitCatalogPageTests(unittest.TestCase):
                     "Exportar trilha de auditoria" in str(button.label)
                     for button in app.get("download_button")
                 ))
-                app.sidebar.radio[0].set_value("Integridade do banco").run()
-                self.assertEqual(len(app.exception), 0, str(app.exception))
-                self.assertTrue(any(
-                    "Exportar auditoria operacional JSON" in str(button.label)
-                    for button in app.get("download_button")
-                ))
                 self.assertTrue(any(
                     "Criar nova versão" in str(button.label)
                     for button in app.get("button")
@@ -191,6 +185,12 @@ class StreamlitCatalogPageTests(unittest.TestCase):
                 self.assertTrue(any(
                     "Criar nova versão do método" in str(button.label)
                     for button in app.get("button")
+                ))
+                app.sidebar.radio[0].set_value("Integridade do banco").run()
+                self.assertEqual(len(app.exception), 0, str(app.exception))
+                self.assertTrue(any(
+                    "Exportar auditoria operacional JSON" in str(button.label)
+                    for button in app.get("download_button")
                 ))
 
 
