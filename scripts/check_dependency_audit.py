@@ -14,10 +14,10 @@ EXPECTED_VERSION = "13.0.0"
 
 
 def validate(payload):
-    if not isinstance(payload, list):
+    if not isinstance(payload, dict) or not isinstance(payload.get("dependencies"), list):
         raise ValueError("Formato JSON inesperado do pip-audit.")
     found = []
-    for package in payload:
+    for package in payload["dependencies"]:
         if not isinstance(package, dict):
             raise ValueError("Entrada de pacote inválida no relatório.")
         for vuln in package.get("vulns", []):
