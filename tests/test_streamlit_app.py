@@ -38,6 +38,41 @@ class StreamlitCatalogPageTests(unittest.TestCase):
                 self.assertNotIn("Backup e restauração", available)
                 self.assertNotIn("Usuários e acesso", available)
 
+
+    def test_data_entry_cannot_review_report_links_or_close_reports(self):
+        with tempfile.TemporaryDirectory(prefix="agrointel-data-entry-test-") as data_dir:
+            with patch.dict(os.environ, {"AGROINTEL_DATA_DIR": data_dir}):
+                import sys
+                sys.path.insert(0, str(ROOT / "src"))
+                from agrointel.database import initialize_database
+                from agrointel.auth import create_initial_admin, create_user
+                from agrointel.services import ensure_default_organization, create_sample, create_report, link_report_sample
+                initialize_database()
+                org = ensure_default_organization()
+                admin_id = create_initial_admin(
+                    "admin.entry", "Admin", "EntryAdmin2026!Safe", "EntryAdmin2026!Safe"
+                )
+                create_user(
+                    admin_id, "operador.entry", "Operador de dados",
+                    "EntryOperator2026!Safe", "data_entry"
+                )
+                sample_id = create_sample(org, "S-ENTRY")
+                report_id = create_report(org, "R-ENTRY")
+                link_report_sample(org, report_id, sample_id, "LAB-S-ENTRY")
+                app = AppTest.from_file(str(ROOT / "app_novo.py"), default_timeout=30)
+                app.run()
+                app.text_input(key="login_username").set_value("operador.entry")
+                app.text_input(key="login_password").set_value("EntryOperator2026!Safe")
+                app.button(key="login_submit").click().run()
+                self.assertEqual(len(app.exception), 0, str(app.exception))
+                app.sidebar.radio[0].set_value("Laudos laboratoriais").run()
+                self.assertEqual(len(app.exception), 0, str(app.exception))
+                labels=[str(button.label) for button in app.get("button")]
+                self.assertNotIn("Confirmar vínculo", labels)
+                self.assertNotIn("Rejeitar vínculo", labels)
+                self.assertNotIn("Encerrar laudo como aceito", labels)
+                self.assertNotIn("Encerrar laudo como rejeitado", labels)
+
     def test_catalog_page_renders_versioning_audit_and_export_controls(self):
         with tempfile.TemporaryDirectory(prefix="agrointel-app-test-") as data_dir:
             with patch.dict(os.environ, {"AGROINTEL_DATA_DIR": data_dir}):
@@ -82,6 +117,7 @@ class StreamlitCatalogPageTests(unittest.TestCase):
                     matrix, parameter, method, unit, source_id=source,
                     conditions="Condição fictícia de teste",
                 )
+                create_catalog_item("matrices", "UI-DRAFT", "Matriz em rascunho")
                 review_analytical_compatibility(
                     compatibility, True, "Revisor teste",
                     "Compatibilidade sintética criada somente para teste",
@@ -96,6 +132,10 @@ class StreamlitCatalogPageTests(unittest.TestCase):
                 self.assertEqual(len(app.exception), 0, str(app.exception))
                 app.sidebar.radio[0].set_value("Catálogo técnico").run()
                 self.assertEqual(len(app.exception), 0, str(app.exception))
+                reviewer_controls=[x for x in app.text_input if "Revisor autenticado" in x.label]
+                self.assertTrue(reviewer_controls)
+                self.assertTrue(all(x.disabled for x in reviewer_controls))
+                self.assertTrue(all(x.value=="Administrador de interface" for x in reviewer_controls))
                 self.assertTrue(any(
                     "Exportar trilha de auditoria" in str(button.label)
                     for button in app.get("download_button")
