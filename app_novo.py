@@ -402,6 +402,10 @@ elif page=="Catálogo técnico":
                     except Exception as e: st.error(str(e))
         for reviewed_method in catalog["methods"]:
             method_history=list_catalog_item_reviews("analytical_methods",reviewed_method["id"])
+            metadata_history=list_catalog_item_metadata_reviews("analytical_methods",reviewed_method["id"])
+            if metadata_history:
+                with st.expander(f"Histórico de metadados do método: {reviewed_method['code']}"):
+                    st.dataframe([dict(x) for x in metadata_history],use_container_width=True,hide_index=True)
             if method_history:
                 with st.expander(f"Histórico do método: {reviewed_method['code']}"):
                     st.dataframe([dict(x) for x in method_history],use_container_width=True,hide_index=True)
@@ -531,6 +535,10 @@ elif page=="Catálogo técnico":
                     except Exception as e: st.error(str(e))
         for compatibility_row in catalog["compatibilities"]:
             lineage=list_analytical_compatibility_versions(compatibility_row["id"])
+            metadata_history=list_catalog_item_metadata_reviews("analytical_compatibilities",compatibility_row["id"])
+            if metadata_history:
+                with st.expander(f"Histórico de metadados da compatibilidade: {compatibility_row['id'][:8]}"):
+                    st.dataframe([dict(x) for x in metadata_history],use_container_width=True,hide_index=True)
             if len(lineage)>1:
                 with st.expander(f"Linhagem da compatibilidade: {compatibility_row['id'][:8]}"):
                     st.dataframe([dict(x) for x in lineage],use_container_width=True,hide_index=True)
