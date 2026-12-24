@@ -61,6 +61,7 @@ if not session_user:
     st.stop()
 
 USER=get_user(session_user["id"])
+st.session_state["agrointel_last_activity"]=time.time()
 if USER["must_change_password"]:
     st.subheader("Troca obrigatória da senha inicial")
     st.warning("Antes de acessar o sistema, defina uma senha pessoal. A senha inicial fornecida pelo administrador não poderá ser reutilizada.")
@@ -79,7 +80,6 @@ ROLE=USER["role"]
 CAN_REVIEW=ROLE in {"administrator","responsible_technician"}
 def reviewer_input(label,key=None):
     return st.text_input(label,value=USER["display_name"],disabled=True,key=key)
-st.session_state["agrointel_last_activity"]=time.time()
 ORG=ensure_default_organization()
 st.warning("Versão inicial de desenvolvimento. Não utilizar com dados reais nem emitir recomendações agronômicas.")
 with st.sidebar:
