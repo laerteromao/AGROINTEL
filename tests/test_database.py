@@ -49,7 +49,6 @@ class DatabaseTests(unittest.TestCase):
   from agrointel.services import create_report,add_lab_result
   sample=create_sample(self.org,"AM-SEM-VINCULO")
   report=create_report(self.org,"LAUDO-SEM-VINCULO")
-  link_report_sample(self.org,report,sample,"PONTO PENDENTE")
   with self.assertRaises(ValueError): add_lab_result(self.org,report,sample,"pH","5,2")
 
  def test_lab_result_requires_confirmed_link(self):
