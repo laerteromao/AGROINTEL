@@ -82,9 +82,9 @@ class DatabaseTests(unittest.TestCase):
    with transaction() as db: db.execute("UPDATE lab_results SET sample_id=NULL WHERE report_id=?",(report,))
   with self.assertRaises(Exception):
    with transaction() as db: db.execute("UPDATE report_samples SET sample_id=? WHERE report_id=?",(other_sample_id,report))
- def test_schema_version_ten(self):
+ def test_schema_version_twelve(self):
   with transaction() as db:
-   self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],11)
+   self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],12)
 
  def test_rejected_sample_link_cannot_make_report_accepted(self):
   from agrointel.services import create_report,link_report_sample,review_report_sample,close_report_review,list_reports
@@ -285,5 +285,56 @@ class DatabaseTests(unittest.TestCase):
   review_lab_result_catalog_link(self.org,link,True,"Revisor do vínculo")
   with self.assertRaises(ValueError):
    create_lab_result_normalization(self.org,result,link,"Formato numérico ambíguo")
+
+ def test_catalog_item_version_preserves_predecessor_and_lineage(self):
+  from agrointel.services import create_catalog_item,set_catalog_item_status,create_catalog_item_version,list_catalog_item_versions
+  original=create_catalog_item("matrices","MAT-V1","Matriz versão inicial",description="Descrição inicial")
+  set_catalog_item_status("matrices",original,"approved","Revisor A","Matriz fictícia revisada para teste")
+  successor=create_catalog_item_version(
+   "matrices",original,"MAT-V2","Revisor B","Nova versão por alteração controlada",
+   changes={"name":"Matriz versão seguinte","description":"Descrição revisada"}
+  )
+  versions=list_catalog_item_versions("matrices",original)
+  self.assertEqual([row["id"] for row in versions],[original,successor])
+  self.assertEqual(versions[0]["status"],"obsolete")
+  self.assertEqual(versions[1]["status"],"draft")
+  self.assertEqual(versions[1]["version_number"],2)
+  self.assertEqual(versions[1]["supersedes_id"],original)
+  self.assertEqual(versions[0]["name"],"Matriz versão inicial")
+  self.assertEqual(versions[1]["name"],"Matriz versão seguinte")
+  with self.assertRaises(ValueError):
+   create_catalog_item_version("matrices",original,"MAT-V3","Revisor C","Tentativa de sucessora duplicada")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE matrices SET version_number=3 WHERE id=?",(successor,))
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE matrices SET supersedes_id=NULL WHERE id=?",(successor,))
+
+ def test_compatibility_version_preserves_old_result_link(self):
+  from agrointel.services import (
+   create_lab_result_catalog_link,review_lab_result_catalog_link,
+   create_analytical_compatibility_version,list_analytical_compatibility_versions,
+   list_lab_result_catalog_links,
+  )
+  result=self._accepted_lab_result_for_catalog_test()
+  compatibility=self._approved_compatibility_for_catalog_test()
+  link=create_lab_result_catalog_link(self.org,result,compatibility,"Vínculo à versão original para teste")
+  review_lab_result_catalog_link(self.org,link,True,"Revisor vínculo","Associação conferida no teste")
+  successor=create_analytical_compatibility_version(
+   compatibility,"Revisor B","Revisão de critérios fictícios",
+   changes={"conditions":"Condição revisada em teste"}
+  )
+  versions=list_analytical_compatibility_versions(compatibility)
+  self.assertEqual([row["id"] for row in versions],[compatibility,successor])
+  self.assertEqual(versions[0]["status"],"obsolete")
+  self.assertEqual(versions[1]["status"],"draft")
+  self.assertEqual(versions[1]["version_number"],2)
+  self.assertEqual(versions[1]["supersedes_id"],compatibility)
+  old_link=list_lab_result_catalog_links(self.org,result)[0]
+  self.assertEqual(old_link["compatibility_id"],compatibility)
+  self.assertEqual(old_link["compatibility_version"],1)
+  with self.assertRaises(ValueError):
+   create_analytical_compatibility_version(compatibility,"Revisor C","Duplicação de versão")
 
 if __name__=="__main__": unittest.main()
