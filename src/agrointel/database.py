@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -66,6 +66,9 @@ def initialize_database():
             version = 9
         if version < 10:
             _run_migration(db, SCHEMA_V10, 10)
+            version = 10
+        if version < 11:
+            _run_migration(db, SCHEMA_V11, 11)
     return path
 
 SCHEMA_V1 = """
@@ -489,4 +492,155 @@ BEGIN SELECT RAISE(ABORT,'technical source reviews are immutable'); END;
 CREATE TRIGGER trg_source_reviews_no_delete
 BEFORE DELETE ON technical_source_reviews
 BEGIN SELECT RAISE(ABORT,'technical source reviews are immutable'); END;
+"""
+
+
+SCHEMA_V11 = """
+-- Revisões append-only para estados de itens técnicos e compatibilidades.
+ALTER TABLE matrices ADD COLUMN reviewer_label TEXT;
+ALTER TABLE matrices ADD COLUMN review_reason TEXT;
+ALTER TABLE matrices ADD COLUMN version_number INTEGER NOT NULL DEFAULT 1 CHECK(version_number>0);
+ALTER TABLE parameters ADD COLUMN reviewer_label TEXT;
+ALTER TABLE parameters ADD COLUMN review_reason TEXT;
+ALTER TABLE parameters ADD COLUMN version_number INTEGER NOT NULL DEFAULT 1 CHECK(version_number>0);
+ALTER TABLE measurement_units ADD COLUMN reviewer_label TEXT;
+ALTER TABLE measurement_units ADD COLUMN review_reason TEXT;
+ALTER TABLE measurement_units ADD COLUMN version_number INTEGER NOT NULL DEFAULT 1 CHECK(version_number>0);
+ALTER TABLE analytical_methods ADD COLUMN reviewer_label TEXT;
+ALTER TABLE analytical_methods ADD COLUMN review_reason TEXT;
+ALTER TABLE analytical_methods ADD COLUMN version_number INTEGER NOT NULL DEFAULT 1 CHECK(version_number>0);
+ALTER TABLE analytical_compatibilities ADD COLUMN review_reason TEXT;
+
+CREATE TABLE catalog_item_reviews(
+ id TEXT PRIMARY KEY,
+ entity_type TEXT NOT NULL CHECK(entity_type IN ('matrices','parameters','measurement_units','analytical_methods')),
+ entity_id TEXT NOT NULL,
+ previous_status TEXT NOT NULL,
+ new_status TEXT NOT NULL,
+ version_number INTEGER NOT NULL CHECK(version_number>0),
+ reviewer_label TEXT NOT NULL CHECK(length(trim(reviewer_label))>0),
+ reason TEXT NOT NULL CHECK(length(trim(reason))>0),
+ snapshot_json TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_catalog_item_reviews_entity
+ ON catalog_item_reviews(entity_type,entity_id,created_at);
+
+CREATE TABLE analytical_compatibility_reviews(
+ id TEXT PRIMARY KEY,
+ compatibility_id TEXT NOT NULL REFERENCES analytical_compatibilities(id) ON DELETE RESTRICT,
+ previous_status TEXT NOT NULL,
+ new_status TEXT NOT NULL,
+ version_number INTEGER NOT NULL CHECK(version_number>0),
+ reviewer_label TEXT NOT NULL CHECK(length(trim(reviewer_label))>0),
+ reason TEXT NOT NULL CHECK(length(trim(reason))>0),
+ snapshot_json TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_compatibility_reviews_entity
+ ON analytical_compatibility_reviews(compatibility_id,created_at);
+
+CREATE TRIGGER trg_catalog_item_review_matrices
+AFTER UPDATE OF status ON matrices WHEN OLD.status<>NEW.status
+BEGIN
+ INSERT INTO catalog_item_reviews(id,entity_type,entity_id,previous_status,new_status,version_number,reviewer_label,reason,snapshot_json)
+ VALUES(lower(hex(randomblob(16))),'matrices',NEW.id,OLD.status,NEW.status,NEW.version_number,NEW.reviewer_label,NEW.review_reason,
+ json_object('code',NEW.code,'name',NEW.name,'description',NEW.description,'version_number',NEW.version_number));
+END;
+CREATE TRIGGER trg_catalog_item_review_parameters
+AFTER UPDATE OF status ON parameters WHEN OLD.status<>NEW.status
+BEGIN
+ INSERT INTO catalog_item_reviews(id,entity_type,entity_id,previous_status,new_status,version_number,reviewer_label,reason,snapshot_json)
+ VALUES(lower(hex(randomblob(16))),'parameters',NEW.id,OLD.status,NEW.status,NEW.version_number,NEW.reviewer_label,NEW.review_reason,
+ json_object('code',NEW.code,'preferred_name',NEW.preferred_name,'dimension',NEW.dimension,'description',NEW.description,'version_number',NEW.version_number));
+END;
+CREATE TRIGGER trg_catalog_item_review_units
+AFTER UPDATE OF status ON measurement_units WHEN OLD.status<>NEW.status
+BEGIN
+ INSERT INTO catalog_item_reviews(id,entity_type,entity_id,previous_status,new_status,version_number,reviewer_label,reason,snapshot_json)
+ VALUES(lower(hex(randomblob(16))),'measurement_units',NEW.id,OLD.status,NEW.status,NEW.version_number,NEW.reviewer_label,NEW.review_reason,
+ json_object('code',NEW.code,'symbol',NEW.symbol,'name',NEW.name,'dimension',NEW.dimension,'definition',NEW.definition,'version_number',NEW.version_number));
+END;
+CREATE TRIGGER trg_catalog_item_review_methods
+AFTER UPDATE OF status ON analytical_methods WHEN OLD.status<>NEW.status
+BEGIN
+ INSERT INTO catalog_item_reviews(id,entity_type,entity_id,previous_status,new_status,version_number,reviewer_label,reason,snapshot_json)
+ VALUES(lower(hex(randomblob(16))),'analytical_methods',NEW.id,OLD.status,NEW.status,NEW.version_number,NEW.reviewer_label,NEW.review_reason,
+ json_object('code',NEW.code,'name',NEW.name,'description',NEW.description,'source_id',NEW.source_id,'version_label',NEW.version_label,'limitations',NEW.limitations,'version_number',NEW.version_number));
+END;
+
+CREATE TRIGGER trg_catalog_status_requires_review_matrices
+BEFORE UPDATE OF status ON matrices WHEN OLD.status<>NEW.status AND
+ (NEW.reviewer_label IS NULL OR length(trim(NEW.reviewer_label))=0 OR NEW.review_reason IS NULL OR length(trim(NEW.review_reason))=0)
+BEGIN SELECT RAISE(ABORT,'catalog status change requires reviewer and reason'); END;
+CREATE TRIGGER trg_catalog_status_requires_review_parameters
+BEFORE UPDATE OF status ON parameters WHEN OLD.status<>NEW.status AND
+ (NEW.reviewer_label IS NULL OR length(trim(NEW.reviewer_label))=0 OR NEW.review_reason IS NULL OR length(trim(NEW.review_reason))=0)
+BEGIN SELECT RAISE(ABORT,'catalog status change requires reviewer and reason'); END;
+CREATE TRIGGER trg_catalog_status_requires_review_units
+BEFORE UPDATE OF status ON measurement_units WHEN OLD.status<>NEW.status AND
+ (NEW.reviewer_label IS NULL OR length(trim(NEW.reviewer_label))=0 OR NEW.review_reason IS NULL OR length(trim(NEW.review_reason))=0)
+BEGIN SELECT RAISE(ABORT,'catalog status change requires reviewer and reason'); END;
+CREATE TRIGGER trg_catalog_status_requires_review_methods
+BEFORE UPDATE OF status ON analytical_methods WHEN OLD.status<>NEW.status AND
+ (NEW.reviewer_label IS NULL OR length(trim(NEW.reviewer_label))=0 OR NEW.review_reason IS NULL OR length(trim(NEW.review_reason))=0)
+BEGIN SELECT RAISE(ABORT,'catalog status change requires reviewer and reason'); END;
+
+CREATE TRIGGER trg_method_approval_requires_verified_source
+BEFORE UPDATE OF status ON analytical_methods WHEN NEW.status='approved' AND OLD.status<>'approved'
+AND NOT EXISTS(SELECT 1 FROM technical_sources s WHERE s.id=NEW.source_id AND s.verification_status='verified')
+BEGIN SELECT RAISE(ABORT,'method approval requires verified technical source'); END;
+
+CREATE TRIGGER trg_compatibility_review_requires_reason
+BEFORE UPDATE OF status ON analytical_compatibilities WHEN OLD.status<>NEW.status AND
+ (NEW.reviewer_label IS NULL OR length(trim(NEW.reviewer_label))=0 OR NEW.review_reason IS NULL OR length(trim(NEW.review_reason))=0)
+BEGIN SELECT RAISE(ABORT,'compatibility review requires reviewer and reason'); END;
+CREATE TRIGGER trg_compatibility_approval_requires_valid_items
+BEFORE UPDATE OF status ON analytical_compatibilities WHEN NEW.status='approved' AND OLD.status<>'approved'
+AND (
+ NOT EXISTS(SELECT 1 FROM matrices WHERE id=NEW.matrix_id AND status='approved') OR
+ NOT EXISTS(SELECT 1 FROM parameters WHERE id=NEW.parameter_id AND status='approved') OR
+ NOT EXISTS(SELECT 1 FROM analytical_methods WHERE id=NEW.method_id AND status='approved') OR
+ NOT EXISTS(SELECT 1 FROM measurement_units WHERE id=NEW.input_unit_id AND status='approved') OR
+ NOT EXISTS(SELECT 1 FROM technical_sources WHERE id=COALESCE(NEW.source_id,(SELECT source_id FROM analytical_methods WHERE id=NEW.method_id)) AND verification_status='verified')
+)
+BEGIN SELECT RAISE(ABORT,'compatibility approval requires approved catalog items and verified source'); END;
+CREATE TRIGGER trg_compatibility_review_history
+AFTER UPDATE OF status ON analytical_compatibilities WHEN OLD.status<>NEW.status
+BEGIN
+ INSERT INTO analytical_compatibility_reviews(id,compatibility_id,previous_status,new_status,version_number,reviewer_label,reason,snapshot_json)
+ VALUES(lower(hex(randomblob(16))),NEW.id,OLD.status,NEW.status,NEW.version_number,NEW.reviewer_label,NEW.review_reason,
+ json_object('matrix_id',NEW.matrix_id,'parameter_id',NEW.parameter_id,'method_id',NEW.method_id,'input_unit_id',NEW.input_unit_id,'normalized_unit_id',NEW.normalized_unit_id,'source_id',NEW.source_id,'conditions',NEW.conditions,'limitations',NEW.limitations,'version_number',NEW.version_number,'valid_from',NEW.valid_from,'valid_until',NEW.valid_until));
+END;
+
+CREATE TRIGGER trg_catalog_item_reviews_no_update BEFORE UPDATE ON catalog_item_reviews
+BEGIN SELECT RAISE(ABORT,'catalog item review history is immutable'); END;
+CREATE TRIGGER trg_catalog_item_reviews_no_delete BEFORE DELETE ON catalog_item_reviews
+BEGIN SELECT RAISE(ABORT,'catalog item review history is immutable'); END;
+CREATE TRIGGER trg_compatibility_reviews_no_update BEFORE UPDATE ON analytical_compatibility_reviews
+BEGIN SELECT RAISE(ABORT,'compatibility review history is immutable'); END;
+CREATE TRIGGER trg_compatibility_reviews_no_delete BEFORE DELETE ON analytical_compatibility_reviews
+BEGIN SELECT RAISE(ABORT,'compatibility review history is immutable'); END;
+
+CREATE TRIGGER trg_approved_matrix_metadata_locked
+BEFORE UPDATE OF code,name,description ON matrices WHEN OLD.status IN ('approved','suspended','obsolete')
+AND (NEW.code<>OLD.code OR NEW.name<>OLD.name OR COALESCE(NEW.description,'')<>COALESCE(OLD.description,''))
+BEGIN SELECT RAISE(ABORT,'approved catalog item metadata is immutable; create a new version'); END;
+CREATE TRIGGER trg_approved_parameter_metadata_locked
+BEFORE UPDATE OF code,preferred_name,dimension,description ON parameters WHEN OLD.status IN ('approved','suspended','obsolete')
+AND (NEW.code<>OLD.code OR NEW.preferred_name<>OLD.preferred_name OR COALESCE(NEW.dimension,'')<>COALESCE(OLD.dimension,'') OR COALESCE(NEW.description,'')<>COALESCE(OLD.description,''))
+BEGIN SELECT RAISE(ABORT,'approved catalog item metadata is immutable; create a new version'); END;
+CREATE TRIGGER trg_approved_unit_metadata_locked
+BEFORE UPDATE OF code,symbol,name,dimension,definition ON measurement_units WHEN OLD.status IN ('approved','suspended','obsolete')
+AND (NEW.code<>OLD.code OR NEW.symbol<>OLD.symbol OR NEW.name<>OLD.name OR COALESCE(NEW.dimension,'')<>COALESCE(OLD.dimension,'') OR COALESCE(NEW.definition,'')<>COALESCE(OLD.definition,''))
+BEGIN SELECT RAISE(ABORT,'approved catalog item metadata is immutable; create a new version'); END;
+CREATE TRIGGER trg_approved_method_metadata_locked
+BEFORE UPDATE OF code,name,description,source_id,version_label,limitations ON analytical_methods WHEN OLD.status IN ('approved','suspended','obsolete')
+AND (NEW.code<>OLD.code OR NEW.name<>OLD.name OR COALESCE(NEW.description,'')<>COALESCE(OLD.description,'') OR COALESCE(NEW.source_id,'')<>COALESCE(OLD.source_id,'') OR COALESCE(NEW.version_label,'')<>COALESCE(OLD.version_label,'') OR COALESCE(NEW.limitations,'')<>COALESCE(OLD.limitations,''))
+BEGIN SELECT RAISE(ABORT,'approved catalog item metadata is immutable; create a new version'); END;
+CREATE TRIGGER trg_approved_compatibility_metadata_locked
+BEFORE UPDATE OF matrix_id,parameter_id,method_id,input_unit_id,normalized_unit_id,source_id,conditions,limitations,version_number,valid_from,valid_until
+ON analytical_compatibilities WHEN OLD.status IN ('approved','suspended','obsolete')
+AND (NEW.matrix_id<>OLD.matrix_id OR NEW.parameter_id<>OLD.parameter_id OR NEW.method_id<>OLD.method_id OR NEW.input_unit_id<>OLD.input_unit_id OR COALESCE(NEW.normalized_unit_id,'')<>COALESCE(OLD.normalized_unit_id,'') OR COALESCE(NEW.source_id,'')<>COALESCE(OLD.source_id,'') OR COALESCE(NEW.conditions,'')<>COALESCE(OLD.conditions,'') OR COALESCE(NEW.limitations,'')<>COALESCE(OLD.limitations,'') OR NEW.version_number<>OLD.version_number OR COALESCE(NEW.valid_from,'')<>COALESCE(OLD.valid_from,'') OR COALESCE(NEW.valid_until,'')<>COALESCE(OLD.valid_until,''))
+BEGIN SELECT RAISE(ABORT,'approved compatibility metadata is immutable; create a new version'); END;
 """
