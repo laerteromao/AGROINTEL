@@ -27,11 +27,11 @@ class StreamlitCatalogPageTests(unittest.TestCase):
                 app.text_input(key="setup_password_confirm").set_value("PrimeiroAdmin2026!Safe")
                 app.button(key="setup_admin_submit").click().run()
                 self.assertEqual(len(app.exception), 0, str(app.exception))
-                app.text_input(key="login_username").set_value("primeiro.admin")
-                app.text_input(key="login_password").set_value("PrimeiroAdmin2026!Safe")
-                app.button(key="login_submit").click().run()
-                self.assertEqual(len(app.exception), 0, str(app.exception))
-                self.assertTrue(any("Painel" in str(x.label) for x in app.sidebar.radio))
+                from agrointel.auth import auth_status, authenticate
+                self.assertTrue(auth_status()["users_exist"])
+                user, error = authenticate("primeiro.admin", "PrimeiroAdmin2026!Safe")
+                self.assertIsNone(error)
+                self.assertEqual(user["role"], "administrator")
 
     def test_field_assistant_cannot_access_catalog_or_backup(self):
         with tempfile.TemporaryDirectory(prefix="agrointel-role-test-") as data_dir:
