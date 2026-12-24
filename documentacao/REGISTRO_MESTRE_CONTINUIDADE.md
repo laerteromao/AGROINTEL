@@ -391,3 +391,18 @@ Consolidar a especificação técnica prevalente v2 e a matriz de decisões ante
 - vínculo de avaliação/recomendação com propriedade, talhão, amostra, safra e referência;
 - estados separados de revisão laboratorial, aprovação profissional e execução.
 Não ativar tabelas de interpretação de fertilidade nem doses operacionais sem fontes verificadas e adequação regional demonstrada.
+
+
+---
+
+## 15. Consolidação técnica v2 — 24/12/2026
+
+- Criado `documentacao/AGROINTEL_SOIL_ESPECIFICACAO_TECNICA_v2.md`.
+- A v2 passa a ser a especificação consolidada para orientar novas decisões, preservando v1.1 e v0.1 como histórico e fontes anteriores.
+- O documento define a próxima fatia agronômica: catálogo controlado de matrizes, parâmetros, métodos e unidades; compatibilidade explícita; preservação de valores originais; normalização separada e versionada; revisão humana.
+- Define também requisitos para referências e regras de interpretação versionadas, motor determinístico, avaliação, diagnóstico, recomendação, operação, segurança e critérios de aceite.
+- A especificação não ativa tabelas, fórmulas ou doses. O primeiro trabalho agronômico será sem recomendação operacional.
+- Schema atual conferido: entidades de negócio presentes incluem organizations, clients, properties, fields, seasons, samples, sample_territory_links, laboratories, reports, report_samples, lab_results, audit_events e report_revisions. Não há ainda tabelas dedicadas ao catálogo agronômico, normalização ou regras de interpretação.
+- CI do commit `1c003d4`: sucesso. CI do commit `195ca30`: sucesso. O commit `17bb9af` também passou com 40 testes.
+- Commit da especificação v2: `a76cd1f`. A validação de CI deste novo commit deve ser confirmada antes de declarar o documento verificado por pipeline.
+- Próxima ação: validar CI da v2 e iniciar a Fatia A com migração pequena, testes de integridade e catálogo inicial restrito a itens cuja definição técnica possa ser documentada. Não popular limites de fertilidade sem fonte verificável.
