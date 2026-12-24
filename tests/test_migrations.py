@@ -235,6 +235,7 @@ class MigrationTests(unittest.TestCase):
             self.assertIn("trg_matrix_successor_valid", triggers)
             self.assertIn("trg_compatibility_lineage_immutable", triggers)
             self.assertIn("trg_compatibility_root_version_valid", triggers)
+            self.assertIn("trg_compatibility_no_reopen_as_draft", triggers)
 
 
 
