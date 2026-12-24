@@ -1,0 +1,32 @@
+# Ambientes virtuais
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Segredos e configurações locais
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Bancos de dados locais (inclui SQLite)
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+
+# Arquivos temporários e do sistema
+*.log
+.DS_Store
+Thumbs.db
+
+# Ferramentas de desenvolvimento
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
