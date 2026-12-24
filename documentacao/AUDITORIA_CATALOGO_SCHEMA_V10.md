@@ -84,3 +84,34 @@ A migração v11 só deverá ser considerada concluída quando:
 - justificativas forem obrigatórias;
 - testes de backup/restauração e CI estiverem verdes no commit exato;
 - nenhuma interpretação ou recomendação agronômica for habilitada.
+
+
+## 6. Implementação da migração v11 — validada no CI
+
+**Commit validado:** `fce4f1f34c566a1196ced20727814a38725ad065`  
+**CI:** [run 51655853435](https://github.com/laerteromao/AGROINTEL/actions/runs/51655853435) — sucesso.  
+**Validações:** `py_compile` de `app_novo.py` e módulos `src/agrointel`; 55 testes automatizados aprovados.
+
+### Implementado
+- Schema v11 com histórico append-only `catalog_item_reviews` para matrizes, parâmetros, unidades e métodos.
+- Histórico append-only `analytical_compatibility_reviews`, com estado anterior/novo, versão, revisor, justificativa e snapshot JSON dos dados relevantes.
+- Triggers exigem revisor e justificativa em cada mudança de estado.
+- Triggers bloqueiam UPDATE/DELETE dos históricos.
+- Triggers bloqueiam alteração de metadados de itens e compatibilidades em estados aprovados/suspensos/obsoletos.
+- Triggers de banco impedem aprovação de método sem fonte verificada e aprovação de compatibilidade sem itens aprovados/fonte verificada; também verificam dimensões e unidade normalizada aprovada.
+- Serviços exigem revisor e justificativa; funções de consulta recuperam os históricos.
+- Interface permite registrar revisões e consultar históricos de matrizes, parâmetros, unidades, métodos e compatibilidades.
+- CI da branch isolada inclui compilação sintática Python antes dos testes.
+
+### Migração segura de estados legados
+Registros que estavam `approved`, `suspended` ou `obsolete` no schema v10 foram reabertos como `under_review` durante a migração v11. A migração grava evento com rótulo explícito `migração schema v11` e justificativa informando que a trilha anterior não comprovava revisão completa. Não se atribuiu aprovação retroativa a uma pessoa. Teste dedicado cobre upgrade v10→v11 e preservação desse histórico.
+
+### Limitações remanescentes
+- `reviewer_label` é declaração textual, não autenticação ou assinatura digital.
+- `version_number` foi introduzido nos itens, mas ainda não existe fluxo completo de criação/encadeamento de novas versões de matrizes, parâmetros, unidades e métodos. Após aprovação, os metadados ficam bloqueados; correções exigem novo registro, ainda sem relação formal `supersedes`.
+- Não há trilha de revisão para cada edição de metadados enquanto o item permanece em rascunho.
+- O CI executa testes automatizados e compilação; não substitui smoke test manual da interface Streamlit nem teste operacional de backup/restauração em ambiente real.
+- Nenhum conteúdo agronômico foi validado ou aprovado; recomendações continuam bloqueadas.
+
+### Resultado
+A migração v11 e o código associado passaram pelo CI no commit informado. A branch permanece isolada; nenhuma alteração foi feita em `main`, nenhuma PR foi mesclada e nenhum dado real foi inserido.
