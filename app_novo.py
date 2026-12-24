@@ -9,7 +9,7 @@ import streamlit as st
 from agrointel.database import initialize_database,integrity_report
 from agrointel.document_storage import attach_report_document,read_report_document,attach_report_revision,read_report_revision_document
 from agrointel.backup_service import create_full_backup,restore_full_backup
-from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility)
+from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,list_catalog_item_reviews,list_analytical_compatibility_reviews,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility)
 st.set_page_config(page_title="AGROINTEL Soil",page_icon="🌱",layout="wide")
 DB=initialize_database(); ORG=ensure_default_organization()
 st.title("AGROINTEL Soil")
@@ -294,7 +294,23 @@ elif page=="Catálogo técnico":
         for key,label in [("matrices","Matrizes"),("parameters","Parâmetros"),("units","Unidades")]:
             st.markdown(f"**{label}**")
             st.dataframe([dict(x) for x in catalog[key]],use_container_width=True,hide_index=True)
-        st.info("A aprovação de matrizes, parâmetros e unidades ficará bloqueada na interface até existir trilha própria de revisão com revisor e justificativa. Isso evita aprovações sem auditoria.")
+        st.markdown("**Revisão de matrizes, parâmetros e unidades**")
+        review_tables={"Matrizes":("matrices",catalog["matrices"]),"Parâmetros":("parameters",catalog["parameters"]),"Unidades":("measurement_units",catalog["units"])}
+        for review_label,(review_table,review_rows) in review_tables.items():
+            candidates=[x for x in review_rows if x["status"] in {"draft","under_review"}]
+            if candidates:
+                options={f"{x['code']} · {x['status']} · {x['id'][:8]}":x["id"] for x in candidates}
+                with st.form(f"review_{review_table}"):
+                    selected=st.selectbox(f"{review_label}: item para revisar",list(options))
+                    next_status=st.selectbox("Decisão",["under_review","approved","suspended","obsolete"])
+                    reviewer_item=st.text_input("Revisor responsável")
+                    reason_item=st.text_area("Justificativa obrigatória")
+                    if st.form_submit_button("Registrar revisão do item"):
+                        try:
+                            set_catalog_item_status(review_table,options[selected],next_status,reviewer_item,reason_item)
+                            st.success("Revisão registrada no histórico imutável."); st.rerun()
+                        except Exception as e: st.error(str(e))
+
     with tab_methods:
         st.markdown("**Cadastrar método analítico**")
         verified_sources=[x for x in catalog["sources"] if x["verification_status"]=="verified"]
@@ -314,7 +330,20 @@ elif page=="Catálogo técnico":
                         st.success("Método cadastrado como rascunho."); st.rerun()
                     except Exception as e: st.error(str(e))
         st.dataframe([dict(x) for x in catalog["methods"]],use_container_width=True,hide_index=True)
-        st.info("A aprovação de métodos exige revisão auditável; a interface mantém os métodos em rascunho até a trilha de revisão específica ser concluída.")
+        method_candidates=[x for x in catalog["methods"] if x["status"] in {"draft","under_review"}]
+        if method_candidates:
+            method_options={f"{x['code']} · {x['status']} · {x['id'][:8]}":x["id"] for x in method_candidates}
+            with st.form("review_analytical_method"):
+                selected_method=st.selectbox("Método para revisar",list(method_options))
+                method_status=st.selectbox("Decisão do método",["under_review","approved","suspended","obsolete"])
+                method_reviewer=st.text_input("Revisor responsável pelo método")
+                method_reason=st.text_area("Justificativa da revisão do método")
+                if st.form_submit_button("Registrar revisão do método"):
+                    try:
+                        set_catalog_item_status("analytical_methods",method_options[selected_method],method_status,method_reviewer,method_reason)
+                        st.success("Revisão do método registrada no histórico imutável."); st.rerun()
+                    except Exception as e: st.error(str(e))
+
     with tab_compat:
         st.markdown("**Cadastrar compatibilidade analítica**")
         approved_matrices=[x for x in catalog["matrices"] if x["status"]=="approved"]
@@ -348,6 +377,11 @@ elif page=="Catálogo técnico":
                         st.success("Compatibilidade cadastrada como rascunho."); st.rerun()
                     except Exception as e: st.error(str(e))
         st.dataframe([dict(x) for x in catalog["compatibilities"]],use_container_width=True,hide_index=True)
+        reviewed_compatibilities=[x for x in catalog["compatibilities"] if x["status"] in {"approved","rejected","suspended","obsolete"}]
+        if reviewed_compatibilities:
+            history_map={f"{x['id'][:8]} · v{x['version_number']} · {x['status']}":x["id"] for x in reviewed_compatibilities}
+            history_choice=st.selectbox("Histórico da compatibilidade",list(history_map))
+            st.dataframe([dict(x) for x in list_analytical_compatibility_reviews(history_map[history_choice])],use_container_width=True,hide_index=True)
         reviewable=[x for x in catalog["compatibilities"] if x["status"] in {"draft","under_review"}]
         if reviewable:
             comp_map={f"v{x['version_number']} · {x['id'][:8]} · {x['status']}":x["id"] for x in reviewable}
@@ -355,9 +389,10 @@ elif page=="Catálogo técnico":
                 comp=st.selectbox("Compatibilidade para revisar",list(comp_map))
                 reviewer=st.text_input("Revisor responsável")
                 approve=st.radio("Decisão",["Aprovar","Rejeitar"],horizontal=True)
+                compatibility_reason=st.text_area("Justificativa obrigatória")
                 if st.form_submit_button("Registrar revisão"):
                     try:
-                        review_analytical_compatibility(comp_map[comp],approve=="Aprovar",reviewer)
+                        review_analytical_compatibility(comp_map[comp],approve=="Aprovar",reviewer,compatibility_reason)
                         st.success("Revisão da compatibilidade registrada."); st.rerun()
                     except Exception as e: st.error(str(e))
 
