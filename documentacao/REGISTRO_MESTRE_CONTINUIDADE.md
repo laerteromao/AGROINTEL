@@ -790,3 +790,26 @@ Nenhum dado agronômico real, matriz, parâmetro, unidade, método ou compatibil
 - `main` e `laboratorio-mvp` permanecem preservadas.
 - PR #3 e PR #2 permanecem abertos e draft.
 - Nenhum dado agronômico real foi inserido; interpretação, cálculo e recomendação continuam bloqueados.
+
+
+---
+
+## 27. Sucessoras com atualização de referências e validação ampliada
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`
+
+### Interface e serviços
+- O formulário de sucessão de compatibilidades permite escolher as versões aprovadas de matriz, parâmetro, método, unidade de entrada, unidade normalizada e fonte verificada.
+- Isso permite que uma compatibilidade sucessora passe a apontar para uma matriz/parâmetro/método/unidade sucessora, sem alterar os vínculos de resultados laboratoriais à versão antiga.
+- Serviços e testes cobrem sucessoras de parâmetros, unidades e métodos, além da sucessão de compatibilidade com troca de matriz.
+- A tela de catálogo é exercitada por AppTest, incluindo os controles de suspensão, sucessão e exportação JSON.
+
+### CI validado
+- Commit `de9bf4364a558e2572928b420fe8bbf2573541b0`: **66 testes aprovados**, compilação, AppTest, smoke test headless e ensaio de backup/restauração com schema v13 aprovados.  
+  [Execução 51659990377](https://github.com/laerteromao/AGROINTEL/actions/runs/51659990377).
+- Execução de validação do PR #4 também concluída com sucesso: [51660002846](https://github.com/laerteromao/AGROINTEL/actions/runs/51660002846).
+- Commit documental `5e44a2044c665706b5d6404cd33134b4495a9918` foi criado após esse CI; o run do HEAD documental deve concluir para fechar a validação da branch.
+
+### Estado
+PR #4 permanece draft, sem merge. Nenhuma branch protegida foi alterada. Nenhum conteúdo agronômico real foi aprovado e as funções de recomendação continuam bloqueadas.
