@@ -837,6 +837,6 @@ PR #4 permanece draft, sem merge. Nenhuma branch protegida foi alterada. Nenhum 
 - AppTest verifica a presença dos formulários de sucessão de métodos e compatibilidades.
 
 ### CI
-- Commit `0eaa0176cc31a081bb200e4d1ee24600fd0a6492`: **66 testes aprovados**, compilação, AppTest, smoke test headless e backup/restauração aprovados.  
-  [Execução 51660381935](https://github.com/laerteromao/AGROINTEL/actions/runs/51660381935).
-- Atualização documental `29bc57b750fa17eaca1c53dd4a13f3dd6c749c2e` ocorreu após esse CI; aguardar o CI do HEAD documental antes de considerar a sequência integralmente fechada.
+- Commit final validado `9bab4c319d6055b2706a8d6d3c49ee28bd8fd2f0`: **66 testes aprovados**, compilação, AppTest, smoke test headless e backup/restauração aprovados.  
+  [CI push 51660509574](https://github.com/laerteromao/AGROINTEL/actions/runs/51660509574).
+- Validação do PR #4 no mesmo commit também aprovada: [CI pull request 51660517573](https://github.com/laerteromao/AGROINTEL/actions/runs/51660517573).
