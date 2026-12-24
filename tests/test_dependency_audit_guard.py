@@ -15,7 +15,7 @@ def report(version="13.0.0", fix_versions=None, extra=False):
     }]
     if extra:
         vulns.append({"id": "OTHER-CVE", "aliases": [], "fix_versions": []})
-    return [{"name": "Pillow", "version": version, "vulns": vulns}]
+    return {"dependencies": [{"name": "Pillow", "version": version, "vulns": vulns}], "fixes": []}
 
 
 class DependencyAuditGuardTests(unittest.TestCase):
@@ -36,7 +36,7 @@ class DependencyAuditGuardTests(unittest.TestCase):
 
     def test_rejects_empty_report_so_exception_cannot_become_permanent(self):
         with self.assertRaises(ValueError):
-            validate([])
+            validate({"dependencies": [], "fixes": []})
 
 
 if __name__ == "__main__":
