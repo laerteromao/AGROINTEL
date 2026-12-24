@@ -232,16 +232,13 @@ UPDATE lab_results SET report_revision_id=(SELECT id FROM report_revisions rr WH
 CREATE INDEX idx_lab_results_revision ON lab_results(report_revision_id);
 CREATE TRIGGER trg_report_revisions_no_update
 BEFORE UPDATE ON report_revisions
-WHEN OLD.is_current=0 OR (
- NEW.id<>OLD.id OR NEW.report_id<>OLD.report_id OR NEW.organization_id<>OLD.organization_id OR
- NEW.version_number<>OLD.version_number OR NEW.revision_kind<>OLD.revision_kind OR
- NEW.reason<>OLD.reason OR COALESCE(NEW.document_filename,'')<>COALESCE(OLD.document_filename,'') OR
- COALESCE(NEW.document_sha256,'')<>COALESCE(OLD.document_sha256,'') OR
- COALESCE(NEW.document_mime_type,'')<>COALESCE(OLD.document_mime_type,'') OR
- COALESCE(NEW.document_storage_key,'')<>COALESCE(OLD.document_storage_key,'') OR
- COALESCE(NEW.document_size_bytes,0)<>COALESCE(OLD.document_size_bytes,0) OR
- NEW.created_at<>OLD.created_at OR COALESCE(NEW.author_label,'')<>COALESCE(OLD.author_label,'') OR
- NEW.is_current<>0
+WHEN OLD.is_current=0 OR NOT (
+ OLD.revision_kind='original' AND OLD.version_number=1 AND OLD.document_storage_key IS NULL
+ AND NEW.document_storage_key IS NOT NULL AND NEW.is_current=1
+ AND NEW.id=OLD.id AND NEW.report_id=OLD.report_id AND NEW.organization_id=OLD.organization_id
+ AND NEW.version_number=OLD.version_number AND NEW.revision_kind=OLD.revision_kind
+ AND NEW.reason=OLD.reason AND NEW.created_at=OLD.created_at
+ AND COALESCE(NEW.author_label,'')=COALESCE(OLD.author_label,'')
 )
 BEGIN SELECT RAISE(ABORT,'report revision is immutable'); END;
 CREATE TRIGGER trg_report_revisions_no_delete
