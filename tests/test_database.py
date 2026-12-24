@@ -130,6 +130,9 @@ class DatabaseTests(unittest.TestCase):
     db.execute("UPDATE technical_sources SET verification_status='rejected' WHERE id=?",(source,))
   with self.assertRaises(Exception):
    with transaction() as db:
+    db.execute("UPDATE technical_sources SET verification_status='unverified' WHERE id=?",(source,))
+  with self.assertRaises(Exception):
+   with transaction() as db:
     db.execute("UPDATE technical_source_reviews SET reason='alterado' WHERE id=?",(second,))
   with self.assertRaises(Exception):
    with transaction() as db:
