@@ -236,3 +236,16 @@ A migração v11 e o código associado passaram pelo CI no commit informado. A b
 - Arquivos são extraídos em blocos de 1 MiB e o hash é verificado durante a escrita no diretório temporário.
 - A substituição de banco e documentos continua ocorrendo apenas após validação e com rollback em falha.
 - UI oferece caminho local para backups acima do limite de upload de 20 MB.
+
+
+---
+
+## 12. Schema v16 — autoria autenticada da auditoria operacional
+
+- Adiciona `audit_events.actor_user_id` com FK para a tabela de usuários.
+- A conexão SQLite expõe a função `current_actor_id()`, que lê o contexto autenticado da sessão.
+- Todos os serviços de negócio e armazenamento documental incluem esse ator ao inserir eventos.
+- Trigger impede evento associado a usuário inativo/inexistente.
+- Triggers tornam a auditoria operacional append-only, protegendo UPDATE e DELETE.
+- Histórico anterior permanece com ator nulo; não se atribui autoria retrospectiva.
+- A identidade do ator é registrada por FK, mas não há assinatura digital nem proteção contra administrador local com acesso direto ao banco.
