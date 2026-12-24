@@ -16,6 +16,7 @@
 - Histórico append-only de revisões de fontes, itens do catálogo e compatibilidades, com snapshots, revisor declarado e justificativa.
 - Versionamento formal de matrizes, parâmetros, unidades, métodos e compatibilidades por relação de sucessão; versões antigas permanecem referenciáveis.
 - Edição de metadados restrita a rascunhos, com snapshots antes/depois e bloqueio de alterações diretas sem justificativa.
+- Exportação JSON consolidada das trilhas de auditoria do catálogo para conferência externa.
 - Associação revisada de resultados laboratoriais a compatibilidades aprovadas, preservando os dados originais.
 - Normalização decimal separada e sujeita a revisão humana.
 - Verificação de integridade, testes automatizados, smoke test headless do Streamlit e ensaio ponta a ponta de backup/restauração no CI.
