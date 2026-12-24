@@ -495,3 +495,35 @@ Não ativar tabelas de interpretação de fertilidade nem doses operacionais sem
 3. Adicionar testes negativos de regra vencida, fonte não verificada, conversão dimensional incompatível e revisão após alteração da evidência.
 4. Realizar smoke test Streamlit e testes de backup/restauração no schema v9.
 5. Só então iniciar pesquisa e validação agronômica regional, sem ativar doses operacionais.
+
+
+---
+
+## 18. Auditoria de fontes técnicas — schema v10
+
+### Implementação
+- Migração v10 cria `technical_source_reviews`, com FK para a fonte técnica, estado de verificação, revisor declarado, justificativa e data.
+- Histórico protegido por triggers contra UPDATE e DELETE.
+- `verify_technical_source` agora exige revisor e justificativa, registra cada transição e retorna o ID da revisão.
+- `list_technical_source_reviews` permite consultar o histórico em ordem cronológica inversa.
+- Testes cobrem ausência de revisor, múltiplas revisões e bloqueio de alteração/exclusão.
+- A interface ainda não expõe gestão do catálogo/fonte; os serviços são backend.
+
+### Normalização e regras
+- Interface de resultados inclui proposta de normalização sem conversão e revisão humana.
+- Regras de conversão revisadas não podem ser sobrescritas; devem receber nova versão.
+- Aprovação de normalização revalida estado, versão, vigência, fonte e unidades da regra.
+- A interface ainda não cadastra nem aprova regras de conversão; conversões continuam indisponíveis pela UI.
+
+### Validação
+- Schema atual: v10.
+- Migração v9 → v10 e atualização de bancos antigos cobertas por testes.
+- CI deve ser confirmado no HEAD mais recente antes de considerar esta etapa validada.
+- Não inserir dados reais; PR #3 permanece draft e sem merge; `main` intacta.
+
+### Próximas ações
+1. Confirmar CI completo do schema v10 e corrigir eventuais falhas.
+2. Testar backup/restauração com banco v10 e documentos armazenados.
+3. Criar interface de gestão do catálogo e revisão de fontes com distinção clara entre declaração do revisor e identidade autenticada.
+4. Adicionar testes de imutabilidade/versionamento de normalizações e regras de conversão.
+5. Só depois iniciar validação científica regional de matrizes, parâmetros, métodos e referências.
