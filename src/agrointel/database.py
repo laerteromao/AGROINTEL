@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -54,6 +54,9 @@ def initialize_database():
             version = 5
         if version < 6:
             _run_migration(db, SCHEMA_V6, 6)
+            version = 6
+        if version < 7:
+            _run_migration(db, SCHEMA_V7, 7)
     return path
 
 SCHEMA_V1 = """
@@ -264,3 +267,91 @@ CREATE TRIGGER trg_report_revisions_no_delete
 BEFORE DELETE ON report_revisions
 BEGIN SELECT RAISE(ABORT,'report revision cannot be deleted'); END;
 """;
+
+
+SCHEMA_V7 = """
+-- Catálogo técnico controlado. Nenhum item agronômico é pré-aprovado por padrão.
+CREATE TABLE technical_sources(
+ id TEXT PRIMARY KEY,
+ title TEXT NOT NULL CHECK(length(trim(title))>0),
+ institution TEXT,
+ authors TEXT,
+ edition TEXT,
+ publication_year INTEGER CHECK(publication_year IS NULL OR publication_year BETWEEN 1000 AND 2200),
+ identifier TEXT,
+ url TEXT,
+ locator TEXT,
+ accessed_at TEXT,
+ verification_status TEXT NOT NULL DEFAULT 'unverified'
+   CHECK(verification_status IN ('unverified','under_review','verified','rejected')),
+ notes TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE matrices(
+ id TEXT PRIMARY KEY,
+ code TEXT NOT NULL UNIQUE CHECK(length(trim(code))>0),
+ name TEXT NOT NULL CHECK(length(trim(name))>0),
+ description TEXT,
+ status TEXT NOT NULL DEFAULT 'draft'
+   CHECK(status IN ('draft','under_review','approved','suspended','obsolete')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE parameters(
+ id TEXT PRIMARY KEY,
+ code TEXT NOT NULL UNIQUE CHECK(length(trim(code))>0),
+ preferred_name TEXT NOT NULL CHECK(length(trim(preferred_name))>0),
+ dimension TEXT,
+ description TEXT,
+ status TEXT NOT NULL DEFAULT 'draft'
+   CHECK(status IN ('draft','under_review','approved','suspended','obsolete')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE measurement_units(
+ id TEXT PRIMARY KEY,
+ code TEXT NOT NULL UNIQUE CHECK(length(trim(code))>0),
+ symbol TEXT NOT NULL CHECK(length(trim(symbol))>0),
+ name TEXT NOT NULL CHECK(length(trim(name))>0),
+ dimension TEXT,
+ definition TEXT,
+ status TEXT NOT NULL DEFAULT 'draft'
+   CHECK(status IN ('draft','under_review','approved','suspended','obsolete')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE analytical_methods(
+ id TEXT PRIMARY KEY,
+ code TEXT NOT NULL UNIQUE CHECK(length(trim(code))>0),
+ name TEXT NOT NULL CHECK(length(trim(name))>0),
+ description TEXT,
+ source_id TEXT REFERENCES technical_sources(id) ON DELETE RESTRICT,
+ version_label TEXT,
+ status TEXT NOT NULL DEFAULT 'draft'
+   CHECK(status IN ('draft','under_review','approved','suspended','obsolete')),
+ limitations TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE analytical_compatibilities(
+ id TEXT PRIMARY KEY,
+ matrix_id TEXT NOT NULL REFERENCES matrices(id) ON DELETE RESTRICT,
+ parameter_id TEXT NOT NULL REFERENCES parameters(id) ON DELETE RESTRICT,
+ method_id TEXT NOT NULL REFERENCES analytical_methods(id) ON DELETE RESTRICT,
+ input_unit_id TEXT NOT NULL REFERENCES measurement_units(id) ON DELETE RESTRICT,
+ normalized_unit_id TEXT REFERENCES measurement_units(id) ON DELETE RESTRICT,
+ source_id TEXT REFERENCES technical_sources(id) ON DELETE RESTRICT,
+ status TEXT NOT NULL DEFAULT 'draft'
+   CHECK(status IN ('draft','under_review','approved','suspended','obsolete')),
+ conditions TEXT,
+ limitations TEXT,
+ reviewer_label TEXT,
+ reviewed_at TEXT,
+ version_number INTEGER NOT NULL DEFAULT 1 CHECK(version_number>0),
+ valid_from TEXT,
+ valid_until TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(valid_until IS NULL OR valid_from IS NULL OR valid_until>=valid_from),
+ UNIQUE(matrix_id,parameter_id,method_id,input_unit_id,version_number)
+);
+CREATE INDEX idx_compatibility_lookup
+ ON analytical_compatibilities(matrix_id,parameter_id,method_id,input_unit_id,status);
+CREATE INDEX idx_methods_source ON analytical_methods(source_id);
+CREATE INDEX idx_compatibility_source ON analytical_compatibilities(source_id);
+"""
