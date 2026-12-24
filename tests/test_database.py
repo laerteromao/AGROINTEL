@@ -297,12 +297,16 @@ class DatabaseTests(unittest.TestCase):
    with transaction() as db:
     db.execute("INSERT INTO matrices(id,code,name,version_number) VALUES('root-v2','MAT-ROOT-V2','Raiz inválida',2)")
   set_catalog_item_status("matrices",original,"approved","Revisor A","Matriz fictícia revisada para teste")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE matrices SET status='draft',reviewer_label='Revisor',review_reason='Reabrir rascunho' WHERE id=?",(original,))
   successor=create_catalog_item_version(
    "matrices",original,"MAT-V2","Revisor B","Nova versão por alteração controlada",
    changes={"name":"Matriz versão seguinte","description":"Descrição revisada"}
   )
   versions=list_catalog_item_versions("matrices",original)
   self.assertEqual([row["id"] for row in versions],[original,successor])
+  self.assertEqual([row["id"] for row in list_catalog_item_versions("matrices",successor)],[original,successor])
   self.assertEqual(versions[0]["status"],"obsolete")
   self.assertEqual(versions[1]["status"],"draft")
   self.assertEqual(versions[1]["version_number"],2)
@@ -328,12 +332,16 @@ class DatabaseTests(unittest.TestCase):
   compatibility=self._approved_compatibility_for_catalog_test()
   link=create_lab_result_catalog_link(self.org,result,compatibility,"Vínculo à versão original para teste")
   review_lab_result_catalog_link(self.org,link,True,"Revisor vínculo","Associação conferida no teste")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE analytical_compatibilities SET status='draft',reviewer_label='Revisor',review_reason='Reabrir' WHERE id=?",(compatibility,))
   successor=create_analytical_compatibility_version(
    compatibility,"Revisor B","Revisão de critérios fictícios",
    changes={"conditions":"Condição revisada em teste"}
   )
   versions=list_analytical_compatibility_versions(compatibility)
   self.assertEqual([row["id"] for row in versions],[compatibility,successor])
+  self.assertEqual([row["id"] for row in list_analytical_compatibility_versions(successor)],[compatibility,successor])
   self.assertEqual(versions[0]["status"],"obsolete")
   self.assertEqual(versions[1]["status"],"draft")
   self.assertEqual(versions[1]["version_number"],2)
