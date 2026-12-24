@@ -142,7 +142,7 @@ A migração v11 e o código associado passaram pelo CI no commit informado. A b
 
 ### Limitações
 - Registros históricos de compatibilidade com `version_number` maior que 1, criados antes do schema v12, não recebem predecessor presumido. A migração não inventa uma cadeia sem evidência.
-- Compatibilidades rejeitadas podem ser sucedidas por nova versão em rascunho; a decisão final antiga é preservada e não pode ser regravada.
+- Compatibilidades suspensas podem ser sucedidas por nova versão em rascunho; a decisão anterior é preservada e não pode ser regravada.
 - O rótulo de revisor ainda é textual e não equivale a autenticação.
 - A interface não foi submetida a teste visual/manual completo; o smoke test automatizado verifica inicialização e resposta HTTP.
 
