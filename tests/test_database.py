@@ -249,6 +249,8 @@ class DatabaseTests(unittest.TestCase):
   review_report_sample(self.org,report,sample,True)
   result=add_lab_result(self.org,report,sample,"pH","5,4","1")
   compatibility=self._approved_compatibility_for_catalog_test()
+  replacement_matrix=create_catalog_item("matrices","MAT-SUCCESSOR","Matriz sucessora")
+  set_catalog_item_status("matrices",replacement_matrix,"approved","Revisor matriz","Matriz sucessora aprovada para teste")
   with self.assertRaises(ValueError):
    create_lab_result_catalog_link(self.org,result,compatibility,"Teste pendente")
   accepted=self._accepted_lab_result_for_catalog_test()
@@ -379,7 +381,7 @@ class DatabaseTests(unittest.TestCase):
     db.execute("UPDATE analytical_compatibilities SET status='draft',reviewer_label='Revisor',review_reason='Reabrir' WHERE id=?",(compatibility,))
   successor=create_analytical_compatibility_version(
    compatibility,"Revisor B","Revisão de critérios fictícios",
-   changes={"conditions":"Condição revisada em teste"}
+   changes={"conditions":"Condição revisada em teste","matrix_id":replacement_matrix}
   )
   versions=list_analytical_compatibility_versions(compatibility)
   self.assertEqual([row["id"] for row in versions],[compatibility,successor])
@@ -388,6 +390,7 @@ class DatabaseTests(unittest.TestCase):
   self.assertEqual(versions[1]["status"],"draft")
   self.assertEqual(versions[1]["version_number"],2)
   self.assertEqual(versions[1]["supersedes_id"],compatibility)
+  self.assertEqual(versions[1]["matrix_id"],replacement_matrix)
   old_link=list_lab_result_catalog_links(self.org,result)[0]
   self.assertEqual(old_link["compatibility_id"],compatibility)
   self.assertEqual(old_link["compatibility_version"],1)
