@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -48,6 +48,9 @@ def initialize_database():
             version = 3
         if version < 4:
             _run_migration(db, SCHEMA_V4, 4)
+            version = 4
+        if version < 5:
+            _run_migration(db, SCHEMA_V5, 5)
     return path
 
 SCHEMA_V1 = """
@@ -178,4 +181,14 @@ CREATE TRIGGER trg_report_sample_protect_results_delete BEFORE DELETE ON report_
 WHEN EXISTS (SELECT 1 FROM lab_results lr
              WHERE lr.report_id=OLD.report_id AND lr.sample_id=OLD.sample_id)
 BEGIN SELECT RAISE(ABORT, 'report/sample link has results and cannot be deleted'); END;
+"""
+
+
+SCHEMA_V5 = """
+-- Metadados do arquivo original armazenado fora do banco e do repositório.
+ALTER TABLE reports ADD COLUMN document_storage_key TEXT;
+ALTER TABLE reports ADD COLUMN document_size_bytes INTEGER
+    CHECK(document_size_bytes IS NULL OR document_size_bytes > 0);
+CREATE UNIQUE INDEX idx_reports_document_storage_key
+    ON reports(document_storage_key) WHERE document_storage_key IS NOT NULL;
 """
