@@ -147,6 +147,15 @@ class MigrationTests(unittest.TestCase):
             names={row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             self.assertIn("lab_result_catalog_links", names)
 
+    def test_v8_database_upgrades_to_v9_normalization_tables(self):
+        self.make_database_at(8)
+        report=self.upgrade()
+        self.assertEqual(report["schema_version"],9)
+        self.assertEqual(report["integrity"],"ok")
+        with sqlite3.connect(self.path) as db:
+            names={row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            self.assertTrue({"unit_conversion_rules","lab_result_normalizations"}.issubset(names))
+
     def test_failed_migration_rolls_back_ddl_and_version(self):
         db = sqlite3.connect(self.path)
         try:
