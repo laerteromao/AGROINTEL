@@ -1,21 +1,96 @@
 """Interface do núcleo modular AGROINTEL Soil."""
 import sys
 import tempfile
+import time
 from datetime import datetime
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/"src"))
 import streamlit as st
 from agrointel.database import initialize_database,integrity_report
+from agrointel.auth import (ROLES,auth_status,create_initial_admin,authenticate,get_user,list_users,create_user,set_user_status,change_password,record_logout)
 from agrointel.document_storage import attach_report_document,read_report_document,attach_report_revision,read_report_revision_document
 from agrointel.backup_service import create_full_backup,restore_full_backup
 from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,list_catalog_item_reviews,list_analytical_compatibility_reviews,list_catalog_item_metadata_reviews,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility,create_catalog_item_version,create_analytical_compatibility_version,list_catalog_item_versions,list_analytical_compatibility_versions,update_catalog_item_metadata,update_analytical_compatibility_metadata,export_catalog_audit_history_json)
 st.set_page_config(page_title="AGROINTEL Soil",page_icon="🌱",layout="wide")
-DB=initialize_database(); ORG=ensure_default_organization()
+DB=initialize_database()
 st.title("AGROINTEL Soil")
 st.caption("Gestão técnica de propriedades, talhões e amostras de solo")
+
+auth_state=auth_status()
+if not auth_state["users_exist"]:
+    st.subheader("Configuração inicial segura")
+    st.info("Crie a primeira conta administradora. Não existe senha padrão; a senha será armazenada como hash PBKDF2.")
+    with st.form("initial_admin_setup",clear_on_submit=False):
+        setup_name=st.text_input("Nome do administrador",key="setup_display_name")
+        setup_username=st.text_input("Nome de usuário",key="setup_username")
+        setup_password=st.text_input("Senha (mínimo de 12 caracteres)",type="password",key="setup_password")
+        setup_confirmation=st.text_input("Confirme a senha",type="password",key="setup_password_confirm")
+        if st.form_submit_button("Criar administrador",key="setup_admin_submit"):
+            try:
+                create_initial_admin(setup_username,setup_name,setup_password,setup_confirmation)
+                st.success("Conta criada. Entre com suas credenciais.")
+                st.rerun()
+            except Exception as e: st.error(str(e))
+    st.stop()
+
+session_user=st.session_state.get("agrointel_user")
+if session_user:
+    current_user=get_user(session_user.get("id"))
+    last_activity=st.session_state.get("agrointel_last_activity",0)
+    if not current_user or current_user["status"]!="active" or time.time()-last_activity>1800:
+        st.session_state.pop("agrointel_user",None)
+        st.session_state.pop("agrointel_last_activity",None)
+        session_user=None
+    else:
+        session_user=current_user
+if not session_user:
+    st.subheader("Acesso ao AGROINTEL Soil")
+    with st.form("login_form",clear_on_submit=False):
+        login_username=st.text_input("Usuário",key="login_username")
+        login_password=st.text_input("Senha",type="password",key="login_password")
+        if st.form_submit_button("Entrar",key="login_submit"):
+            user,error=authenticate(login_username,login_password)
+            if error:
+                st.error(error)
+            else:
+                st.session_state["agrointel_user"]=user
+                st.session_state["agrointel_last_activity"]=time.time()
+                st.rerun()
+    st.caption("A sessão expira após 30 minutos sem atividade. Cinco falhas em 15 minutos bloqueiam novas tentativas.")
+    st.stop()
+
+USER=get_user(session_user["id"])
+ROLE=USER["role"]
+st.session_state["agrointel_last_activity"]=time.time()
+ORG=ensure_default_organization()
 st.warning("Versão inicial de desenvolvimento. Não utilizar com dados reais nem emitir recomendações agronômicas.")
-page=st.sidebar.radio("Navegação",["Painel","Propriedades","Talhões","Amostras","Laudos laboratoriais","Catálogo técnico","Integridade do banco","Backup e restauração"])
+with st.sidebar:
+    st.caption(f"Conectado: {USER['display_name']} · {ROLES[ROLE]}")
+    if st.button("Sair",key="logout_button"):
+        record_logout(USER["id"])
+        st.session_state.pop("agrointel_user",None)
+        st.session_state.pop("agrointel_last_activity",None)
+        st.rerun()
+    with st.expander("Alterar minha senha"):
+        with st.form("change_own_password",clear_on_submit=True):
+            current_password=st.text_input("Senha atual",type="password")
+            new_password=st.text_input("Nova senha (mínimo de 12 caracteres)",type="password")
+            confirm_new_password=st.text_input("Confirme a nova senha",type="password")
+            if st.form_submit_button("Atualizar senha"):
+                try:
+                    change_password(USER["id"],current_password,new_password,confirm_new_password)
+                    st.success("Senha atualizada.")
+                except Exception as e: st.error(str(e))
+
+PAGE_ACCESS={
+ "administrator":["Painel","Propriedades","Talhões","Amostras","Laudos laboratoriais","Catálogo técnico","Integridade do banco","Backup e restauração","Usuários e acesso"],
+ "responsible_technician":["Painel","Propriedades","Talhões","Amostras","Laudos laboratoriais","Catálogo técnico","Integridade do banco","Backup e restauração"],
+ "consultant":["Painel","Propriedades","Talhões","Amostras","Laudos laboratoriais"],
+ "field_assistant":["Painel","Propriedades","Talhões","Amostras"],
+ "data_entry":["Painel","Amostras","Laudos laboratoriais"],
+}
+page=st.sidebar.radio("Navegação",PAGE_ACCESS[ROLE])
 if page=="Painel":
     p,f,s=list_properties(ORG),list_fields(ORG),list_samples(ORG)
     a,b,c=st.columns(3); a.metric("Propriedades",len(p)); b.metric("Talhões",len(f)); c.metric("Amostras",len(s))
