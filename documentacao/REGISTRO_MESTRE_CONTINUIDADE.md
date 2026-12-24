@@ -538,3 +538,38 @@ Em 24/12/2026 foi adicionada à interface Streamlit a página **Catálogo técni
 - Compatibilidades: cadastro em rascunho somente quando os itens relacionados já estiverem aprovados; revisão com identificação do revisor, respeitando as validações do serviço.
 
 Nenhum item agronômico real foi pré-carregado. Nenhuma dose, fórmula ou interpretação foi habilitada. A página ainda não substitui autenticação, controle de permissões ou validação técnica independente. Próxima evolução: criar trilha append-only para revisão de matrizes, parâmetros, unidades e métodos, com revisor, justificativa e versionamento; ampliar revisão de compatibilidade para justificativa obrigatória e histórico próprio.
+
+
+---
+
+## 20. Auditoria pós-interface do catálogo — lacunas para schema v11
+
+**Data:** 24/12/2026  
+**Branch de auditoria:** `catalogo-auditoria-mvp`  
+**Base:** `laboratorio-mvp` em `a07f7a5307ac30d0c0081db84c6f5380e767b805`  
+**Documento detalhado:** `documentacao/AUDITORIA_CATALOGO_SCHEMA_V10.md`
+
+### Estado verificado
+- A branch `laboratorio-mvp` permanece em `a07f7a5307ac30d0c0081db84c6f5380e767b805`.
+- CI do HEAD: run `51653263450`, concluído com sucesso.
+- PR #3 segue draft, base `hardening-mvp`, head `laboratorio-mvp`, sem merge.
+- Foi criada a branch isolada `catalogo-auditoria-mvp` a partir de `laboratorio-mvp`; `main` e as branches existentes não foram alteradas.
+- Foi criado o relatório de auditoria estática das tabelas, serviços e interface do catálogo. Nenhum código funcional ou banco foi alterado nesta etapa.
+
+### Achados que exigem correção
+1. `set_catalog_item_status` permite alterar o estado de matrizes, parâmetros, unidades e métodos sem revisor/justificativa e sem histórico. A proteção atualmente existente na UI pode ser contornada por chamada direta ao serviço.
+2. `review_analytical_compatibility` registra rótulo de revisor, mas não exige justificativa nem preserva histórico append-only.
+3. O schema v10 não fornece trilha geral de versão/snapshot para metadados de matrizes, parâmetros, unidades, métodos e compatibilidades.
+4. Testes atuais não cobrem bypass dos serviços, alterações diretas, múltiplas revisões de compatibilidade ou imutabilidade dos respectivos históricos.
+
+### Próxima etapa técnica
+Desenvolver migração v11 em branch isolada, com:
+- histórico append-only de revisão de itens de catálogo e compatibilidades;
+- revisor e justificativa obrigatórios;
+- snapshots/versionamento suficientes para reconstruir decisões anteriores;
+- triggers SQLite contra UPDATE/DELETE do histórico e contra transições de estado sem revisão correspondente;
+- proteção de metadados aprovados e mecanismo explícito de nova versão;
+- testes de migração v10→v11, bypass SQL direto, concorrência, escopo, backup e restauração.
+
+### Limites
+Auditoria estática; não foram executados testes locais ou smoke test Streamlit nesta etapa. Não houve validação agronômica. Nenhum item real foi aprovado e nenhuma recomendação foi habilitada. A branch nova contém somente documentação de auditoria até este registro.
