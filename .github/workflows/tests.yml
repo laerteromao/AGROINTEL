@@ -3,7 +3,7 @@ on:
   push:
     branches: [desenvolvimento-mvp, hardening-mvp, laboratorio-mvp, catalogo-auditoria-mvp]
   pull_request:
-    branches: [main, protecao-repositorio, desenvolvimento-mvp]
+    branches: [main, protecao-repositorio, desenvolvimento-mvp, hardening-mvp, laboratorio-mvp]
 jobs:
   tests:
     runs-on: ubuntu-latest
