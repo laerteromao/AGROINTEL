@@ -76,7 +76,7 @@ def _validate_archive(archive):
         if name != "manifest.json" and name != "database.sqlite3":
             if not name.startswith("documents/") or len(p.parts) != 2:
                 raise ValueError("Pacote contém caminho de documento fora da estrutura permitida.")
-            if not re.fullmatch(r"documents/[0-9a-f]{32}\\.(pdf|png|jpg)", name):
+            if not re.fullmatch(r"documents/[0-9a-f]{32}\.(pdf|png|jpg)", name):
                 raise ValueError("Nome de documento inválido no pacote de backup.")
     manifest_info = archive.getinfo("manifest.json")
     if manifest_info.file_size > MAX_MANIFEST_BYTES:
