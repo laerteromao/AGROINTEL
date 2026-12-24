@@ -67,6 +67,7 @@ class AuthenticationTests(unittest.TestCase):
             create_user(assistant_id, "novo.01", "Novo", "NovaSenha2026!", "data_entry")
         with transaction() as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM users").fetchone()[0], 2)
+            self.assertEqual(db.execute("SELECT must_change_password FROM users WHERE id=?", (assistant_id,)).fetchone()[0], 1)
 
     def test_disabled_account_cannot_authenticate_and_self_disable_is_blocked(self):
         from agrointel.auth import create_user, set_user_status, authenticate
@@ -102,7 +103,7 @@ class AuthenticationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             create_user(self.admin_id, "fraco.01", "Conta fraca", "curta1", "data_entry")
 
-    def test_migrates_schema_v13_to_v14(self):
+    def test_migrates_schema_v13_to_v15(self):
         import sqlite3
         from pathlib import Path
         from agrointel.database import initialize_database
@@ -115,7 +116,7 @@ class AuthenticationTests(unittest.TestCase):
                 initialize_database()
                 from agrointel.database import transaction
                 with transaction() as db:
-                    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 14)
+                    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 15)
                     names = {row[0] for row in db.execute(
                         "SELECT name FROM sqlite_master WHERE type='table'"
                     )}
