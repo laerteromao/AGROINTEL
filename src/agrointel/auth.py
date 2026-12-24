@@ -103,8 +103,13 @@ def authenticate(username, password):
         failed = db.execute(
             """SELECT COUNT(*) AS total FROM auth_events
                WHERE username_key=? AND event_type='login_failed'
-               AND occurred_at >= datetime('now','-15 minutes')""",
-            (username_key,),
+               AND occurred_at >= datetime('now','-15 minutes')
+               AND occurred_at > COALESCE(
+                   (SELECT MAX(occurred_at) FROM auth_events
+                    WHERE username_key=? AND event_type='login_success'),
+                   '0001-01-01 00:00:00'
+               )""",
+            (username_key, username_key),
         ).fetchone()["total"]
         if failed >= 5:
             _event(db, None, username_key, "login_failed", "Tentativa durante bloqueio temporário.")
