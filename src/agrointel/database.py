@@ -1132,6 +1132,8 @@ CREATE TABLE users(
  last_login_at TEXT
 );
 CREATE INDEX idx_users_status_role ON users(status,role);
+CREATE UNIQUE INDEX idx_single_active_admin ON users(role)
+ WHERE role='administrator' AND status='active';
 CREATE TABLE auth_events(
  id TEXT PRIMARY KEY,
  user_id TEXT REFERENCES users(id) ON DELETE RESTRICT,
