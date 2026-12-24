@@ -212,7 +212,8 @@ class DatabaseTests(unittest.TestCase):
    review_lab_result_catalog_link(self.org,link,True,"")
   review_lab_result_catalog_link(self.org,link,True,"Revisor de teste")
   row=list_lab_result_catalog_links(self.org,result)[0]
-  original=list_lab_results(self.org,row["report_id"])[0]
+  with transaction() as db: report_id=db.execute("SELECT report_id FROM lab_results WHERE id=?",(result,)).fetchone()[0]
+  original=list_lab_results(self.org,report_id)[0]
   self.assertEqual(row["status"],"approved")
   self.assertEqual(row["compatibility_version"],row["catalog_version"])
   self.assertEqual(original["original_value_text"],"5,4")
