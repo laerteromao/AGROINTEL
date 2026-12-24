@@ -203,7 +203,6 @@ def verify_technical_source(source_id, verification_status, reviewer_label, reas
         raise ValueError("Estado de verificação da fonte inválido.")
     if not reviewer or not reason:
         raise ValueError("Identifique o revisor e registre a justificativa da verificação.")
-    review_id=new_id()
     with transaction() as db:
         row=db.execute("SELECT id,verification_status FROM technical_sources WHERE id=?",(source_id,)).fetchone()
         if not row: raise ValueError("Fonte técnica não encontrada.")
