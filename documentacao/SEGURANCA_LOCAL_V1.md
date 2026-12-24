@@ -77,3 +77,12 @@ O workflow aplica uma exceção estreita e temporária, não uma aprovação da 
 - Após o primeiro login, o usuário vê apenas o formulário de troca e não acessa páginas até definir senha pessoal diferente da senha inicial.
 - A troca exige senha atual, confirmação e política de senha; a conclusão limpa o sinalizador.
 - A conta administradora inicial define a própria senha na configuração inicial e não recebe sinalizador de troca.
+
+
+## Proteção adicional de backup e documentos
+
+- Leitura de documentos originais e revisões verifica o SHA-256 armazenado no banco; divergência gera erro explícito em vez de devolver silenciosamente conteúdo alterado.
+- Restauração ZIP valida estrutura, nomes, metadados, método de compressão, tamanho total, número de arquivos e hashes antes de substituir o banco/documentos.
+- Extração de backup é feita em blocos de 1 MiB, sem carregar cada documento inteiro na memória; limite total permanece 2 GiB.
+- Documentos no ZIP devem usar as chaves UUID internas e extensões PDF/PNG/JPEG esperadas; caminhos aninhados, traversal e compressões não permitidas são rejeitados.
+- A interface aceita upload de backup até 20 MB e também caminho local completo para restaurar pacotes maiores até o limite do serviço.
