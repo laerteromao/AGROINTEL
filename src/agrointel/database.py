@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -63,6 +63,9 @@ def initialize_database():
             version = 8
         if version < 9:
             _run_migration(db, SCHEMA_V9, 9)
+            version = 9
+        if version < 10:
+            _run_migration(db, SCHEMA_V10, 10)
     return path
 
 SCHEMA_V1 = """
@@ -465,4 +468,25 @@ WHEN NEW.conversion_rule_id IS NOT NULL AND NOT EXISTS (
  WHERE cr.id=NEW.conversion_rule_id AND cr.version_number=NEW.conversion_rule_version
 )
 BEGIN SELECT RAISE(ABORT,'conversion rule version mismatch'); END;
+"""
+
+
+SCHEMA_V10 = """
+-- Histórico append-only das verificações de fontes técnicas.
+CREATE TABLE technical_source_reviews(
+ id TEXT PRIMARY KEY,
+ source_id TEXT NOT NULL REFERENCES technical_sources(id) ON DELETE RESTRICT,
+ verification_status TEXT NOT NULL CHECK(verification_status IN ('under_review','verified','rejected')),
+ reviewer_label TEXT NOT NULL CHECK(length(trim(reviewer_label))>0),
+ reason TEXT NOT NULL CHECK(length(trim(reason))>0),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_technical_source_reviews_source
+ ON technical_source_reviews(source_id,created_at);
+CREATE TRIGGER trg_source_reviews_no_update
+BEFORE UPDATE ON technical_source_reviews
+BEGIN SELECT RAISE(ABORT,'technical source reviews are immutable'); END;
+CREATE TRIGGER trg_source_reviews_no_delete
+BEFORE DELETE ON technical_source_reviews
+BEGIN SELECT RAISE(ABORT,'technical source reviews are immutable'); END;
 """
