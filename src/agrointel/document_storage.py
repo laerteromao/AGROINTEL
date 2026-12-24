@@ -25,7 +25,7 @@ def document_root():
 
 
 def _safe_original_name(filename):
-    name = str(filename or "documento").replace("\\\\", "/").split("/")[-1]
+    name = str(filename or "documento").replace("\\", "/").split("/")[-1]
     name = re.sub(r"[^A-Za-z0-9._-]", "_", name).strip("._")
     return (name[:120] or "documento")
 
