@@ -82,7 +82,7 @@ class DatabaseTests(unittest.TestCase):
    with transaction() as db: db.execute("UPDATE lab_results SET sample_id=NULL WHERE report_id=?",(report,))
   with self.assertRaises(Exception):
    with transaction() as db: db.execute("UPDATE report_samples SET sample_id=? WHERE report_id=?",(other_sample_id,report))
- def test_schema_version_four(self):
+ def test_schema_version_five(self):
   with transaction() as db:
    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],5)
 
