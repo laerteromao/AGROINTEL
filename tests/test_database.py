@@ -111,6 +111,9 @@ class DatabaseTests(unittest.TestCase):
  def test_technical_source_verification_requires_reviewer_and_preserves_history(self):
   from agrointel.services import create_technical_source,verify_technical_source,list_technical_source_reviews
   source=create_technical_source("Fonte auditável de teste")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE technical_sources SET verification_status='verified' WHERE id=?",(source,))
   with self.assertRaises(ValueError):
    verify_technical_source(source,"verified","","")
   first=verify_technical_source(source,"under_review","Revisor A","Documentação recebida para análise")
@@ -118,6 +121,13 @@ class DatabaseTests(unittest.TestCase):
   rows=list_technical_source_reviews(source)
   self.assertEqual({row["id"] for row in rows},{first,second})
   self.assertEqual({row["reviewer_label"] for row in rows},{"Revisor A","Revisor B"})
+  self.assertTrue(all(row["snapshot_json"] for row in rows))
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE technical_sources SET title='Fonte alterada após revisão' WHERE id=?",(source,))
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE technical_sources SET verification_status='rejected' WHERE id=?",(source,))
   with self.assertRaises(Exception):
    with transaction() as db:
     db.execute("UPDATE technical_source_reviews SET reason='alterado' WHERE id=?",(second,))
