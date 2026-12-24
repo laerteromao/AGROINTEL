@@ -1,0 +1,63 @@
+# Segurança local — AGROINTEL Soil
+
+**Estado:** controles iniciais de desenvolvimento; não é uma certificação de segurança nem autorização para dados reais.
+
+## Modelo de uso permitido nesta etapa
+
+- Aplicativo local em um único computador.
+- Streamlit vinculado a `127.0.0.1` por `.streamlit/config.toml`.
+- Um banco SQLite local e diretório local de documentos.
+- Acesso por contas individuais, mas sem sincronização nem uso simultâneo em rede.
+- Nenhum dado real de produtor, propriedade, laudo ou análise deve ser inserido nesta versão.
+
+## Controles implementados
+
+1. Primeira execução exige criação de uma conta administradora; não existe senha padrão.
+2. Senhas são armazenadas com PBKDF2-HMAC-SHA256, salt aleatório de 16 bytes e 310.000 iterações.
+3. Senha mínima de 12 caracteres, com letras e números.
+4. Login genérico para usuário inexistente, senha incorreta ou conta desativada; hash fictício é usado para reduzir diferença temporal.
+5. Cinco falhas recentes por nome de usuário em 15 minutos provocam bloqueio temporário de novas tentativas.
+6. Sessão da interface expira após 30 minutos sem atividade observada em um rerun.
+7. Administrador pode criar perfis não administradores, desativar e reativar contas; não pode desativar a si próprio.
+8. O último administrador ativo não pode ser desativado ou rebaixado por atualização direta no banco.
+9. Eventos de criação de conta, login, falha, logout e alteração de senha ficam em tabela append-only.
+10. Revisões e retificações de laudos, aprovação de resultados, associações ao catálogo e aprovação de catálogo ficam restritas ao administrador e responsável técnico na interface.
+11. CORS e proteção XSRF estão habilitados; serviço de arquivos estáticos está desabilitado.
+
+## Perfis e acesso na interface
+
+| Perfil | Acesso |
+|---|---|
+| Administrador | Todas as páginas, gestão de contas, backup/restauração e catálogo |
+| Responsável técnico | Operação completa, catálogo, revisões e backup/restauração; sem gestão de contas |
+| Consultor | Painel, propriedades, talhões, amostras e laudos; sem aprovações/revisões técnicas |
+| Auxiliar de campo | Painel, propriedades, talhões e amostras |
+| Operador de dados | Painel, amostras e registro/transcrição de laudos; sem aprovação ou retificação |
+
+A permissão é aplicada na camada da interface Streamlit. Os serviços de domínio ainda não recebem um principal autenticado em cada chamada, e os eventos operacionais existentes não estão criptograficamente vinculados à conta que executou a ação. Portanto, os rótulos de revisor nos registros técnicos continuam sendo declarações textuais e não assinaturas digitais.
+
+## Limitações importantes
+
+- Não há MFA, SSO, autenticação remota, recuperação automatizada da conta administradora ou rotação obrigatória de senha.
+- Não há isolamento multi-organização completo; os perfis não devem ser tratados como fronteiras de segurança entre organizações.
+- Não há criptografia em repouso do SQLite nem dos documentos. A proteção depende das permissões e da criptografia do sistema operacional/disco.
+- Um usuário com acesso ao computador, arquivos do projeto e banco SQLite pode contornar controles da interface. O banco local não deve ser compartilhado.
+- O timeout é verificado quando a aplicação recebe uma nova execução; não é um mecanismo de bloqueio do sistema operacional.
+- O bloqueio por usuário pode permitir negação de serviço contra uma conta conhecida.
+- Nenhuma validação de invasão, teste de penetração ou revisão externa de código foi realizada.
+
+## Operação segura
+
+- Não altere `server.address = "127.0.0.1"` para `0.0.0.0` nem exponha o Streamlit em LAN/Internet.
+- Proteja a conta do Windows com senha e bloqueio de tela.
+- Mantenha banco, documentos e backups fora de pastas compartilhadas publicamente.
+- Faça backups completos e guarde cópias externas protegidas; teste a restauração em ambiente separado.
+- Não envie senha por mensagens ou inclua senhas, tokens, laudos ou dados pessoais no GitHub.
+- Antes de dados reais, completar autenticação/autorização no serviço, identidade de revisor, isolamento organizacional, proteção de dados e revisão de segurança independente.
+
+## Validação automatizada
+
+- Testes unitários de hash, login, bloqueio, criação de contas, desativação, último administrador, troca de senha e imutabilidade do log.
+- AppTest verifica login e que o perfil de auxiliar de campo não recebe acesso ao catálogo, backup ou gestão de contas.
+- Smoke test headless e backup/restauração permanecem no CI.
+- O workflow de auditoria de dependências executa `pip-audit` sobre `requirements.txt`.
