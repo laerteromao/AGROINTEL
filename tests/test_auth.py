@@ -125,6 +125,14 @@ class AuthenticationTests(unittest.TestCase):
         try:
             legacy_path = Path(legacy_dir.name) / "agrointel_mvp.db"
             with sqlite3.connect(legacy_path) as legacy:
+                legacy.execute("CREATE TABLE organizations(id TEXT PRIMARY KEY)")
+                legacy.execute(
+                    """CREATE TABLE audit_events(
+                       id TEXT PRIMARY KEY, organization_id TEXT NOT NULL,
+                       entity_type TEXT NOT NULL, entity_id TEXT NOT NULL,
+                       action TEXT NOT NULL, reason TEXT,
+                       occurred_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"""
+                )
                 legacy.execute("PRAGMA user_version=13")
             with patch.dict(os.environ, {"AGROINTEL_DATA_DIR": legacy_dir.name}):
                 initialize_database()
