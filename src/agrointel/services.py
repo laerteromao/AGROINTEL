@@ -280,8 +280,10 @@ def set_catalog_item_status(table, item_id, status, reviewer_label=None, reason=
             source=db.execute("SELECT verification_status FROM technical_sources WHERE id=?",(row["source_id"],)).fetchone()
             if not source or source["verification_status"]!="verified":
                 raise ValueError("Método exige fonte técnica verificada.")
-        db.execute(f"UPDATE {table} SET status=?,reviewer_label=?,review_reason=? WHERE id=?",
-                   (status,reviewer,reason,item_id))
+        changed = db.execute(f"UPDATE {table} SET status=?,reviewer_label=?,review_reason=? WHERE id=? AND status=?",
+                             (status,reviewer,reason,item_id,row["status"]))
+        if changed.rowcount != 1:
+            raise ValueError("O item mudou durante a revisão; recarregue o catálogo.")
 
 
 def list_catalog_item_reviews(table, item_id):
@@ -604,9 +606,12 @@ def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
                     raise ValueError("A unidade normalizada precisa estar aprovada.")
                 if row["input_dimension"] and row["normalized_dimension"] and row["input_dimension"]!=row["normalized_dimension"]:
                     raise ValueError("Unidades de dimensões diferentes não podem ser associadas.")
-        db.execute("""UPDATE analytical_compatibilities
+        changed=db.execute("""UPDATE analytical_compatibilities
             SET status=?,reviewer_label=?,review_reason=?,reviewed_at=COALESCE(?,CURRENT_TIMESTAMP)
-            WHERE id=?""",(status,reviewer,reason,reviewed_at,compatibility_id))
+            WHERE id=? AND status=?""",
+            (status,reviewer,reason,reviewed_at,compatibility_id,row["status"]))
+        if changed.rowcount != 1:
+            raise ValueError("A compatibilidade mudou durante a revisão; recarregue o catálogo.")
 
 
 def list_technical_catalog():
