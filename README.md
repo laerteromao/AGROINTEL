@@ -6,7 +6,7 @@
 
 - Interface Streamlit modular em `app_novo.py`.
 - SQLite separado em `data/agrointel_mvp.db`, configurável por `AGROINTEL_DATA_DIR`.
-- Migrações versionadas do schema v1 a v13, chaves estrangeiras, restrições e índices.
+- Migrações versionadas do schema v1 a v14, chaves estrangeiras, restrições e índices.
 - Cadastros de propriedades, talhões e amostras; amostras multi-talhão.
 - Fluxo laboratorial manual: laboratórios, laudos, vínculo de amostras, transcrição literal e revisão humana.
 - Upload local de documentos PDF/PNG/JPEG, hash SHA-256, armazenamento privado e download.
@@ -23,10 +23,16 @@
 - Associação revisada de resultados laboratoriais a compatibilidades aprovadas, preservando os dados originais.
 - Normalização decimal separada e sujeita a revisão humana.
 - Verificação de integridade, testes automatizados, smoke test headless do Streamlit e ensaio ponta a ponta de backup/restauração no CI.
+- Autenticação local com hashes de senha PBKDF2-HMAC-SHA256, sal aleatório e 310 mil iterações.
+- Configuração inicial sem senha padrão, contas por perfil, alteração de senha, desativação de contas e histórico append-only de eventos de autenticação.
+- Bloqueio temporário após cinco tentativas inválidas em 15 minutos e expiração da sessão após 30 minutos sem atividade.
+- Navegação e ações de revisão condicionadas ao perfil; aprovação de laudos, catálogo e retificações reservadas ao administrador/responsável técnico.
+- Streamlit configurado para escutar apenas em 127.0.0.1, com CORS e proteção XSRF habilitados e serviço de arquivos estáticos desabilitado.
 
 ## Ainda não implementado ou não validado
 
-- Autenticação e autorização por perfil; o rótulo de revisor é textual e não comprova identidade.
+- Vinculação criptograficamente verificável do usuário autenticado a cada evento de auditoria agronômica; os rótulos de revisor ainda são declarados em texto.
+- MFA, recuperação segura de conta administradora e revisão independente do modelo de permissões.
 - Isolamento multi-organização completo e proteção operacional de dados pessoais.
 - Criptografia em repouso, antivírus e controles operacionais de segurança.
 - Importação automatizada de laudos (PDF/OCR/Excel).
@@ -61,7 +67,7 @@ O banco legado `agrointel.db` não é aberto nem alterado por este aplicativo. P
 
 `app_novo.py` (interface) → `src/agrointel/services.py` (regras de aplicação) → `src/agrointel/database.py` (persistência) → SQLite.
 
-Não disponibilize em rede pública. Não insira dados reais nesta versão. Antes de uso operacional, implementar e auditar controles de acesso, proteção de dados, backups externos/restauração e validação independente de conteúdo agronômico.
+O aplicativo está configurado para uso local em `127.0.0.1`; não altere essa configuração nem disponibilize a aplicação na rede. Na primeira execução, crie a conta administradora com senha forte. O administrador cria contas de outros perfis. A autenticação local não equivale a isolamento multiusuário em rede, MFA ou assinatura digital. Não insira dados reais nesta versão. Antes de uso operacional, ainda são necessários controles adicionais de acesso, proteção de dados, backups externos/restauração e validação independente de conteúdo agronômico.
 
 ## Catálogo técnico e rastreabilidade
 
