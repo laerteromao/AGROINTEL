@@ -61,6 +61,20 @@ if not session_user:
     st.stop()
 
 USER=get_user(session_user["id"])
+if USER["must_change_password"]:
+    st.subheader("Troca obrigatória da senha inicial")
+    st.warning("Antes de acessar o sistema, defina uma senha pessoal. A senha inicial fornecida pelo administrador não poderá ser reutilizada.")
+    with st.form("forced_password_change",clear_on_submit=True):
+        forced_current=st.text_input("Senha inicial atual",type="password",key="forced_password_current")
+        forced_new=st.text_input("Nova senha (mínimo de 12 caracteres)",type="password",key="forced_password_new")
+        forced_confirm=st.text_input("Confirme a nova senha",type="password",key="forced_password_confirm")
+        if st.form_submit_button("Salvar nova senha",key="forced_password_submit"):
+            try:
+                change_password(USER["id"],forced_current,forced_new,forced_confirm)
+                st.success("Senha atualizada. O acesso foi liberado.")
+                st.rerun()
+            except Exception as e: st.error(str(e))
+    st.stop()
 ROLE=USER["role"]
 CAN_REVIEW=ROLE in {"administrator","responsible_technician"}
 def reviewer_input(label,key=None):
@@ -796,7 +810,7 @@ elif page=="Usuários e acesso" and ROLE=="administrator":
     for account in list_users():
         with st.container(border=True):
             st.write(f"**{account['display_name']}** · {account['username']} · {ROLES[account['role']]}")
-            st.caption(f"Status: {account['status']} · Último acesso: {account['last_login_at'] or 'nunca'}")
+            st.caption(f"Status: {account['status']} · Último acesso: {account['last_login_at'] or 'nunca'} · Troca de senha: {'pendente' if account['must_change_password'] else 'concluída'}")
             if account["id"]!=USER["id"]:
                 label="Desativar conta" if account["status"]=="active" else "Reativar conta"
                 if st.button(label,key=f"user_status_{account['id']}"):
