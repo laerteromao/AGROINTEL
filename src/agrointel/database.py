@@ -38,8 +38,14 @@ def initialize_database():
         if version > SCHEMA_VERSION:
             raise RuntimeError("A versão do banco é superior à suportada pelo aplicativo.")
         if version < 1:
-            db.executescript(SCHEMA_V1)
-            db.execute("PRAGMA user_version=1")
+            # executescript() faz commit implícito antes de executar o script.
+            # A transação explícita no próprio script torna o DDL + user_version atômicos.
+            try:
+                db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA_V1 + "\nPRAGMA user_version=1;\nCOMMIT;")
+            except Exception:
+                if db.in_transaction:
+                    db.rollback()
+                raise
     return path
 
 SCHEMA_V1 = """
