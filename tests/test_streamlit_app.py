@@ -12,6 +12,26 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class StreamlitCatalogPageTests(unittest.TestCase):
 
+
+    def test_first_run_requires_explicit_admin_setup(self):
+        with tempfile.TemporaryDirectory(prefix="agrointel-first-run-test-") as data_dir:
+            with patch.dict(os.environ, {"AGROINTEL_DATA_DIR": data_dir}):
+                app = AppTest.from_file(str(ROOT / "app_novo.py"), default_timeout=30)
+                app.run()
+                self.assertEqual(len(app.exception), 0, str(app.exception))
+                self.assertTrue(any("Configuração inicial segura" in str(x.value) for x in app.get("info")))
+                app.text_input(key="setup_display_name").set_value("Primeiro administrador")
+                app.text_input(key="setup_username").set_value("primeiro.admin")
+                app.text_input(key="setup_password").set_value("PrimeiroAdmin2026!Safe")
+                app.text_input(key="setup_password_confirm").set_value("PrimeiroAdmin2026!Safe")
+                app.button(key="setup_admin_submit").click().run()
+                self.assertEqual(len(app.exception), 0, str(app.exception))
+                app.text_input(key="login_username").set_value("primeiro.admin")
+                app.text_input(key="login_password").set_value("PrimeiroAdmin2026!Safe")
+                app.button(key="login_submit").click().run()
+                self.assertEqual(len(app.exception), 0, str(app.exception))
+                self.assertTrue(any("Painel" in str(x.label) for x in app.sidebar.radio))
+
     def test_field_assistant_cannot_access_catalog_or_backup(self):
         with tempfile.TemporaryDirectory(prefix="agrointel-role-test-") as data_dir:
             with patch.dict(os.environ, {"AGROINTEL_DATA_DIR": data_dir}):
