@@ -9,7 +9,7 @@ import streamlit as st
 from agrointel.database import initialize_database,integrity_report
 from agrointel.document_storage import attach_report_document,read_report_document,attach_report_revision,read_report_revision_document
 from agrointel.backup_service import create_full_backup,restore_full_backup
-from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions)
+from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog)
 st.set_page_config(page_title="AGROINTEL Soil",page_icon="🌱",layout="wide")
 DB=initialize_database(); ORG=ensure_default_organization()
 st.title("AGROINTEL Soil")
@@ -156,6 +156,54 @@ elif page=="Laudos laboratoriais":
             if st.button("Encerrar laudo como rejeitado",key="reject_report_"+rid):
                 try: close_report_review(ORG,rid,False); st.success("Laudo rejeitado.")
                 except Exception as e: st.error(str(e))
+
+        # Associação controlada ao catálogo: somente após encerramento e aceitação do laudo.
+        current=next(r for r in reports if r["id"]==rid)
+        if current["status"]=="accepted":
+            st.divider()
+            st.subheader("Associação revisada ao catálogo técnico")
+            catalog=list_technical_catalog()
+            approved=[x for x in catalog["compatibilities"] if x["status"]=="approved"]
+            result_rows=list_lab_results(ORG,rid)
+            for result in result_rows:
+                st.markdown(f"**{result['original_parameter_label']} · {result['original_value_text']} {result['original_unit_text'] or ''}**")
+                if result["quality_status"] not in {"accepted","accepted_with_warning"}:
+                    st.caption("Resultado sem aceite para uso; associação bloqueada.")
+                    continue
+                existing=list_lab_result_catalog_links(ORG,result["id"])
+                for link in existing:
+                    st.write(f"Associação: {link['status']} · versão {link['compatibility_version']} · revisor: {link['reviewer_label'] or 'pendente'}")
+                    st.caption(f"Justificativa: {link['reason']}")
+                    if link["status"]=="pending_review":
+                        with st.form(f"catalog_review_{link['id']}"):
+                            reviewer=st.text_input("Revisor responsável",key=f"catalog_reviewer_{link['id']}")
+                            review_reason=st.text_area("Observação da revisão (opcional)",key=f"catalog_reason_{link['id']}")
+                            decision=st.radio("Decisão",["Aprovar associação","Rejeitar associação"],horizontal=True,key=f"catalog_decision_{link['id']}")
+                            if st.form_submit_button("Registrar decisão"):
+                                try:
+                                    review_lab_result_catalog_link(ORG,link["id"],decision=="Aprovar associação",reviewer,review_reason)
+                                    st.success("Revisão registrada."); st.rerun()
+                                except Exception as e: st.error(str(e))
+                active=[x for x in existing if x["status"] in {"pending_review","approved"}]
+                if not active and approved:
+                    labels={}
+                    for comp in approved:
+                        matrix=next((x["name"] for x in catalog["matrices"] if x["id"]==comp["matrix_id"]),"Matriz")
+                        param=next((x["preferred_name"] for x in catalog["parameters"] if x["id"]==comp["parameter_id"]),"Parâmetro")
+                        method=next((x["name"] for x in catalog["methods"] if x["id"]==comp["method_id"]),"Método")
+                        unit=next((x["symbol"] for x in catalog["units"] if x["id"]==comp["input_unit_id"]),"Unidade")
+                        labels[f"{matrix} · {param} · {method} · {unit} · v{comp['version_number']}"]=comp["id"]
+                    with st.form(f"catalog_link_{result['id']}"):
+                        chosen=st.selectbox("Compatibilidade aprovada",list(labels))
+                        why=st.text_area("Justificativa para propor a associação")
+                        if st.form_submit_button("Propor associação"):
+                            try:
+                                create_lab_result_catalog_link(ORG,result["id"],labels[chosen],why)
+                                st.success("Proposta criada e aguardando revisão humana."); st.rerun()
+                            except Exception as e: st.error(str(e))
+                elif not approved and not active:
+                    st.caption("Nenhuma compatibilidade aprovada disponível. O catálogo permanece sem uso operacional.")
+
     st.dataframe([dict(x) for x in reports],use_container_width=True,hide_index=True)
 elif page=="Backup e restauração":
     st.subheader("Backup completo")
