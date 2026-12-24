@@ -19,7 +19,8 @@ class StreamlitCatalogPageTests(unittest.TestCase):
                 app = AppTest.from_file(str(ROOT / "app_novo.py"), default_timeout=30)
                 app.run()
                 self.assertEqual(len(app.exception), 0, str(app.exception))
-                self.assertTrue(any("Configuração inicial segura" in str(x.value) for x in app.get("info")))
+                self.assertEqual(len(app.get("text_input")), 4)
+                self.assertFalse(any(x.key=="login_username" for x in app.text_input))
                 app.text_input(key="setup_display_name").set_value("Primeiro administrador")
                 app.text_input(key="setup_username").set_value("primeiro.admin")
                 app.text_input(key="setup_password").set_value("PrimeiroAdmin2026!Safe")
@@ -176,7 +177,7 @@ class StreamlitCatalogPageTests(unittest.TestCase):
                 ))
                 self.assertTrue(any(
                     "Suspender compatibilidade aprovada" in str(button.label)
-                    for button in app.get("button")
+                    for button in app.get("form_submit_button")
                 ))
                 self.assertTrue(any(
                     "Criar sucessora da compatibilidade" in str(button.label)
