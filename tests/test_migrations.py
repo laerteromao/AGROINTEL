@@ -30,6 +30,8 @@ class MigrationTests(unittest.TestCase):
             database._run_migration(db, database.SCHEMA_V4, 4)
         if version >= 5:
             database._run_migration(db, database.SCHEMA_V5, 5)
+        if version >= 6:
+            database._run_migration(db, database.SCHEMA_V6, 6)
         db.close()
 
     def upgrade(self):
@@ -37,13 +39,13 @@ class MigrationTests(unittest.TestCase):
             database.initialize_database()
             return database.integrity_report()
 
-    def test_fresh_database_reaches_v6(self):
+    def test_fresh_database_reaches_v7(self):
         report = self.upgrade()
-        self.assertEqual(report["schema_version"], 6)
+        self.assertEqual(report["schema_version"], 7)
         self.assertEqual(report["integrity"], "ok")
         self.assertEqual(report["foreign_key_violations"], [])
 
-    def test_v1_database_upgrades_to_v6(self):
+    def test_v1_database_upgrades_to_v7(self):
         self.make_database_at(1)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 6)
@@ -53,7 +55,7 @@ class MigrationTests(unittest.TestCase):
             self.assertIn("document_storage_key", columns)
             self.assertIn("document_size_bytes", columns)
 
-    def test_v2_database_upgrades_to_v6(self):
+    def test_v2_database_upgrades_to_v7(self):
         self.make_database_at(2)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 6)
@@ -63,7 +65,7 @@ class MigrationTests(unittest.TestCase):
             )}
             self.assertIn("trg_report_sample_protect_results_delete", names)
 
-    def test_v3_database_upgrades_to_v6(self):
+    def test_v3_database_upgrades_to_v7(self):
         self.make_database_at(3)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 6)
@@ -73,7 +75,7 @@ class MigrationTests(unittest.TestCase):
             )}
             self.assertIn("trg_lab_result_sample_required_insert", names)
 
-    def test_v4_database_upgrades_to_v6(self):
+    def test_v4_database_upgrades_to_v7(self):
         self.make_database_at(4)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 6)
@@ -108,7 +110,29 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(revision[1:], (1, 1, "original"))
             self.assertEqual(result_revision, revision[0])
 
-    def test_failed_migration_rolls_back_ddl_and_version(self):
+
+    def test_v6_database_upgrades_to_v7_catalog(self):
+        self.make_database_at(6)
+        report = self.upgrade()
+        self.assertEqual(report["schema_version"], 7)
+        self.assertEqual(report["integrity"], "ok")
+        self.assertEqual(report["foreign_key_violations"], [])
+        with sqlite3.connect(self.path) as db:
+            tables = {row[0] for row in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )}
+            self.assertTrue({
+                "technical_sources", "matrices", "parameters",
+                "measurement_units", "analytical_methods",
+                "analytical_compatibilities"
+            }.issubset(tables))
+            with self.assertRaises(sqlite3.IntegrityError):
+                db.execute("""INSERT INTO matrices(id,code,name,status)
+                              VALUES('m','soil','Solo','approved')""")
+                db.execute("""INSERT INTO matrices(id,code,name,status)
+                              VALUES('m2','soil','Solo duplicado','approved')""")
+            db.rollback()
+\n    def test_failed_migration_rolls_back_ddl_and_version(self):
         db = sqlite3.connect(self.path)
         try:
             with self.assertRaises(sqlite3.OperationalError):
