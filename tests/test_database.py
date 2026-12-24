@@ -543,11 +543,11 @@ class DatabaseTests(unittest.TestCase):
    set_catalog_item_status(table,item,"approved","Revisor A","Item aprovado para sucessão")
   successor_parameter=create_catalog_item_version(
    "parameters",parameter,"PAR-V2","Revisor B","Nova versão de parâmetro",
-   changes={"preferred_name":"Parâmetro atualizado"},
+   changes={"preferred_name":"Parâmetro atualizado","dimension":"molar_concentration"},
   )
   successor_unit=create_catalog_item_version(
    "measurement_units",unit,"UNIT-V2","Revisor B","Nova versão de unidade",
-   changes={"symbol":"g/L","name":"grama por litro"},
+   changes={"symbol":"g/L","name":"grama por litro","dimension":"mass_concentration","definition":"Unidade de concentração em massa"},
   )
   successor_method=create_catalog_item_version(
    "analytical_methods",method,"MET-V2","Revisor B","Nova versão de método",
@@ -562,6 +562,10 @@ class DatabaseTests(unittest.TestCase):
    self.assertEqual([row["id"] for row in lineage],[original,successor])
    self.assertEqual(lineage[1]["version_number"],2)
    self.assertEqual(lineage[1]["supersedes_id"],original)
+   if table=="parameters":
+    self.assertEqual(lineage[1]["dimension"],"molar_concentration")
+   if table=="measurement_units":
+    self.assertEqual(lineage[1]["definition"],"Unidade de concentração em massa")
    if table=="analytical_methods":
     self.assertEqual(lineage[1]["source_id"],replacement_source)
 
