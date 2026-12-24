@@ -314,17 +314,7 @@ elif page=="Catálogo técnico":
                         st.success("Método cadastrado como rascunho."); st.rerun()
                     except Exception as e: st.error(str(e))
         st.dataframe([dict(x) for x in catalog["methods"]],use_container_width=True,hide_index=True)
-        pending_methods=[x for x in catalog["methods"] if x["status"] in {"draft","under_review"}]
-        if pending_methods:
-            st.markdown("**Revisão de método**")
-            method_map={f"{x['code']} · {x['name']} · {x['status']}":x["id"] for x in pending_methods}
-            chosen_method=st.selectbox("Método",list(method_map))
-            method_status=st.selectbox("Estado",["under_review","approved","suspended","obsolete"],format_func=lambda x:{"under_review":"Em análise","approved":"Aprovado","suspended":"Suspenso","obsolete":"Obsoleto"}[x])
-            if st.button("Atualizar estado do método"):
-                try:
-                    set_catalog_item_status("analytical_methods",method_map[chosen_method],method_status)
-                    st.success("Estado atualizado."); st.rerun()
-                except Exception as e: st.error(str(e))
+        st.info("A aprovação de métodos exige revisão auditável; a interface mantém os métodos em rascunho até a trilha de revisão específica ser concluída.")
     with tab_compat:
         st.markdown("**Cadastrar compatibilidade analítica**")
         approved_matrices=[x for x in catalog["matrices"] if x["status"]=="approved"]
