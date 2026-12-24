@@ -978,3 +978,16 @@ PR #4 permanece draft, sem merge. Nenhuma branch protegida foi alterada. Nenhum 
 - Auditoria de dependências: https://github.com/laerteromao/AGROINTEL/actions/runs/51664823509
 - PR #4 continua aberto e draft; nenhuma integração foi realizada.
 - Dados reais e recomendações agronômicas continuam bloqueados.
+
+
+---
+
+## 36. Manutenção de dependências e privilégios mínimos no CI
+
+**Data:** 24/12/2026
+
+- GitHub Actions atualizados para `actions/checkout@v5` e `actions/setup-python@v6`, compatíveis com runtime Node 24.
+- Workflow de testes recebeu permissão mínima `contents: read`.
+- Workflow de auditoria de dependências mantém permissão mínima `contents: read`.
+- Dependabot configurado para atualizações semanais de dependências Python e GitHub Actions.
+- CI após a atualização dos actions e configuração Dependabot está em execução; aguardar conclusão antes de fechar a validação do HEAD atual.
