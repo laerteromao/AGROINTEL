@@ -246,7 +246,7 @@ class MigrationTests(unittest.TestCase):
             self.assertIn("trg_source_metadata_locked_after_review", triggers)
             self.assertIn("trg_source_review_cannot_return_to_unverified", triggers)
             self.assertIn("trg_matrix_review_context_guard", triggers)
-            self.assertIn("trg_compatibility_status_clear_context", triggers)
+            self.assertIn("trg_source_status_clear_review_context", triggers)
 
 
 
