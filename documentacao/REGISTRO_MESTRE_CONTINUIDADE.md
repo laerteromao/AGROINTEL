@@ -1,0 +1,262 @@
+# REGISTRO MESTRE DE CONTINUIDADE — AGROINTEL
+
+**Atualizado em:** 24/12/2026  
+**Finalidade:** preservar o contexto estratégico, técnico e operacional do projeto para retomada por qualquer sessão de trabalho sem depender de resumos dispersos.  
+**Repositório:** https://github.com/laerteromao/AGROINTEL
+
+> Este documento é o ponto de continuidade do projeto, não substitui a arquitetura técnica, as especificações, os registros de auditoria nem o código. Em caso de divergência, não presumir: identificar a decisão mais recente, registrar a divergência e preservar a rastreabilidade.
+
+---
+
+## 1. Diretriz de trabalho e autonomia
+
+O usuário concedeu autonomia para conduzir o desenvolvimento e pediu que não sejam enviadas confirmações ou mensagens intermediárias de status. A preferência é receber entregas concretas e discutir os resultados depois.
+
+- Trabalhar continuamente, sem pedir aprovação para tarefas técnicas rotineiras já cobertas pela autonomia.
+- Não solicitar repetição de informações que já constam neste registro ou no repositório.
+- Não afirmar execução, validação ou conclusão sem evidência.
+- Separar claramente: implementado, testado, aprovado pelo CI, pendente e não validado.
+- Não fazer merge em `main`, não alterar histórico Git e não publicar dados reais sem autorização e controles adequados.
+- Trabalhar em branches isoladas, commits pequenos e rastreáveis, testes e PRs para revisão.
+- Não executar ações destrutivas, irreversíveis, com custo, exposição de dados ou implantação real sem autorização específica.
+- O usuário é iniciante em programação: explicar resultados em português claro, sem sobrecarregar com jargão.
+- Não chamar o usuário pelo nome.
+
+## 2. Visão do produto
+
+**AGROINTEL — Inteligência Agronômica Aplicada**  
+Primeiro produto: **AGROINTEL Soil**.
+
+O objetivo é construir uma plataforma de inteligência agronômica que organize dados de propriedades, talhões, amostras, laudos, referências técnicas, interpretações, decisões, recomendações e operações, formando histórico longitudinal útil à gestão agronômica.
+
+Não deve ser apenas uma calculadora de adubação. É um sistema de apoio à decisão: não substitui o agrônomo. O profissional avalia o contexto, escolhe referências, interpreta, decide e aprova.
+
+Princípios:
+- Ciência fornece referências; campo apresenta condições reais; profissional integra as duas coisas.
+- Ausência de informação não significa zero, ausência de manejo ou condição negativa.
+- Preservar documentos e valores originais; não sobrescrever dados históricos.
+- Resultado laboratorial, cálculo, interpretação, diagnóstico, recomendação e execução são entidades distintas.
+- Recomendação não significa execução; execução parcial não conclui a recomendação inteira.
+- Adaptação profissional deve registrar referência original, contexto, avaliação, alteração, justificativa, responsável e resultado observado. Não transforma adaptação em validação científica.
+- Atendimento pontual pode ocorrer sem cadastro completo; acompanhamento contínuo constrói histórico.
+- Histórico, autoria, versões e trilha de auditoria são requisitos centrais.
+
+## 3. Contexto agronômico inicial
+
+Região de referência: Vale do Araguaia, Mato Grosso.  
+Sistema inicial prioritário: milho (*Zea mays* L.) segunda safra, sequeiro, plantio direto, com soja como antecessora frequente — confirmar sempre por propriedade/talhão, não assumir como fato.
+
+Cenários de produtividade previstos: 60–80, 80–100, 100–120, 120–140 sacas/ha e cenário personalizado. Uma saca corresponde a 60 kg.
+
+Referência inicial de estudo: *Cerrado: correção do solo e adubação*, Sousa e Lobato, 2ª edição, 8ª impressão, 2017. É referência inicial, não exclusiva nem automaticamente atual. Não ativar doses/regras operacionais sem verificar fonte, cultura, região, profundidade, método e vigência.
+
+## 4. Escopo funcional planejado
+
+1. Cadastro e gestão de organizações, produtores, propriedades e talhões.
+2. Catálogo técnico.
+3. Análises laboratoriais.
+4. Processamento e cálculos.
+5. Referências e interpretação.
+6. Avaliação e decisão profissional.
+7. Recomendações e operações.
+8. Histórico e inteligência longitudinal.
+
+Fluxo pretendido: cadastro/anamnese → talhões → amostragem → laudo/importação → validação → processamento → interpretação profissional → diagnóstico → alternativas/recomendação → execução → histórico/monitoramento → nova avaliação.
+
+A anamnese é contínua e versionada. Divisão/unificação de talhões cria novas unidades com linhagem histórica; não migrar resultados antigos automaticamente. Amostras podem cobrir um ou vários talhões, áreas independentes ou abrangência parcial/desconhecida; nunca distribuir resultados automaticamente.
+
+## 5. Arquitetura aprovada
+
+- Aplicação local, inicialmente em um computador.
+- Python + Streamlit + SQLite.
+- Monólito modular, sem nuvem, sincronização ou acesso simultâneo no MVP.
+- Camadas: interface → serviços → repositórios → domínio agronômico.
+- Motor determinístico e auditável separado de eventual camada probabilística/IA.
+- Banco local com caminho estável; não criar bancos diferentes inadvertidamente.
+- Backups automáticos, cópia externa e testes de restauração são necessários antes do uso real.
+- Isolamento lógico por organização, mesmo que inicialmente haja uma organização ativa.
+- Sem autenticação multiusuário validada neste estágio.
+
+Perfis conceituais: administrador, responsável técnico, consultor, auxiliar de campo, operador de importação, produtor e usuário de consulta. Permissão de acesso não equivale a autoridade agronômica. Responsabilidade técnica deve respeitar habilitação, CREA/CFTA e ART.
+
+## 6. Regras de dados e integridade aprovadas
+
+- Preservar laudos originais, método analítico, unidade, profundidade, origem e histórico.
+- Parâmetro e método analítico são entidades distintas; métodos não são intercambiáveis automaticamente.
+- Retificação oficial deve gerar nova versão vigente, preservando a anterior como substituída/não utilizar e sinalizando avaliações/recomendações para revisão. Correção manual não é retificação oficial.
+- Duplicidades devem ser sinalizadas e conferidas.
+- Alterações em dados técnicos e decisões precisam de rastreabilidade completa; dados cadastrais comuns podem ter histórico simplificado.
+- Fórmulas versionadas: atualização cria nova versão/cálculo, sem apagar o passado.
+- Importação futura (PDF textual, OCR, Excel, manual) deve ter staging, revisão humana, confiança/consistência, original preservado, extração, correção, responsável e aprovação.
+- Meteorologia e geoespacial só devem ser integrados considerando fonte, resolução, representatividade espacial/temporal e qualidade.
+- Não usar `eval` para executar fórmulas armazenadas como texto.
+- Dados de teste devem ser fictícios. Não inserir dados reais no repositório.
+
+## 7. Auditoria independente — Claude, 24/12/2026
+
+Foram examinados:
+- `documentacao/PROTOCOLO_AUDITORIA_CLAUDE.md` (403 linhas)
+- `ARQUITETURA_AGROINTEL_SOIL_v1.md` (5958 linhas)
+- `ARQUITETURA_AGROINTEL_SOIL_v1.1.md` (1422 linhas)
+- `AGROINTEL_SOIL_ESPECIFICACAO_TECNICA_v0.1.md` (773 linhas)
+- cópia da arquitetura, código e banco.
+
+Conclusão da auditoria: projeto viável, mas não pronto para dados reais nem para banco definitivo. Foram reportados 34 achados: 1 crítico, 20 altos e 13 médios. Prioridades P0 antes de dados reais; P1 antes da primeira função agronômica; P2 antes de outros usuários; P3 pode esperar.
+
+Achados importantes:
+- Falta definir documento técnico prevalente entre arquitetura v1, v1.1 e especificação.
+- Contradição sobre profundidade fora de 0–20 cm; confirmar regra e fontes.
+- Verificar tabela de P e classe “Muito alta” contra Circular Técnica 54 da Embrapa.
+- Aplicabilidade para milho safrinha no Vale do Araguaia ainda não demonstrada; material Embrapa sugere avaliar 0–10 e 10–20 cm nos três primeiros anos de plantio direto.
+- Lacunas de intervalos de classificação, por exemplo P=6,05 e argila=15,5%.
+- Catálogo de combinações compatíveis matriz/parâmetro/método/unidade ainda não existe.
+- Versionamento de laudo, usuários/profissionais/organização/RT, permissões, backup, LGPD operacional e staging de importação ainda incompletos.
+- Recomendações precisam se vincular a propriedade/talhão e referência.
+- Estados de aprovação, qualidade e execução devem permanecer separados.
+- Escopo do modelo original era excessivo; seguir núcleo mínimo.
+
+O banco antigo foi auditado em modo somente leitura: integrity_check=ok, foreign_key_check sem violações e hash igual antes/depois. Os exemplos existentes foram considerados fictícios. Isso não valida o novo fluxo nem autoriza dados reais.
+
+## 8. GitHub — repositório e branches
+
+Repositório: https://github.com/laerteromao/AGROINTEL  
+Proprietário: `laerteromao`.
+
+Branches conhecidas:
+- `main`: preservar intacta.
+- `protecao-repositorio`: .gitignore, requirements, README; banco removido do HEAD dessa branch, sem limpar histórico.
+- `desenvolvimento-mvp`: primeiro núcleo modular.
+- `hardening-mvp`: correções transacionais e validações.
+- `laboratorio-mvp`: fluxo laboratorial em desenvolvimento.
+
+PRs:
+- PR #1: `desenvolvimento-mvp` → `protecao-repositorio`, rascunho.
+- PR #2: `hardening-mvp` → `desenvolvimento-mvp`, rascunho.
+- PR #3: `laboratorio-mvp` → `hardening-mvp`, aberto como rascunho: https://github.com/laerteromao/AGROINTEL/pull/3
+
+Não mergear automaticamente. Verificar base/head e CI antes de qualquer proposta de integração.
+
+## 9. Núcleo MVP implementado
+
+Arquivos principais:
+- `src/agrointel/database.py`
+- `src/agrointel/services.py`
+- `app_novo.py`
+- `tests/test_database.py`
+- `requirements.txt`
+- `README.md`
+- `documentacao/PLANO_TECNICO_MVP.md`
+- `.github/workflows/tests.yml`
+
+O núcleo inicial inclui banco SQLite, migrações, organizações, propriedades, talhões, amostras, vínculos amostra-talhão, laboratórios, laudos, vínculos laudo-amostra, resultados laboratoriais literais, revisão humana, auditoria básica e painel Streamlit.
+
+O fluxo laboratorial preserva transcrição literal de parâmetro, valor e unidade; campos normalizados ficam nulos. O encerramento de laudo exige revisão de vínculos/resultados. Um vínculo laudo-amostra precisa ser confirmado antes da inclusão/revisão de resultado.
+
+Limitações atuais, que continuam válidas até implementação e teste explícitos:
+- Documento original do laudo não é armazenado; somente metadados e hash declarado.
+- Sem upload/OCR/importação.
+- Sem autenticação/autoria profissional.
+- Sem retificação/versionamento de laudo.
+- Sem catálogo completo de parâmetros, métodos e unidades.
+- Sem interpretação ou recomendação agronômica.
+- Hash digitado pelo operador é apenas declarado, não prova integridade do arquivo.
+- Estado “accepted” significa aceite do fluxo interno, não validação agronômica.
+- Não usar dados reais.
+
+## 10. Estado técnico atual — branch laboratorio-mvp
+
+**HEAD confirmado:** `08bf9b58f36e8031a14db4aefc735713d0e84f72`  
+**Commit anterior:** `2d69b15b9f81d810b260e2337c2fdd9e6a52f9c9`  
+**Última verificação de branch:** HEAD de `laboratorio-mvp` corresponde ao commit acima.
+
+Commits recentes:
+1. `fd9e372` — implementação inicial do fluxo laboratorial.
+2. `e72665a` — correção de indentação de teste; CI passou.
+3. `69f4501` — passou a exigir vínculo confirmado; CI teve falha por NameError no teste.
+4. `0b4e187` — correção do teste.
+5. `2d69b15` — migração v3 e triggers de integridade.
+6. `f7480c5` — migração v4: proteção adicional de vínculos e resultados.
+7. `08bf9b5` — ajuste das fronteiras transacionais dos testes da v4.
+
+### Migração v3
+
+Criou triggers de integridade entre organizações para:
+- propriedade/talhão;
+- amostra/talhão em INSERT;
+- laboratório/laudo;
+- laudo/amostra em INSERT;
+- resultado/vínculo confirmado.
+
+Riscos originais identificados: faltavam proteções em UPDATE para alguns vínculos; a regra permitia resultado com sample_id nulo; vínculo confirmado poderia ser rebaixado depois de receber resultados.
+
+### Migração v4
+
+Acrescentou:
+- trigger de UPDATE para vínculo amostra-talhão;
+- trigger de UPDATE para vínculo laudo-amostra;
+- proibição de resultado laboratorial sem amostra;
+- proteção contra alteração, rejeição ou exclusão de vínculo laudo-amostra que já tenha resultados associados.
+
+O desenho atual bloqueia alterações silenciosas. Uma futura retificação deve ser uma operação explícita e auditada, com política própria para invalidar/revisar resultados associados.
+
+### CI confirmado
+
+Execução GitHub Actions:
+- Run: `51635650463`
+- Commit: `08bf9b58f36e8031a14db4aefc735713d0e84f72`
+- Estado consultado: `completed`
+- Conclusão: `success`
+- URL: https://github.com/laerteromao/AGROINTEL/actions/runs/51635650463
+
+Este CI aprovado confirma apenas que a suíte configurada passou naquele commit. Não comprova migração de bancos reais/preexistentes, segurança, completude funcional ou prontidão para produção.
+
+## 11. Próximas tarefas — ordem de execução
+
+### P0 — continuar antes de ampliar funcionalidades
+1. Testar migrações em banco temporário criado desde versão antiga e em banco já existente v2/v3 → v4.
+2. Testar rollback quando migração falha; garantir que `user_version` e schema não fiquem parcialmente atualizados.
+3. Adicionar testes de integridade para triggers v3/v4 em INSERT e UPDATE entre organizações.
+4. Testar proteção contra rebaixamento/exclusão/redirecionamento de vínculo com resultados.
+5. Revisar todos os métodos em `services.py` e consultas/ações em `app_novo.py` para consistência de organização e estados.
+6. Corrigir regras de encerramento de laudo: rejeição/aceite, vínculos rejeitados, resultados e laudos sem amostras precisam de semântica explícita.
+7. Verificar comportamento com `sample_id NULL` em todos os caminhos e confirmar compatibilidade entre schema, serviço e UI.
+8. Garantir testes locais reproduzíveis e CI verde no HEAD atual.
+
+### P1 — documento e operação laboratorial
+9. Definir armazenamento privado do documento original fora do repositório: nome interno UUID, hash calculado pelo sistema, limite de tamanho, tipos permitidos, caminho não controlado pelo usuário, proteção contra sobrescrita e backup.
+10. Criar versão/retificação de laudo com preservação do original e sinalização de resultados/avaliações dependentes.
+11. Implementar staging para importação e revisão humana.
+12. Separar hash calculado do arquivo de qualquer hash declarado digitado pelo usuário.
+
+### P1 — base técnico-científica antes de interpretação
+13. Consolidar qual documento de arquitetura/especificação é prevalente.
+14. Criar catálogo de matriz, parâmetro, método, unidade, profundidade, fonte, vigência e compatibilidade.
+15. Resolver divergências e intervalos de classificação com referências verificáveis e aplicabilidade regional.
+16. Só depois implementar cálculos e interpretação; sem doses automáticas não validadas.
+
+### P2 — segurança e operação multiusuário
+17. Autenticação, autorização por perfil e organização, LGPD, backup/restore testado, logs e recuperação.
+18. Modelar autoria e responsabilidade técnica, com limites de habilitação profissional.
+19. Transferência formal de acompanhamento, preservando autoria e histórico.
+
+## 12. Estado de uso e cautelas
+
+- Protótipo antigo `app.py` foi testado localmente pelo usuário com dados explicitamente fictícios. O banco antigo passou integrity_check e foreign_key_check.
+- O novo fluxo `app_novo.py` é distinto e não deve ser considerado validado por esses testes antigos.
+- Não usar dados reais de produtores, propriedades, laudos ou clientes neste estágio.
+- Não publicar o PDF integral do livro de referência sem autorização.
+- O arquivo `agrointel.db` chegou a estar na história do repositório público; removê-lo do HEAD não apaga o histórico Git. Tratar como risco residual e não inserir dados reais.
+- Não declarar MVP pronto para produção ou recomendação agronômica.
+
+## 13. Protocolo para a próxima sessão
+
+Ao retomar:
+1. Ler este registro mestre primeiro.
+2. Consultar o HEAD real da branch `laboratorio-mvp` e estado dos PRs/CI; não presumir que este documento está atualizado.
+3. Ler os trechos relevantes de `database.py`, `services.py`, `app_novo.py` e `tests/test_database.py` na branch atual.
+4. Reproduzir ou ampliar testes antes de alterar regras.
+5. Fazer mudanças em branch isolada, commits pequenos e CI.
+6. Atualizar este registro mestre ao final de cada marco relevante, com data, commit, CI e pendências.
+7. Nunca usar este registro como substituto de validação no código.
+
+**Próximo passo imediato já definido:** auditoria de migração v1/v2/v3 para v4, testes de rollback e cobertura das triggers de integridade; depois revisar os serviços e a UI laboratorial.
