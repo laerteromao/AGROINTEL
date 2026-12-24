@@ -18,10 +18,12 @@ Cadastros/listagens de propriedades, talhões e amostras; vínculo multi-talhão
 ## Lacunas conhecidas
 - A interface ainda não cobre laudos, resultados ou importação.
 - A consistência entre organização das FKs relacionadas precisa de reforço no banco/serviços.
-- Migrações precisam de testes de upgrade, falha parcial e recuperação.
+- Migração inicial agora executa DDL e atualização de versão em transação explícita; ainda faltam testes de upgrade entre versões e recuperação de falhas em ambiente real.
 - Auditoria não possui snapshots completos nem trilha inviolável.
 - Não há autenticação, autorização, criptografia, retenção, cópia externa automatizada ou restauração validada.
 - Testes de UI, concorrência e segurança ainda não foram executados.
+- A validação de profundidade rejeita pares incompletos; amostras sem profundidade permanecem permitidas.
+- A consistência organizacional das relações ainda precisa ser reforçada por chaves estrangeiras compostas ou mecanismo equivalente.
 
 ## Portões antes de dados reais
 ### P0 — segurança e integridade

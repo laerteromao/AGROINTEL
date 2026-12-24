@@ -16,6 +16,12 @@ class DatabaseTests(unittest.TestCase):
   with self.assertRaises(ValueError): create_property(self.org,"Fazenda",area_ha=-1)
  def test_inverted_depth(self):
   with self.assertRaises(ValueError): create_sample(self.org,"AM002",depth_top_cm=20,depth_bottom_cm=10)
+ def test_partial_depth_rejected(self):
+  with self.assertRaises(ValueError): create_sample(self.org,"AM003",depth_top_cm=0)
+  with self.assertRaises(ValueError): create_sample(self.org,"AM004",depth_bottom_cm=10)
+ def test_duplicate_field_link_rejected(self):
+  p=create_property(self.org,"Fazenda"); f=create_field(self.org,p,"T01")
+  with self.assertRaises(ValueError): create_sample(self.org,"AM005",field_ids=[f,f])
  def test_foreign_keys(self):
   with transaction() as db: self.assertEqual(db.execute("PRAGMA foreign_keys").fetchone()[0],1)
  def test_integrity(self):
