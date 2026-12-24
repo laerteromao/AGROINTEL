@@ -118,13 +118,13 @@ def authenticate(username, password):
             return None, "Usuário ou senha inválidos, ou conta desativada."
         db.execute("UPDATE users SET last_login_at=CURRENT_TIMESTAMP WHERE id=?", (row["id"],))
         _event(db, row["id"], username_key, "login_success")
-        return {k: row[k] for k in ("id", "username", "display_name", "role")}, None
+        return {k: row[k] for k in ("id", "username", "display_name", "role", "must_change_password")}, None
 
 
 def get_user(user_id):
     with transaction() as db:
         row = db.execute(
-            "SELECT id,username,display_name,role,status,last_login_at FROM users WHERE id=?",
+            "SELECT id,username,display_name,role,status,last_login_at,must_change_password FROM users WHERE id=?",
             (user_id,),
         ).fetchone()
         return dict(row) if row else None
@@ -133,7 +133,7 @@ def get_user(user_id):
 def list_users():
     with transaction() as db:
         return db.execute(
-            "SELECT id,username,display_name,role,status,created_at,last_login_at FROM users ORDER BY created_at,username"
+            "SELECT id,username,display_name,role,status,created_at,last_login_at,must_change_password FROM users ORDER BY created_at,username"
         ).fetchall()
 
 
@@ -165,7 +165,7 @@ def create_user(actor_user_id, username, display_name, password, role):
         if not actor or actor["status"] != "active" or actor["role"] != "administrator":
             raise PermissionError("Somente um administrador ativo pode criar contas.")
         db.execute(
-            "INSERT INTO users(id,username,display_name,password_hash,role) VALUES(?,?,?,?,?)",
+            "INSERT INTO users(id,username,display_name,password_hash,role,must_change_password) VALUES(?,?,?,?,?,1)",
             (user_id, username, display_name, password_hash, role),
         )
         _event(db, actor_user_id, actor["username"], "user_created", f"Conta {username} criada com perfil {role}.")
@@ -190,13 +190,15 @@ def set_user_status(actor_user_id, target_user_id, enabled):
 def change_password(user_id, current_password, new_password, confirmation):
     if new_password != confirmation:
         raise ValueError("As novas senhas não coincidem.")
+    if current_password == new_password:
+        raise ValueError("A nova senha deve ser diferente da senha atual.")
     with transaction() as db:
         row = db.execute("SELECT username,password_hash,status FROM users WHERE id=?", (user_id,)).fetchone()
         if not row or row["status"] != "active" or not _verify_password(current_password or "", row["password_hash"]):
             raise ValueError("Senha atual incorreta ou conta inativa.")
         _validate_password(new_password, row["username"])
         new_hash = _hash_password(new_password)
-        db.execute("UPDATE users SET password_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", (new_hash, user_id))
+        db.execute("UPDATE users SET password_hash=?,must_change_password=0,updated_at=CURRENT_TIMESTAMP WHERE id=?", (new_hash, user_id))
         _event(db, user_id, row["username"], "password_changed", "Senha alterada pelo próprio usuário.")
 
 
