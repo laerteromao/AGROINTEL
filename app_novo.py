@@ -26,7 +26,7 @@ elif page=="Propriedades":
         if st.form_submit_button("Salvar propriedade"):
             try: create_property(ORG,name,city,uf,area or None); st.success("Propriedade cadastrada.")
             except Exception as e: st.error(str(e))
-    st.dataframe([dict(x) for x in list_properties(ORG)],use_container_width=True,hide_index=True)
+    st.dataframe([dict(x) for x in list_properties(ORG)],width="stretch",hide_index=True)
 elif page=="Talhões":
     props=active_properties(ORG)
     if not props: st.info("Cadastre uma propriedade primeiro.")
@@ -37,7 +37,7 @@ elif page=="Talhões":
             if st.form_submit_button("Salvar talhão"):
                 try: create_field(ORG,options[parent],code,name,area or None,crop,"" if system=="Não informado" else system); st.success("Talhão cadastrado.")
                 except Exception as e: st.error(str(e))
-    st.dataframe([dict(x) for x in list_fields(ORG)],use_container_width=True,hide_index=True)
+    st.dataframe([dict(x) for x in list_fields(ORG)],width="stretch",hide_index=True)
 elif page=="Amostras":
     fields=active_fields(ORG); mapping={f"{x['code']} — {x['name'] or ''}":x["id"] for x in fields}
     with st.form("sample",clear_on_submit=True):
@@ -46,7 +46,7 @@ elif page=="Amostras":
             try: create_sample(ORG,code,date.isoformat() if date else None,top if bottom>0 else None,bottom if bottom>0 else None,[mapping[x] for x in selected],purpose,notes); st.success("Amostra cadastrada.")
             except Exception as e: st.error(str(e))
     st.caption("Profundidades desconhecidas permanecem nulas. Vínculo territorial não comprova representatividade.")
-    st.dataframe([dict(x) for x in list_samples(ORG)],use_container_width=True,hide_index=True)
+    st.dataframe([dict(x) for x in list_samples(ORG)],width="stretch",hide_index=True)
 elif page=="Laudos laboratoriais":
     st.subheader("Laboratórios")
     with st.form("laboratory",clear_on_submit=True):
@@ -236,7 +236,7 @@ elif page=="Laudos laboratoriais":
                 elif not approved and not active:
                     st.caption("Nenhuma compatibilidade aprovada disponível. O catálogo permanece sem uso operacional.")
 
-    st.dataframe([dict(x) for x in reports],use_container_width=True,hide_index=True)
+    st.dataframe([dict(x) for x in reports],width="stretch",hide_index=True)
 elif page=="Catálogo técnico":
     st.subheader("Catálogo técnico controlado")
     st.warning("Registros começam como rascunho. Não cadastre referências agronômicas como aprovadas sem conferência documental e técnica.")
@@ -326,7 +326,7 @@ elif page=="Catálogo técnico":
 
         for key,label in [("matrices","Matrizes"),("parameters","Parâmetros"),("units","Unidades")]:
             st.markdown(f"**{label}**")
-            st.dataframe([dict(x) for x in catalog[key]],use_container_width=True,hide_index=True)
+            st.dataframe([dict(x) for x in catalog[key]],width="stretch",hide_index=True)
         st.markdown("**Revisão de matrizes, parâmetros e unidades**")
         review_tables={"Matrizes":("matrices",catalog["matrices"]),"Parâmetros":("parameters",catalog["parameters"]),"Unidades":("measurement_units",catalog["units"])}
         for review_label,(review_table,review_rows) in review_tables.items():
@@ -348,10 +348,10 @@ elif page=="Catálogo técnico":
                 metadata_history=list_catalog_item_metadata_reviews(review_table,reviewed_item["id"])
                 if metadata_history:
                     with st.expander(f"Histórico de metadados {review_label.lower()}: {reviewed_item['code']}"):
-                        st.dataframe([dict(x) for x in metadata_history],use_container_width=True,hide_index=True)
+                        st.dataframe([dict(x) for x in metadata_history],width="stretch",hide_index=True)
                 if item_history:
                     with st.expander(f"Histórico {review_label.lower()}: {reviewed_item['code']}"):
-                        st.dataframe([dict(x) for x in item_history],use_container_width=True,hide_index=True)
+                        st.dataframe([dict(x) for x in item_history],width="stretch",hide_index=True)
 
 
         st.markdown("**Criar nova versão de item aprovado/suspenso**")
@@ -386,7 +386,7 @@ elif page=="Catálogo técnico":
             lineage=list_catalog_item_versions(lineage_table,reviewed_item["id"])
             if len(lineage)>1:
                 with st.expander(f"Linhagem de versões: {reviewed_item['code']}"):
-                    st.dataframe([dict(x) for x in lineage],use_container_width=True,hide_index=True)
+                    st.dataframe([dict(x) for x in lineage],width="stretch",hide_index=True)
 
     with tab_methods:
         st.markdown("**Cadastrar método analítico**")
@@ -411,11 +411,11 @@ elif page=="Catálogo técnico":
             metadata_history=list_catalog_item_metadata_reviews("analytical_methods",reviewed_method["id"])
             if metadata_history:
                 with st.expander(f"Histórico de metadados do método: {reviewed_method['code']}"):
-                    st.dataframe([dict(x) for x in metadata_history],use_container_width=True,hide_index=True)
+                    st.dataframe([dict(x) for x in metadata_history],width="stretch",hide_index=True)
             if method_history:
                 with st.expander(f"Histórico do método: {reviewed_method['code']}"):
-                    st.dataframe([dict(x) for x in method_history],use_container_width=True,hide_index=True)
-        st.dataframe([dict(x) for x in catalog["methods"]],use_container_width=True,hide_index=True)
+                    st.dataframe([dict(x) for x in method_history],width="stretch",hide_index=True)
+        st.dataframe([dict(x) for x in catalog["methods"]],width="stretch",hide_index=True)
 
         method_drafts=[x for x in catalog["methods"] if x["status"]=="draft"]
         if method_drafts:
@@ -474,7 +474,7 @@ elif page=="Catálogo técnico":
             lineage=list_catalog_item_versions("analytical_methods",method_row["id"])
             if len(lineage)>1:
                 with st.expander(f"Linhagem do método: {method_row['code']}"):
-                    st.dataframe([dict(x) for x in lineage],use_container_width=True,hide_index=True)
+                    st.dataframe([dict(x) for x in lineage],width="stretch",hide_index=True)
 
     with tab_compat:
         st.markdown("**Cadastrar compatibilidade analítica**")
@@ -508,15 +508,15 @@ elif page=="Catálogo técnico":
                         create_analytical_compatibility(matrix_map[cm],param_map[cp],method_map[cmethod],unit_map[cu],unit_map[cn] if cn!="Nenhuma" else None,source_map[cs],conditions or None,limitations or None,1,valid_from or None,valid_until or None)
                         st.success("Compatibilidade cadastrada como rascunho."); st.rerun()
                     except Exception as e: st.error(str(e))
-        st.dataframe([dict(x) for x in catalog["compatibilities"]],use_container_width=True,hide_index=True)
+        st.dataframe([dict(x) for x in catalog["compatibilities"]],width="stretch",hide_index=True)
         reviewed_compatibilities=[x for x in catalog["compatibilities"] if x["status"] in {"approved","rejected","suspended","obsolete"}]
         if reviewed_compatibilities:
             history_map={f"{x['id'][:8]} · v{x['version_number']} · {x['status']}":x["id"] for x in reviewed_compatibilities}
             history_choice=st.selectbox("Histórico da compatibilidade",list(history_map))
-            st.dataframe([dict(x) for x in list_analytical_compatibility_reviews(history_map[history_choice])],use_container_width=True,hide_index=True)
+            st.dataframe([dict(x) for x in list_analytical_compatibility_reviews(history_map[history_choice])],width="stretch",hide_index=True)
             metadata_history=list_catalog_item_metadata_reviews("analytical_compatibilities",history_map[history_choice])
             if metadata_history:
-                st.dataframe([dict(x) for x in metadata_history],use_container_width=True,hide_index=True)
+                st.dataframe([dict(x) for x in metadata_history],width="stretch",hide_index=True)
 
 
         compatibility_suspendable=[x for x in catalog["compatibilities"] if x["status"]=="approved"]
@@ -560,10 +560,10 @@ elif page=="Catálogo técnico":
             metadata_history=list_catalog_item_metadata_reviews("analytical_compatibilities",compatibility_row["id"])
             if metadata_history:
                 with st.expander(f"Histórico de metadados da compatibilidade: {compatibility_row['id'][:8]}"):
-                    st.dataframe([dict(x) for x in metadata_history],use_container_width=True,hide_index=True)
+                    st.dataframe([dict(x) for x in metadata_history],width="stretch",hide_index=True)
             if len(lineage)>1:
                 with st.expander(f"Linhagem da compatibilidade: {compatibility_row['id'][:8]}"):
-                    st.dataframe([dict(x) for x in lineage],use_container_width=True,hide_index=True)
+                    st.dataframe([dict(x) for x in lineage],width="stretch",hide_index=True)
 
 
         compatibility_drafts=[x for x in catalog["compatibilities"] if x["status"]=="draft"]
