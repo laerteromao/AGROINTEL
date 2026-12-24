@@ -80,7 +80,7 @@ def attach_report_document(org_id, report_id, filename, content):
                 (original_name,digest,mime,storage_key,len(content),report_id),
             )
             db.execute(
-                "INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason) VALUES(?,?,?,?,?,?)",
+                "INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason,actor_user_id) VALUES(?,?,?,?,?,?,current_actor_id())",
                 (new_id(), org_id, "report", report_id, "document_attached", f"sha256:{digest}"),
             )
         return {"filename": original_name, "sha256": digest, "mime_type": mime,
@@ -173,8 +173,8 @@ def attach_report_revision(org_id, report_id, filename, content, revision_kind, 
                 (original_name,digest,mime,storage_key,len(content),report_id,org_id),
             )
             db.execute(
-                """INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
-                   VALUES(?,?,?,?,?,?)""",
+                """INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason,actor_user_id)
+                   VALUES(?,?,?,?,?,?,current_actor_id())""",
                 (new_id(),org_id,"report",report_id,"revision_"+revision_kind,reason),
             )
         return {"revision_id":revision_id,"version_number":current+1,"filename":original_name,
