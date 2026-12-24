@@ -454,6 +454,86 @@ def list_analytical_compatibility_versions(compatibility_id):
         ).fetchall()
 
 
+
+def update_catalog_item_metadata(table, item_id, changes, reviewer_label, reason):
+    """Edita metadados somente em rascunho; o trigger v13 grava o antes/depois."""
+    definitions = {
+        "matrices": {"code", "name", "description"},
+        "parameters": {"code", "preferred_name", "dimension", "description"},
+        "measurement_units": {"code", "symbol", "name", "dimension", "definition"},
+        "analytical_methods": {"code", "name", "description", "source_id", "version_label", "limitations"},
+    }
+    if table not in definitions:
+        raise ValueError("Tipo de item de catálogo inválido.")
+    if not isinstance(changes, dict) or not changes or set(changes) - definitions[table]:
+        raise ValueError("Informe somente metadados permitidos para o item.")
+    reviewer = (reviewer_label or "").strip()
+    reason = (reason or "").strip()
+    if not reviewer or not reason:
+        raise ValueError("A edição de metadados exige revisor e justificativa.")
+    clean = {key: (value.strip() if isinstance(value, str) else value)
+             for key, value in changes.items()}
+    with transaction() as db:
+        row = db.execute(f"SELECT status FROM {table} WHERE id=?", (item_id,)).fetchone()
+        if not row:
+            raise ValueError("Item de catálogo não encontrado.")
+        if row["status"] != "draft":
+            raise ValueError("Somente itens em rascunho podem ter metadados editados; crie nova versão após aprovação.")
+        assignments = ",".join(f"{key}=?" for key in clean)
+        db.execute(
+            f"UPDATE {table} SET {assignments},reviewer_label=?,review_reason=? WHERE id=?",
+            [*clean.values(), reviewer, reason, item_id],
+        )
+
+
+def update_analytical_compatibility_metadata(compatibility_id, changes,
+                                             reviewer_label, reason):
+    allowed = {
+        "matrix_id", "parameter_id", "method_id", "input_unit_id",
+        "normalized_unit_id", "source_id", "conditions", "limitations",
+        "valid_from", "valid_until",
+    }
+    if not isinstance(changes, dict) or not changes or set(changes) - allowed:
+        raise ValueError("Informe somente metadados permitidos para a compatibilidade.")
+    reviewer = (reviewer_label or "").strip()
+    reason = (reason or "").strip()
+    if not reviewer or not reason:
+        raise ValueError("A edição de metadados exige revisor e justificativa.")
+    clean = {key: (value.strip() if isinstance(value, str) else value)
+             for key, value in changes.items()}
+    with transaction() as db:
+        row = db.execute(
+            "SELECT status,valid_from,valid_until FROM analytical_compatibilities WHERE id=?",
+            (compatibility_id,),
+        ).fetchone()
+        if not row:
+            raise ValueError("Compatibilidade não encontrada.")
+        if row["status"] != "draft":
+            raise ValueError("Somente compatibilidades em rascunho podem ter metadados editados.")
+        valid_from = clean.get("valid_from", row["valid_from"])
+        valid_until = clean.get("valid_until", row["valid_until"])
+        if valid_from and valid_until and valid_until < valid_from:
+            raise ValueError("A vigência final não pode anteceder a inicial.")
+        assignments = ",".join(f"{key}=?" for key in clean)
+        db.execute(
+            f"UPDATE analytical_compatibilities SET {assignments},reviewer_label=?,review_reason=? WHERE id=?",
+            [*clean.values(), reviewer, reason, compatibility_id],
+        )
+
+
+def list_catalog_item_metadata_reviews(entity_type, entity_id):
+    allowed = {"matrices", "parameters", "measurement_units",
+               "analytical_methods", "analytical_compatibilities"}
+    if entity_type not in allowed:
+        raise ValueError("Tipo de item de catálogo inválido.")
+    with transaction() as db:
+        return db.execute(
+            """SELECT * FROM catalog_item_metadata_reviews
+               WHERE entity_type=? AND entity_id=? ORDER BY created_at DESC,id DESC""",
+            (entity_type, entity_id),
+        ).fetchall()
+
+
 def create_analytical_compatibility(matrix_id, parameter_id, method_id,
                                     input_unit_id, normalized_unit_id=None,
                                     source_id=None, conditions=None, limitations=None,
