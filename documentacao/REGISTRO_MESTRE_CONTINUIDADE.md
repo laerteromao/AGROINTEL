@@ -943,7 +943,7 @@ PR #4 permanece draft, sem merge. Nenhuma branch protegida foi alterada. Nenhum 
 - O rótulo de revisor permanece descritivo; a FK melhora rastreabilidade, mas não equivale a assinatura digital.
 - Testes cobrem autoria em criação de propriedade/documento, nulidade histórica, bloqueio de ator inativo, consulta da trilha e imutabilidade.
 - Tela de integridade permite consultar os 200 eventos operacionais mais recentes e exportar JSON.
-- **CI do schema v16 ainda pendente.**
+- CI do schema v16 concluído com sucesso no HEAD documental 6affe61d; ver seção 35.
 
 
 ---
@@ -958,3 +958,23 @@ PR #4 permanece draft, sem merge. Nenhuma branch protegida foi alterada. Nenhum 
 - README documenta instalação, inicialização e primeiro cadastro do administrador.
 - A aplicação continua vinculada a `127.0.0.1`; o inicializador não publica serviço na rede.
 - Teste AppTest cobre a tela de primeira execução e a criação explícita do administrador.
+
+
+---
+
+## 35. Validação final da etapa — HEAD 6affe61d
+
+**Data:** 24/12/2026  
+**Commit:** `6affe61db70ad5ae58d68d69301fdb80261ff14c`
+
+- **97 testes automatizados aprovados** em 16,75 s.
+- Compilação Python aprovada.
+- AppTest aprovado, incluindo primeiro cadastro do administrador, login, troca obrigatória de senha, restrições por perfil e auditoria operacional.
+- Smoke test headless: Streamlit iniciou e respondeu HTTP 200.
+- Backup/restauração ponta a ponta: banco, documento, schema v16 e integridade restaurados.
+- Auditoria de dependências aprovada com a exceção temporária do Pillow estritamente monitorada.
+- CI push: https://github.com/laerteromao/AGROINTEL/actions/runs/51664823515
+- CI pull request: https://github.com/laerteromao/AGROINTEL/actions/runs/51664828966
+- Auditoria de dependências: https://github.com/laerteromao/AGROINTEL/actions/runs/51664823509
+- PR #4 continua aberto e draft; nenhuma integração foi realizada.
+- Dados reais e recomendações agronômicas continuam bloqueados.
