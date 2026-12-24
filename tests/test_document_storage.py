@@ -38,6 +38,23 @@ class ReportDocumentStorageTests(unittest.TestCase):
         self.assertEqual(row["document_size_bytes"], len(content))
         self.assertTrue((Path(self.tmp.name) / "documents" / "reports" / row["document_storage_key"]).is_file())
 
+    def test_read_detects_original_document_tampering(self):
+        result = attach_report_document(self.org, self.report, "integrity.pdf", b"%PDF-1.7\\noriginal")
+        path = Path(self.tmp.name) / "documents" / "reports" / result["storage_key"]
+        path.write_bytes(b"%PDF-1.7\\nmodified")
+        with self.assertRaisesRegex(ValueError, "hash"):
+            read_report_document(self.org, self.report)
+
+    def test_read_detects_revision_document_tampering(self):
+        result = attach_report_revision(
+            self.org, self.report, "revision.pdf", b"%PDF-1.7\\noriginal",
+            "official_correction", "Teste de integridade",
+        )
+        path = Path(self.tmp.name) / "documents" / "reports" / result["storage_key"]
+        path.write_bytes(b"%PDF-1.7\\nmodified")
+        with self.assertRaisesRegex(ValueError, "hash"):
+            read_report_revision_document(self.org, result["revision_id"])
+
     def test_rejects_invalid_signature(self):
         with self.assertRaises(ValueError):
             attach_report_document(self.org, self.report, "bad.pdf", b"not a pdf")

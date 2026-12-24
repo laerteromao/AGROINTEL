@@ -1,5 +1,6 @@
 """Serviços e validações centrais do MVP."""
 from uuid import uuid4
+import json
 from decimal import Decimal, InvalidOperation
 import re
 from .database import transaction
@@ -19,7 +20,7 @@ def create_property(org_id,name,municipality="",state="MT",area_ha=None):
     rid=new_id()
     with transaction() as db:
         db.execute("INSERT INTO properties(id,organization_id,name,municipality,state,total_area_ha) VALUES(?,?,?,?,?,?)",(rid,org_id,name,municipality.strip() or None,state.strip() or None,area_ha))
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"property",rid,"created"))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,actor_user_id) VALUES(?,?,?,?,?,current_actor_id())",(new_id(),org_id,"property",rid,"created"))
     return rid
 
 def create_field(org_id,property_id,code,name="",area_ha=None,previous_crop="",cultivation_system=""):
@@ -30,7 +31,7 @@ def create_field(org_id,property_id,code,name="",area_ha=None,previous_crop="",c
     with transaction() as db:
         if not db.execute("SELECT 1 FROM properties WHERE id=? AND organization_id=? AND status='active'",(property_id,org_id)).fetchone(): raise ValueError("Propriedade inválida para a organização ativa.")
         db.execute("INSERT INTO fields(id,organization_id,property_id,code,name,area_ha,previous_crop,cultivation_system) VALUES(?,?,?,?,?,?,?,?)",(rid,org_id,property_id,code,name.strip() or None,area_ha,previous_crop.strip() or None,cultivation_system.strip() or None))
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"field",rid,"created"))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,actor_user_id) VALUES(?,?,?,?,?,current_actor_id())",(new_id(),org_id,"field",rid,"created"))
     return rid
 
 def create_sample(org_id,sample_code,collected_at=None,depth_top_cm=None,depth_bottom_cm=None,field_ids=None,purpose="",notes=""):
@@ -46,7 +47,7 @@ def create_sample(org_id,sample_code,collected_at=None,depth_top_cm=None,depth_b
         for fid in field_ids or []:
             if not db.execute("SELECT 1 FROM fields WHERE id=? AND organization_id=? AND status='active'",(fid,org_id)).fetchone(): raise ValueError("Talhão inválido para a organização ativa.")
             db.execute("INSERT INTO sample_territory_links(id,sample_id,field_id) VALUES(?,?,?)",(new_id(),rid,fid))
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"sample",rid,"created"))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,actor_user_id) VALUES(?,?,?,?,?,current_actor_id())",(new_id(),org_id,"sample",rid,"created"))
     return rid
 
 def list_properties(org_id):
@@ -68,7 +69,7 @@ def create_laboratory(org_id, name):
     rid=new_id()
     with transaction() as db:
         db.execute("INSERT INTO laboratories(id,organization_id,name) VALUES(?,?,?)",(rid,org_id,name))
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"laboratory",rid,"created"))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,actor_user_id) VALUES(?,?,?,?,?,current_actor_id())",(new_id(),org_id,"laboratory",rid,"created"))
     return rid
 
 def create_report(org_id, report_code, laboratory_id=None, issued_at=None, document_filename=None, document_sha256=None, document_mime_type=None, notes=""):
@@ -83,7 +84,7 @@ def create_report(org_id, report_code, laboratory_id=None, issued_at=None, docum
         db.execute("""INSERT INTO reports(id,organization_id,laboratory_id,report_code,issued_at,document_filename,document_sha256,document_mime_type,notes)
                       VALUES(?,?,?,?,?,?,?,?,?)""",(rid,org_id,laboratory_id,code,issued_at,document_filename,document_sha256.lower() if document_sha256 else None,document_mime_type,notes or None))
         db.execute("INSERT INTO report_revisions(id,report_id,organization_id,version_number,revision_kind,reason) VALUES(?,?,?,1,'original','Registro inicial do laudo.')",(new_id(),rid,org_id))
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"report",rid,"created"))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,actor_user_id) VALUES(?,?,?,?,?,current_actor_id())",(new_id(),org_id,"report",rid,"created"))
     return rid
 
 def link_report_sample(org_id, report_id, sample_id, laboratory_sample_label):
@@ -95,7 +96,7 @@ def link_report_sample(org_id, report_id, sample_id, laboratory_sample_label):
         if not db.execute("SELECT 1 FROM samples WHERE id=? AND organization_id=?",(sample_id,org_id)).fetchone():
             raise ValueError("Amostra interna inválida para a organização ativa.")
         db.execute("INSERT INTO report_samples(report_id,sample_id,laboratory_sample_label,link_status) VALUES(?,?,?,'pending')",(report_id,sample_id,label))
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"report_sample",report_id,"sample_linked"))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,actor_user_id) VALUES(?,?,?,?,?,current_actor_id())",(new_id(),org_id,"report_sample",report_id,"sample_linked"))
 
 def add_lab_result(org_id, report_id, sample_id, original_parameter_label, original_value_text, original_unit_text=None, notes=""):
     parameter=(original_parameter_label or "").strip(); value=(original_value_text or "").strip()
@@ -110,7 +111,7 @@ def add_lab_result(org_id, report_id, sample_id, original_parameter_label, origi
         if not revision: raise ValueError("La versão vigente do laudo não foi encontrada.")
         db.execute("""INSERT INTO lab_results(id,report_id,sample_id,original_parameter_label,original_value_text,original_unit_text,notes,report_revision_id)
                       VALUES(?,?,?,?,?,?,?,?)""",(rid,report_id,sample_id,parameter,value,(original_unit_text or "").strip() or None,notes or None,revision["id"]))
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"lab_result",rid,"transcribed"))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,actor_user_id) VALUES(?,?,?,?,?,current_actor_id())",(new_id(),org_id,"lab_result",rid,"transcribed"))
     return rid
 
 def review_report_sample(org_id, report_id, sample_id, accepted):
@@ -119,7 +120,7 @@ def review_report_sample(org_id, report_id, sample_id, accepted):
         if not db.execute("SELECT 1 FROM reports WHERE id=? AND organization_id=? AND status='pending_review'",(report_id,org_id)).fetchone(): raise ValueError("Laudo não está disponível para conferência.")
         cur=db.execute("UPDATE report_samples SET link_status=? WHERE report_id=? AND sample_id=? AND EXISTS (SELECT 1 FROM samples s WHERE s.id=report_samples.sample_id AND s.organization_id=?)",(status,report_id,sample_id,org_id))
         if cur.rowcount!=1: raise ValueError("Vínculo laudo-amostra não encontrado.")
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"report_sample",report_id,"link_"+status))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,actor_user_id) VALUES(?,?,?,?,?,current_actor_id())",(new_id(),org_id,"report_sample",report_id,"link_"+status))
 
 def review_lab_result(org_id, result_id, quality_status, notes=""):
     allowed={"accepted","accepted_with_warning","restricted","rejected_for_use"}
@@ -129,7 +130,7 @@ def review_lab_result(org_id, result_id, quality_status, notes=""):
                           JOIN report_samples rs ON rs.report_id=lr.report_id AND rs.sample_id=lr.sample_id\n                          WHERE lr.id=? AND r.organization_id=? AND r.status='pending_review' AND rs.link_status='confirmed'""",(result_id,org_id)).fetchone()
         if not row: raise ValueError("Resultado não encontrado, vínculo não confirmado ou laudo já encerrado.")
         db.execute("UPDATE lab_results SET quality_status=?,notes=COALESCE(?,notes) WHERE id=?",(quality_status,notes.strip() or None,result_id))
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason) VALUES(?,?,?,?,?,?)",(new_id(),org_id,"lab_result",result_id,"reviewed",notes.strip() or None))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason,actor_user_id) VALUES(?,?,?,?,?,?,current_actor_id())",(new_id(),org_id,"lab_result",result_id,"reviewed",notes.strip() or None))
 
 def close_report_review(org_id, report_id, accepted, review_notes=""):
     with transaction() as db:
@@ -142,7 +143,23 @@ def close_report_review(org_id, report_id, accepted, review_notes=""):
             raise ValueError("Um laudo aceito precisa ter ao menos uma amostra confirmada.")
         status="accepted" if accepted else "rejected"
         db.execute("UPDATE reports SET status=?,reviewed_at=CURRENT_TIMESTAMP,review_notes=? WHERE id=?",(status,review_notes.strip() or None,report_id))
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason) VALUES(?,?,?,?,?,?)",(new_id(),org_id,"report",report_id,status,review_notes.strip() or None))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason,actor_user_id) VALUES(?,?,?,?,?,?,current_actor_id())",(new_id(),org_id,"report",report_id,status,review_notes.strip() or None))
+
+def list_operational_audit_events(org_id, limit=200):
+    if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1 or limit > 1000:
+        raise ValueError("O limite deve estar entre 1 e 1000 eventos.")
+    with transaction() as db:
+        return db.execute(
+            """SELECT e.id,e.entity_type,e.entity_id,e.action,e.reason,e.occurred_at,
+                      e.actor_user_id,u.username AS actor_username,
+                      u.display_name AS actor_display_name
+               FROM audit_events e
+               LEFT JOIN users u ON u.id=e.actor_user_id
+               WHERE e.organization_id=?
+               ORDER BY e.occurred_at DESC,e.id DESC LIMIT ?""",
+            (org_id,limit),
+        ).fetchall()
+
 
 def list_laboratories(org_id):
     with transaction() as db: return db.execute("SELECT * FROM laboratories WHERE organization_id=? ORDER BY name",(org_id,)).fetchall()
@@ -202,18 +219,20 @@ def verify_technical_source(source_id, verification_status, reviewer_label, reas
         raise ValueError("Estado de verificação da fonte inválido.")
     if not reviewer or not reason:
         raise ValueError("Identifique o revisor e registre a justificativa da verificação.")
-    review_id=new_id()
     with transaction() as db:
         row=db.execute("SELECT id,verification_status FROM technical_sources WHERE id=?",(source_id,)).fetchone()
         if not row: raise ValueError("Fonte técnica não encontrada.")
         if row["verification_status"]==verification_status:
             raise ValueError("A fonte já está nesse estado; registre uma nova revisão somente quando houver nova avaliação.")
-        db.execute("UPDATE technical_sources SET verification_status=? WHERE id=?",
-                   (verification_status,source_id))
-        db.execute("""INSERT INTO technical_source_reviews(
-          id,source_id,verification_status,reviewer_label,reason)
-          VALUES(?,?,?,?,?)""",(review_id,source_id,verification_status,reviewer,reason))
-    return review_id
+        changed=db.execute(
+            """UPDATE technical_sources
+               SET verification_status=?,reviewer_label=?,review_reason=?
+               WHERE id=? AND verification_status=?""",
+            (verification_status,reviewer,reason,source_id,row["verification_status"]),
+        )
+        if changed.rowcount != 1:
+            raise ValueError("A fonte mudou durante a revisão; recarregue o catálogo.")
+    return None
 
 
 def list_technical_source_reviews(source_id):
@@ -262,26 +281,305 @@ def create_analytical_method(code, name, source_id, description=None,
     return rid
 
 
-def set_catalog_item_status(table, item_id, status):
+def set_catalog_item_status(table, item_id, status, reviewer_label=None, reason=None):
     if table not in {"matrices","parameters","measurement_units","analytical_methods"}:
         raise ValueError("Tipo de item de catálogo inválido.")
     if status not in {"under_review","approved","suspended","obsolete"}:
         raise ValueError("Estado de catálogo inválido.")
+    reviewer=(reviewer_label or "").strip()
+    reason=(reason or "").strip()
+    if not reviewer or not reason:
+        raise ValueError("Toda mudança de estado exige revisor e justificativa.")
     with transaction() as db:
         row=db.execute(f"SELECT * FROM {table} WHERE id=?",(item_id,)).fetchone()
         if not row: raise ValueError("Item de catálogo não encontrado.")
+        if row["status"]==status:
+            raise ValueError("O item já está nesse estado.")
+        if row["status"]=="obsolete":
+            raise ValueError("Versão obsoleta é terminal; crie uma sucessora em vez de reativar o mesmo registro.")
         if status=="approved" and table=="analytical_methods":
             source=db.execute("SELECT verification_status FROM technical_sources WHERE id=?",(row["source_id"],)).fetchone()
             if not source or source["verification_status"]!="verified":
                 raise ValueError("Método exige fonte técnica verificada.")
-        db.execute(f"UPDATE {table} SET status=? WHERE id=?",(status,item_id))
+        changed = db.execute(f"UPDATE {table} SET status=?,reviewer_label=?,review_reason=? WHERE id=? AND status=?",
+                             (status,reviewer,reason,item_id,row["status"]))
+        if changed.rowcount != 1:
+            raise ValueError("O item mudou durante a revisão; recarregue o catálogo.")
+
+
+def list_catalog_item_reviews(table, item_id):
+    if table not in {"matrices","parameters","measurement_units","analytical_methods"}:
+        raise ValueError("Tipo de item de catálogo inválido.")
+    with transaction() as db:
+        return db.execute("""SELECT * FROM catalog_item_reviews
+            WHERE entity_type=? AND entity_id=? ORDER BY created_at DESC,id DESC""",
+            (table,item_id)).fetchall()
+
+
+def list_analytical_compatibility_reviews(compatibility_id):
+    with transaction() as db:
+        return db.execute("""SELECT * FROM analytical_compatibility_reviews
+            WHERE compatibility_id=? ORDER BY created_at DESC,id DESC""",
+            (compatibility_id,)).fetchall()
+
+
+
+def create_catalog_item_version(table, source_item_id, new_code,
+                                reviewer_label, reason, changes=None):
+    """Cria sucessora em rascunho e aposenta a versão anterior na mesma transação."""
+    definitions = {
+        "matrices": ("name", "description"),
+        "parameters": ("preferred_name", "dimension", "description"),
+        "measurement_units": ("symbol", "name", "dimension", "definition"),
+        "analytical_methods": ("name", "description", "source_id", "version_label", "limitations"),
+    }
+    if table not in definitions:
+        raise ValueError("Tipo de item de catálogo inválido.")
+    reviewer = (reviewer_label or "").strip()
+    reason = (reason or "").strip()
+    code = (new_code or "").strip()
+    if not reviewer or not reason:
+        raise ValueError("A criação de versão exige revisor e justificativa.")
+    if not code:
+        raise ValueError("Informe um novo código para a versão.")
+    changes = {} if changes is None else changes
+    if not isinstance(changes, dict) or set(changes) - set(definitions[table]):
+        raise ValueError("Metadados de versão contêm campos não permitidos.")
+    clean_changes = {}
+    for key, value in changes.items():
+        clean_changes[key] = value.strip() if isinstance(value, str) else value
+    rid = new_id()
+    with transaction() as db:
+        row = db.execute(f"SELECT * FROM {table} WHERE id=?", (source_item_id,)).fetchone()
+        if not row:
+            raise ValueError("Versão de origem não encontrada.")
+        if row["status"] not in {"approved", "suspended"}:
+            raise ValueError("Somente item aprovado ou suspenso pode originar nova versão.")
+        if db.execute(f"SELECT 1 FROM {table} WHERE supersedes_id=?", (source_item_id,)).fetchone():
+            raise ValueError("Esta versão já possui uma sucessora.")
+        values = {column: row[column] for column in definitions[table]}
+        values.update(clean_changes)
+        values["code"] = code
+        required = {
+            "matrices": ("name",),
+            "parameters": ("preferred_name",),
+            "measurement_units": ("symbol", "name"),
+            "analytical_methods": ("name", "source_id"),
+        }[table]
+        if any(values.get(key) is None or (isinstance(values.get(key), str) and not values[key]) for key in required):
+            raise ValueError("Os metadados obrigatórios da nova versão não podem ficar vazios.")
+        version = int(row["version_number"]) + 1
+        changed = db.execute(
+            f"UPDATE {table} SET status='obsolete',reviewer_label=?,review_reason=? WHERE id=? AND status=?",
+            (reviewer, reason, source_item_id, row["status"]),
+        )
+        if changed.rowcount != 1:
+            raise ValueError("O item mudou durante a criação da nova versão; recarregue o catálogo.")
+        columns = ["id", "code", *definitions[table], "status", "version_number", "supersedes_id"]
+        params = [rid, code, *(values[column] for column in definitions[table]),
+                  "draft", version, source_item_id]
+        placeholders = ",".join("?" for _ in columns)
+        db.execute(
+            f"INSERT INTO {table}({','.join(columns)}) VALUES({placeholders})",
+            params,
+        )
+    return rid
+
+
+def create_analytical_compatibility_version(compatibility_id, reviewer_label,
+                                            reason, changes=None):
+    """Cria versão sucessora da compatibilidade sem alterar vínculos laboratoriais antigos."""
+    allowed = {
+        "matrix_id", "parameter_id", "method_id", "input_unit_id",
+        "normalized_unit_id", "source_id", "conditions", "limitations",
+        "valid_from", "valid_until",
+    }
+    reviewer = (reviewer_label or "").strip()
+    reason = (reason or "").strip()
+    if not reviewer or not reason:
+        raise ValueError("A criação de versão exige revisor e justificativa.")
+    changes = {} if changes is None else changes
+    if not isinstance(changes, dict) or set(changes) - allowed:
+        raise ValueError("Metadados da compatibilidade contêm campos não permitidos.")
+    clean = {key: (value.strip() if isinstance(value, str) else value)
+             for key, value in changes.items()}
+    rid = new_id()
+    with transaction() as db:
+        row = db.execute(
+            "SELECT * FROM analytical_compatibilities WHERE id=?",
+            (compatibility_id,),
+        ).fetchone()
+        if not row:
+            raise ValueError("Compatibilidade de origem não encontrada.")
+        if row["status"] not in {"approved", "suspended"}:
+            raise ValueError("Somente compatibilidade aprovada ou suspensa pode originar nova versão.")
+        if db.execute(
+            "SELECT 1 FROM analytical_compatibilities WHERE supersedes_id=?",
+            (compatibility_id,),
+        ).fetchone():
+            raise ValueError("Esta compatibilidade já possui uma sucessora.")
+        values = {key: row[key] for key in allowed}
+        values.update(clean)
+        if values["valid_from"] and values["valid_until"] and values["valid_until"] < values["valid_from"]:
+            raise ValueError("A vigência final não pode anteceder a inicial.")
+        version = int(row["version_number"]) + 1
+        changed = db.execute(
+            """UPDATE analytical_compatibilities
+               SET status='obsolete',reviewer_label=?,review_reason=?,reviewed_at=CURRENT_TIMESTAMP
+               WHERE id=? AND status=?""",
+            (reviewer, reason, compatibility_id, row["status"]),
+        )
+        if changed.rowcount != 1:
+            raise ValueError("A compatibilidade mudou durante a criação da nova versão; recarregue o catálogo.")
+        columns = [
+            "id", "matrix_id", "parameter_id", "method_id", "input_unit_id",
+            "normalized_unit_id", "source_id", "conditions", "limitations",
+            "version_number", "valid_from", "valid_until", "status", "supersedes_id",
+        ]
+        params = [
+            rid, values["matrix_id"], values["parameter_id"], values["method_id"],
+            values["input_unit_id"], values["normalized_unit_id"], values["source_id"],
+            values["conditions"], values["limitations"], version,
+            values["valid_from"], values["valid_until"], "draft", compatibility_id,
+        ]
+        db.execute(
+            f"INSERT INTO analytical_compatibilities({','.join(columns)}) VALUES({','.join('?' for _ in columns)})",
+            params,
+        )
+    return rid
+
+
+def list_catalog_item_versions(table, item_id):
+    if table not in {"matrices", "parameters", "measurement_units", "analytical_methods"}:
+        raise ValueError("Tipo de item de catálogo inválido.")
+    with transaction() as db:
+        return db.execute(
+            f"""WITH RECURSIVE ancestors(id,supersedes_id) AS (
+                SELECT id,supersedes_id FROM {table} WHERE id=?
+                UNION ALL
+                SELECT parent.id,parent.supersedes_id FROM {table} parent
+                JOIN ancestors ON ancestors.supersedes_id=parent.id
+            ),
+            root(id) AS (SELECT id FROM ancestors WHERE supersedes_id IS NULL LIMIT 1),
+            lineage(id,depth) AS (
+                SELECT id,0 FROM root
+                UNION ALL
+                SELECT child.id,lineage.depth+1 FROM {table} child
+                JOIN lineage ON child.supersedes_id=lineage.id
+            )
+            SELECT item.*,lineage.depth FROM {table} item
+            JOIN lineage ON lineage.id=item.id ORDER BY lineage.depth""",
+            (item_id,),
+        ).fetchall()
+
+
+def list_analytical_compatibility_versions(compatibility_id):
+    with transaction() as db:
+        return db.execute(
+            """WITH RECURSIVE ancestors(id,supersedes_id) AS (
+                SELECT id,supersedes_id FROM analytical_compatibilities WHERE id=?
+                UNION ALL
+                SELECT parent.id,parent.supersedes_id FROM analytical_compatibilities parent
+                JOIN ancestors ON ancestors.supersedes_id=parent.id
+            ),
+            root(id) AS (SELECT id FROM ancestors WHERE supersedes_id IS NULL LIMIT 1),
+            lineage(id,depth) AS (
+                SELECT id,0 FROM root
+                UNION ALL
+                SELECT child.id,lineage.depth+1 FROM analytical_compatibilities child
+                JOIN lineage ON child.supersedes_id=lineage.id
+            )
+            SELECT item.*,lineage.depth FROM analytical_compatibilities item
+            JOIN lineage ON lineage.id=item.id ORDER BY lineage.depth""",
+            (compatibility_id,),
+        ).fetchall()
+
+
+
+def update_catalog_item_metadata(table, item_id, changes, reviewer_label, reason):
+    """Edita metadados somente em rascunho; o trigger v13 grava o antes/depois."""
+    definitions = {
+        "matrices": {"code", "name", "description"},
+        "parameters": {"code", "preferred_name", "dimension", "description"},
+        "measurement_units": {"code", "symbol", "name", "dimension", "definition"},
+        "analytical_methods": {"code", "name", "description", "source_id", "version_label", "limitations"},
+    }
+    if table not in definitions:
+        raise ValueError("Tipo de item de catálogo inválido.")
+    if not isinstance(changes, dict) or not changes or set(changes) - definitions[table]:
+        raise ValueError("Informe somente metadados permitidos para o item.")
+    reviewer = (reviewer_label or "").strip()
+    reason = (reason or "").strip()
+    if not reviewer or not reason:
+        raise ValueError("A edição de metadados exige revisor e justificativa.")
+    clean = {key: (value.strip() if isinstance(value, str) else value)
+             for key, value in changes.items()}
+    with transaction() as db:
+        row = db.execute(f"SELECT status FROM {table} WHERE id=?", (item_id,)).fetchone()
+        if not row:
+            raise ValueError("Item de catálogo não encontrado.")
+        if row["status"] != "draft":
+            raise ValueError("Somente itens em rascunho podem ter metadados editados; crie nova versão após aprovação.")
+        assignments = ",".join(f"{key}=?" for key in clean)
+        db.execute(
+            f"UPDATE {table} SET {assignments},reviewer_label=?,review_reason=? WHERE id=?",
+            [*clean.values(), reviewer, reason, item_id],
+        )
+
+
+def update_analytical_compatibility_metadata(compatibility_id, changes,
+                                             reviewer_label, reason):
+    allowed = {
+        "matrix_id", "parameter_id", "method_id", "input_unit_id",
+        "normalized_unit_id", "source_id", "conditions", "limitations",
+        "valid_from", "valid_until",
+    }
+    if not isinstance(changes, dict) or not changes or set(changes) - allowed:
+        raise ValueError("Informe somente metadados permitidos para a compatibilidade.")
+    reviewer = (reviewer_label or "").strip()
+    reason = (reason or "").strip()
+    if not reviewer or not reason:
+        raise ValueError("A edição de metadados exige revisor e justificativa.")
+    clean = {key: (value.strip() if isinstance(value, str) else value)
+             for key, value in changes.items()}
+    with transaction() as db:
+        row = db.execute(
+            "SELECT status,valid_from,valid_until FROM analytical_compatibilities WHERE id=?",
+            (compatibility_id,),
+        ).fetchone()
+        if not row:
+            raise ValueError("Compatibilidade não encontrada.")
+        if row["status"] != "draft":
+            raise ValueError("Somente compatibilidades em rascunho podem ter metadados editados.")
+        valid_from = clean.get("valid_from", row["valid_from"])
+        valid_until = clean.get("valid_until", row["valid_until"])
+        if valid_from and valid_until and valid_until < valid_from:
+            raise ValueError("A vigência final não pode anteceder a inicial.")
+        assignments = ",".join(f"{key}=?" for key in clean)
+        db.execute(
+            f"UPDATE analytical_compatibilities SET {assignments},reviewer_label=?,review_reason=? WHERE id=?",
+            [*clean.values(), reviewer, reason, compatibility_id],
+        )
+
+
+def list_catalog_item_metadata_reviews(entity_type, entity_id):
+    allowed = {"matrices", "parameters", "measurement_units",
+               "analytical_methods", "analytical_compatibilities"}
+    if entity_type not in allowed:
+        raise ValueError("Tipo de item de catálogo inválido.")
+    with transaction() as db:
+        return db.execute(
+            """SELECT * FROM catalog_item_metadata_reviews
+               WHERE entity_type=? AND entity_id=? ORDER BY created_at DESC,id DESC""",
+            (entity_type, entity_id),
+        ).fetchall()
 
 
 def create_analytical_compatibility(matrix_id, parameter_id, method_id,
                                     input_unit_id, normalized_unit_id=None,
                                     source_id=None, conditions=None, limitations=None,
                                     version_number=1, valid_from=None, valid_until=None):
-    if int(version_number)<1: raise ValueError("A versão deve ser maior que zero.")
+    if int(version_number)!=1: raise ValueError("Uma compatibilidade inicial deve começar em v1; use create_analytical_compatibility_version para sucessoras.")
     if valid_from and valid_until and valid_until<valid_from:
         raise ValueError("A vigência final não pode anteceder a inicial.")
     rid=new_id()
@@ -309,9 +607,11 @@ def create_analytical_compatibility(matrix_id, parameter_id, method_id,
 
 
 def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
-                                    reviewed_at=None):
+                                    reason=None, reviewed_at=None):
     reviewer=(reviewer_label or "").strip()
-    if not reviewer: raise ValueError("Identifique o revisor da compatibilidade.")
+    reason=(reason or "").strip()
+    if not reviewer or not reason:
+        raise ValueError("A revisão da compatibilidade exige revisor e justificativa.")
     with transaction() as db:
         row=db.execute("""SELECT ac.*,m.status AS matrix_status,p.status AS parameter_status,
             p.dimension AS parameter_dimension,am.status AS method_status,am.source_id AS method_source_id,
@@ -325,7 +625,10 @@ def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
             LEFT JOIN measurement_units nu ON nu.id=ac.normalized_unit_id
             WHERE ac.id=?""",(compatibility_id,)).fetchone()
         if not row: raise ValueError("Compatibilidade analítica não encontrada.")
-        status="approved" if approved else "rejected"
+        can_suspend_approved = row["status"]=="approved" and not approved
+        if row["status"] not in {"draft","under_review"} and not can_suspend_approved:
+            raise ValueError("Somente compatibilidades em rascunho/sob revisão podem ser decididas; uma aprovada só pode ser suspensa.")
+        status="approved" if approved else "suspended"
         if approved:
             if any(row[k]!="approved" for k in
                    ("matrix_status","parameter_status","method_status","input_status")):
@@ -341,9 +644,39 @@ def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
                     raise ValueError("A unidade normalizada precisa estar aprovada.")
                 if row["input_dimension"] and row["normalized_dimension"] and row["input_dimension"]!=row["normalized_dimension"]:
                     raise ValueError("Unidades de dimensões diferentes não podem ser associadas.")
-        db.execute("""UPDATE analytical_compatibilities
-            SET status=?,reviewer_label=?,reviewed_at=COALESCE(?,CURRENT_TIMESTAMP)
-            WHERE id=?""",(status,reviewer,reviewed_at,compatibility_id))
+        changed=db.execute("""UPDATE analytical_compatibilities
+            SET status=?,reviewer_label=?,review_reason=?,reviewed_at=COALESCE(?,CURRENT_TIMESTAMP)
+            WHERE id=? AND status=?""",
+            (status,reviewer,reason,reviewed_at,compatibility_id,row["status"]))
+        if changed.rowcount != 1:
+            raise ValueError("A compatibilidade mudou durante a revisão; recarregue o catálogo.")
+
+
+
+def export_catalog_audit_history_json():
+    """Exporta todas as trilhas do catálogo em JSON legível, sem alterar registros."""
+    sources = (
+        ("technical_source_reviews", "technical_source_review"),
+        ("catalog_item_reviews", "catalog_item_status_review"),
+        ("analytical_compatibility_reviews", "compatibility_status_review"),
+        ("catalog_item_metadata_reviews", "catalog_item_metadata_edit"),
+    )
+    events = []
+    with transaction() as db:
+        for table, event_type in sources:
+            rows = db.execute(
+                f"SELECT * FROM {table} ORDER BY created_at,id"
+            ).fetchall()
+            for row in rows:
+                event = dict(row)
+                event["event_type"] = event_type
+                events.append(event)
+    events.sort(key=lambda event: (event.get("created_at") or "", event.get("id") or ""))
+    return json.dumps(
+        {"format": "agrointel-catalog-audit", "format_version": 1, "events": events},
+        ensure_ascii=False,
+        indent=2,
+    )
 
 
 def list_technical_catalog():
@@ -382,8 +715,8 @@ def create_lab_result_catalog_link(org_id, result_id, compatibility_id, reason):
         db.execute("""INSERT INTO lab_result_catalog_links(
             id,organization_id,lab_result_id,compatibility_id,compatibility_version,reason)
             VALUES(?,?,?,?,?,?)""",(rid,org_id,result_id,compatibility_id,compatibility["version_number"],reason))
-        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
-            VALUES(?,?,?,?,?,?)""",(new_id(),org_id,"lab_result_catalog_link",rid,"proposed",reason))
+        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason,actor_user_id)
+            VALUES(?,?,?,?,?,?,current_actor_id())""",(new_id(),org_id,"lab_result_catalog_link",rid,"proposed",reason))
     return rid
 
 
@@ -414,8 +747,8 @@ def review_lab_result_catalog_link(org_id, link_id, approved, reviewer_label, re
         db.execute("""UPDATE lab_result_catalog_links SET status=?,reviewer_label=?,
             reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'""",
             (status,reviewer,link_id))
-        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
-            VALUES(?,?,?,?,?,?)""",(new_id(),org_id,"lab_result_catalog_link",link_id,status,(reason or "").strip() or None))
+        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason,actor_user_id)
+            VALUES(?,?,?,?,?,?,current_actor_id())""",(new_id(),org_id,"lab_result_catalog_link",link_id,status,(reason or "").strip() or None))
 
 
 def list_lab_result_catalog_links(org_id, result_id=None):
@@ -548,8 +881,8 @@ def create_lab_result_normalization(org_id, result_id, catalog_link_id,
           VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
           (rid,org_id,result_id,catalog_link_id,conversion_rule_id,rule_version,
            row["original_value_text"],row["original_unit_text"],str(normalized),target_unit,reason))
-        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
-          VALUES(?,?,?,?,?,?)""",(new_id(),org_id,"lab_result_normalization",rid,"proposed",reason))
+        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason,actor_user_id)
+          VALUES(?,?,?,?,?,?,current_actor_id())""",(new_id(),org_id,"lab_result_normalization",rid,"proposed",reason))
     return rid
 
 
@@ -596,8 +929,8 @@ def review_lab_result_normalization(org_id, normalization_id, approved, reviewer
         db.execute("""UPDATE lab_result_normalizations SET status=?,reviewer_label=?,
           reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'""",
           (status,reviewer,normalization_id))
-        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
-          VALUES(?,?,?,?,?,?)""",(new_id(),org_id,"lab_result_normalization",normalization_id,status,(reason or "").strip() or None))
+        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason,actor_user_id)
+          VALUES(?,?,?,?,?,?,current_actor_id())""",(new_id(),org_id,"lab_result_normalization",normalization_id,status,(reason or "").strip() or None))
 
 
 def list_lab_result_normalizations(org_id, result_id=None):

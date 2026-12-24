@@ -2,6 +2,8 @@
 import os
 import tempfile
 import unittest
+import json
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 import sys
@@ -10,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from agrointel import database
 from agrointel.services import ensure_default_organization, create_report
 from agrointel.document_storage import attach_report_document, read_report_document
-from agrointel.backup_service import create_full_backup, restore_full_backup
+from agrointel.backup_service import create_full_backup, restore_full_backup, _validate_archive
 
 
 class FullBackupTests(unittest.TestCase):
@@ -41,7 +43,7 @@ class FullBackupTests(unittest.TestCase):
         doc = next((Path(self.tmp.name) / "documents" / "reports").glob("*.pdf"))
         doc.unlink()
         result = restore_full_backup(self.backup)
-        self.assertEqual(result["schema_version"], 10)
+        self.assertEqual(result["schema_version"], 16)
         self.assertEqual(result["documents_restored"], 1)
         self.assertEqual(read_report_document(self.org, self.report), self.content)
         with database.transaction() as db:
@@ -56,6 +58,41 @@ class FullBackupTests(unittest.TestCase):
         with self.assertRaises(Exception):
             restore_full_backup(self.backup)
         self.assertEqual(read_report_document(self.org, self.report), self.content)
+
+    def test_archive_validator_rejects_nested_document_paths(self):
+        archive_path = Path(self.tmp.name) / "nested.zip"
+        manifest = {
+            "format_version": 1,
+            "schema_version": 16,
+            "files": {
+                "database.sqlite3": {"sha256": "0" * 64, "size": 1},
+                "documents/subdir/evil.pdf": {"sha256": "0" * 64, "size": 1},
+            },
+        }
+        with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("manifest.json", json.dumps(manifest))
+            archive.writestr("database.sqlite3", b"x")
+            archive.writestr("documents/subdir/evil.pdf", b"x")
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            with self.assertRaisesRegex(ValueError, "caminho"):
+                _validate_archive(archive)
+
+    def test_archive_validator_rejects_unsupported_compression(self):
+        archive_path = Path(self.tmp.name) / "unsupported.zip"
+        manifest = {
+            "format_version": 1,
+            "schema_version": 16,
+            "files": {
+                "database.sqlite3": {"sha256": "0" * 64, "size": 1},
+            },
+        }
+        with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("manifest.json", json.dumps(manifest))
+        with zipfile.ZipFile(archive_path, "a", compression=zipfile.ZIP_BZIP2) as archive:
+            archive.writestr("database.sqlite3", b"x")
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            with self.assertRaisesRegex(ValueError, "compressão"):
+                _validate_archive(archive)
 
     def test_restore_rejects_missing_backup(self):
         with self.assertRaises(FileNotFoundError):

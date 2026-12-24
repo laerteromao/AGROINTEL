@@ -82,9 +82,9 @@ class DatabaseTests(unittest.TestCase):
    with transaction() as db: db.execute("UPDATE lab_results SET sample_id=NULL WHERE report_id=?",(report,))
   with self.assertRaises(Exception):
    with transaction() as db: db.execute("UPDATE report_samples SET sample_id=? WHERE report_id=?",(other_sample_id,report))
- def test_schema_version_ten(self):
+ def test_schema_version_sixteen(self):
   with transaction() as db:
-   self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],10)
+   self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],16)
 
  def test_rejected_sample_link_cannot_make_report_accepted(self):
   from agrointel.services import create_report,link_report_sample,review_report_sample,close_report_review,list_reports
@@ -111,13 +111,30 @@ class DatabaseTests(unittest.TestCase):
  def test_technical_source_verification_requires_reviewer_and_preserves_history(self):
   from agrointel.services import create_technical_source,verify_technical_source,list_technical_source_reviews
   source=create_technical_source("Fonte auditável de teste")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE technical_sources SET verification_status='verified' WHERE id=?",(source,))
   with self.assertRaises(ValueError):
    verify_technical_source(source,"verified","","")
-  first=verify_technical_source(source,"under_review","Revisor A","Documentação recebida para análise")
-  second=verify_technical_source(source,"verified","Revisor B","Metadados e método conferidos")
+  verify_technical_source(source,"under_review","Revisor A","Documentação recebida para análise")
+  verify_technical_source(source,"verified","Revisor B","Metadados e método conferidos")
   rows=list_technical_source_reviews(source)
-  self.assertEqual({row["id"] for row in rows},{first,second})
+  self.assertEqual(len(rows),2)
+  self.assertEqual({row["verification_status"] for row in rows},{"under_review","verified"})
   self.assertEqual({row["reviewer_label"] for row in rows},{"Revisor A","Revisor B"})
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE technical_sources SET reviewer_label='Outro',review_reason='Sobrescrever revisão' WHERE id=?",(source,))
+  self.assertTrue(all(row["snapshot_json"] for row in rows))
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE technical_sources SET title='Fonte alterada após revisão' WHERE id=?",(source,))
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE technical_sources SET verification_status='rejected' WHERE id=?",(source,))
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE technical_sources SET verification_status='unverified' WHERE id=?",(source,))
   with self.assertRaises(Exception):
    with transaction() as db:
     db.execute("UPDATE technical_source_reviews SET reason='alterado' WHERE id=?",(second,))
@@ -141,7 +158,7 @@ class DatabaseTests(unittest.TestCase):
   source=create_technical_source("Fonte pendente")
   method=create_analytical_method("M-01","Método fictício",source)
   with self.assertRaises(ValueError):
-   set_catalog_item_status("analytical_methods",method,"approved")
+   set_catalog_item_status("analytical_methods",method,"approved","Revisor teste","Fonte verificada e método conferido")
 
  def test_compatibility_requires_approved_items_and_verified_source(self):
   from agrointel.services import (create_technical_source,verify_technical_source,
@@ -155,12 +172,30 @@ class DatabaseTests(unittest.TestCase):
   method=create_analytical_method("MET-01","Método de ensaio",source)
   compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
   with self.assertRaises(ValueError):
-   review_analytical_compatibility(compatibility,True,"Revisor teste")
+   create_analytical_compatibility(matrix,parameter,method,unit,source_id=source,version_number=2)
+  with self.assertRaises(ValueError):
+   review_analytical_compatibility(compatibility,True,"Revisor teste","Compatibilidade e critérios técnicos conferidos")
   for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
-   set_catalog_item_status(table,item,"approved")
-  review_analytical_compatibility(compatibility,True,"Revisor teste")
+   set_catalog_item_status(table,item,"approved","Revisor teste","Metadados e evidência conferidos")
+  review_analytical_compatibility(compatibility,True,"Revisor teste","Compatibilidade técnica conferida no teste")
   with transaction() as db:
    self.assertEqual(db.execute("SELECT status FROM analytical_compatibilities WHERE id=?",(compatibility,)).fetchone()[0],"approved")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE analytical_compatibilities SET reviewer_label='Outro',review_reason='Sobrescrever decisão' WHERE id=?",(compatibility,))
+  with self.assertRaises(ValueError):
+   review_analytical_compatibility(compatibility,True,"Outro revisor","Tentativa de sobrescrever decisão final")
+  with self.assertRaises(Exception):
+   set_catalog_item_status("matrices",matrix,"suspended","Revisor teste","Tentativa de suspender matriz em uso")
+  for table,item in (("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
+   with self.assertRaises(Exception):
+    set_catalog_item_status(table,item,"suspended","Revisor teste","Tentativa de suspender item em uso")
+  review_analytical_compatibility(compatibility,False,"Revisor teste","Suspensão da compatibilidade para liberar a matriz")
+  with self.assertRaises(ValueError):
+   review_analytical_compatibility(compatibility,True,"Revisor teste","Tentativa de reaprovar sem nova versão")
+  set_catalog_item_status("matrices",matrix,"suspended","Revisor teste","Matriz suspensa após suspender dependência")
+  for table,item in (("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
+   set_catalog_item_status(table,item,"suspended","Revisor teste","Item suspenso após dependência")
 
  def test_compatibility_blocks_dimension_mismatch(self):
   from agrointel.services import (create_technical_source,verify_technical_source,
@@ -173,9 +208,9 @@ class DatabaseTests(unittest.TestCase):
   method=create_analytical_method("MET-D","Método",source)
   compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
   for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
-   set_catalog_item_status(table,item,"approved")
+   set_catalog_item_status(table,item,"approved","Revisor teste","Item técnico fictício revisado")
   with self.assertRaises(ValueError):
-   review_analytical_compatibility(compatibility,True,"Revisor teste")
+   review_analytical_compatibility(compatibility,True,"Revisor teste","Compatibilidade técnica conferida no teste")
 
  def _accepted_lab_result_for_catalog_test(self):
   from agrointel.services import (create_report,link_report_sample,review_report_sample,
@@ -200,9 +235,9 @@ class DatabaseTests(unittest.TestCase):
   unit=create_catalog_item("measurement_units","UNIT-LINK","1",dimension="dimensionless",unit_name="adimensional")
   method=create_analytical_method("MET-LINK","Método fictício",source)
   for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
-   set_catalog_item_status(table,item,"approved")
+   set_catalog_item_status(table,item,"approved","Revisor teste","Item técnico fictício revisado")
   compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
-  review_analytical_compatibility(compatibility,True,"Revisor catálogo")
+  review_analytical_compatibility(compatibility,True,"Revisor catálogo","Associação técnica revisada para cenário fictício")
   return compatibility
 
  def test_result_catalog_link_requires_accepted_result_and_approved_compatibility(self):
@@ -285,5 +320,253 @@ class DatabaseTests(unittest.TestCase):
   review_lab_result_catalog_link(self.org,link,True,"Revisor do vínculo")
   with self.assertRaises(ValueError):
    create_lab_result_normalization(self.org,result,link,"Formato numérico ambíguo")
+
+ def test_catalog_item_version_preserves_predecessor_and_lineage(self):
+  from agrointel.services import create_catalog_item,set_catalog_item_status,create_catalog_item_version,list_catalog_item_versions
+  original=create_catalog_item("matrices","MAT-V1","Matriz versão inicial",description="Descrição inicial")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("INSERT INTO matrices(id,code,name,version_number) VALUES('root-v2','MAT-ROOT-V2','Raiz inválida',2)")
+  set_catalog_item_status("matrices",original,"approved","Revisor A","Matriz fictícia revisada para teste")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE matrices SET reviewer_label='Outro',review_reason='Sobrescrever autoria' WHERE id=?",(original,))
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE matrices SET status='draft',reviewer_label='Revisor',review_reason='Reabrir rascunho' WHERE id=?",(original,))
+  successor=create_catalog_item_version(
+   "matrices",original,"MAT-V2","Revisor B","Nova versão por alteração controlada",
+   changes={"name":"Matriz versão seguinte","description":"Descrição revisada"}
+  )
+  versions=list_catalog_item_versions("matrices",original)
+  self.assertEqual([row["id"] for row in versions],[original,successor])
+  self.assertEqual([row["id"] for row in list_catalog_item_versions("matrices",successor)],[original,successor])
+  self.assertEqual(versions[0]["status"],"obsolete")
+  self.assertEqual(versions[1]["status"],"draft")
+  self.assertEqual(versions[1]["version_number"],2)
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE analytical_compatibilities SET status='under_review',reviewer_label='Revisor',review_reason='Reativar' WHERE id=?",(compatibility,))
+  self.assertEqual(versions[1]["supersedes_id"],original)
+  self.assertEqual(versions[0]["name"],"Matriz versão inicial")
+  self.assertEqual(versions[1]["name"],"Matriz versão seguinte")
+  with self.assertRaises(ValueError):
+   set_catalog_item_status("matrices",original,"under_review","Revisor","Tentativa de reativar versão obsoleta")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE matrices SET status='under_review',reviewer_label='Revisor',review_reason='Reativar' WHERE id=?",(original,))
+  with self.assertRaises(ValueError):
+   create_catalog_item_version("matrices",original,"MAT-V3","Revisor C","Tentativa de sucessora duplicada")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE matrices SET version_number=3 WHERE id=?",(successor,))
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE matrices SET supersedes_id=NULL WHERE id=?",(successor,))
+
+ def test_compatibility_version_preserves_old_result_link(self):
+  from agrointel.services import (
+   create_lab_result_catalog_link,review_lab_result_catalog_link,
+   create_analytical_compatibility_version,list_analytical_compatibility_versions,
+   list_lab_result_catalog_links,create_catalog_item,set_catalog_item_status,
+  )
+  result=self._accepted_lab_result_for_catalog_test()
+  compatibility=self._approved_compatibility_for_catalog_test()
+  replacement_matrix=create_catalog_item("matrices","MAT-SUCCESSOR","Matriz sucessora")
+  set_catalog_item_status("matrices",replacement_matrix,"approved","Revisor matriz","Matriz sucessora aprovada para teste")
+  link=create_lab_result_catalog_link(self.org,result,compatibility,"Vínculo à versão original para teste")
+  review_lab_result_catalog_link(self.org,link,True,"Revisor vínculo","Associação conferida no teste")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE analytical_compatibilities SET status='draft',reviewer_label='Revisor',review_reason='Reabrir' WHERE id=?",(compatibility,))
+  successor=create_analytical_compatibility_version(
+   compatibility,"Revisor B","Revisão de critérios fictícios",
+   changes={"conditions":"Condição revisada em teste","matrix_id":replacement_matrix}
+  )
+  versions=list_analytical_compatibility_versions(compatibility)
+  self.assertEqual([row["id"] for row in versions],[compatibility,successor])
+  self.assertEqual([row["id"] for row in list_analytical_compatibility_versions(successor)],[compatibility,successor])
+  self.assertEqual(versions[0]["status"],"obsolete")
+  self.assertEqual(versions[1]["status"],"draft")
+  self.assertEqual(versions[1]["version_number"],2)
+  self.assertEqual(versions[1]["supersedes_id"],compatibility)
+  self.assertEqual(versions[1]["matrix_id"],replacement_matrix)
+  old_link=list_lab_result_catalog_links(self.org,result)[0]
+  self.assertEqual(old_link["compatibility_id"],compatibility)
+  self.assertEqual(old_link["compatibility_version"],1)
+  with self.assertRaises(ValueError):
+   create_analytical_compatibility_version(compatibility,"Revisor C","Duplicação de versão")
+
+ def test_draft_metadata_edits_require_and_preserve_audit(self):
+  import json
+  from agrointel.services import (
+   create_catalog_item,update_catalog_item_metadata,
+   list_catalog_item_metadata_reviews,set_catalog_item_status,
+  )
+  item=create_catalog_item("matrices","MAT-AUDIT","Matriz original",description="Descrição original")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE matrices SET name='Alteração sem trilha' WHERE id=?",(item,))
+  update_catalog_item_metadata(
+   "matrices",item,{"name":"Matriz revisada","description":"Descrição revisada"},
+   "Revisor de metadados","Correção de descrição em rascunho",
+  )
+  history=list_catalog_item_metadata_reviews("matrices",item)
+  self.assertEqual(len(history),1)
+  self.assertEqual(history[0]["reviewer_label"],"Revisor de metadados")
+  self.assertEqual(history[0]["reason"],"Correção de descrição em rascunho")
+  self.assertIn("Matriz original",history[0]["before_json"])
+  self.assertIn("Matriz revisada",history[0]["after_json"])
+  before=json.loads(history[0]["before_json"])
+  after=json.loads(history[0]["after_json"])
+  self.assertEqual(before["name"],"Matriz original")
+  self.assertEqual(after["name"],"Matriz revisada")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE catalog_item_metadata_reviews SET reason='fraude' WHERE id=?",(history[0]["id"],))
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("DELETE FROM catalog_item_metadata_reviews WHERE id=?",(history[0]["id"],))
+  set_catalog_item_status("matrices",item,"under_review","Revisor","Início da revisão")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE matrices SET name='Alteração após rascunho',reviewer_label='Revisor',review_reason='Razão' WHERE id=?",(item,))
+
+ def test_compatibility_draft_metadata_edits_are_audited(self):
+  from agrointel.services import (
+   create_technical_source,create_catalog_item,create_analytical_method,
+   create_analytical_compatibility,update_analytical_compatibility_metadata,
+   list_catalog_item_metadata_reviews,
+  )
+  source=create_technical_source("Fonte fictícia para auditoria")
+  matrix=create_catalog_item("matrices","MAT-COMP-AUD","Matriz")
+  parameter=create_catalog_item("parameters","PAR-COMP-AUD","Parâmetro",dimension="mass_concentration")
+  unit=create_catalog_item("measurement_units","UNIT-COMP-AUD","mg/L",dimension="mass_concentration",unit_name="miligrama por litro")
+  method=create_analytical_method("MET-COMP-AUD","Método",source)
+  compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
+  update_analytical_compatibility_metadata(
+   compatibility,{"conditions":"Condição documentada para teste"},
+   "Revisor compatibilidade","Complemento em rascunho",
+  )
+  history=list_catalog_item_metadata_reviews("analytical_compatibilities",compatibility)
+  self.assertEqual(len(history),1)
+  self.assertIn("Condição documentada",history[0]["after_json"])
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE analytical_compatibilities SET limitations='sem auditoria' WHERE id=?",(compatibility,))
+
+ def test_suspended_compatibility_can_be_superseded_without_redecision(self):
+  from agrointel.services import (
+   create_technical_source,verify_technical_source,create_catalog_item,
+   create_analytical_method,set_catalog_item_status,create_analytical_compatibility,
+   review_analytical_compatibility,create_analytical_compatibility_version,
+   list_analytical_compatibility_versions,
+  )
+  source=create_technical_source("Fonte fictícia de revisão")
+  verify_technical_source(source,"verified","Revisor fonte","Fonte de teste verificada")
+  matrix=create_catalog_item("matrices","MAT-REJ","Matriz")
+  parameter=create_catalog_item("parameters","PAR-REJ","Parâmetro",dimension="dimensionless")
+  unit=create_catalog_item("measurement_units","UNIT-REJ","1",dimension="dimensionless",unit_name="adimensional")
+  method=create_analytical_method("MET-REJ","Método",source)
+  for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
+   set_catalog_item_status(table,item,"approved","Revisor catálogo","Item de teste conferido")
+  compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
+  review_analytical_compatibility(compatibility,False,"Revisor compatibilidade","Compatibilidade suspensa no teste")
+  successor=create_analytical_compatibility_version(
+   compatibility,"Revisor de versão","Nova avaliação após suspensão",
+   changes={"conditions":"Condições revistas"},
+  )
+  versions=list_analytical_compatibility_versions(successor)
+  self.assertEqual([row["id"] for row in versions],[compatibility,successor])
+  self.assertEqual(versions[0]["status"],"obsolete")
+  self.assertEqual(versions[1]["status"],"draft")
+  self.assertEqual(versions[1]["version_number"],2)
+
+ def test_catalog_audit_json_export_contains_all_event_families(self):
+  import json
+  from agrointel.services import (
+   create_technical_source,verify_technical_source,create_catalog_item,
+   create_analytical_method,set_catalog_item_status,create_analytical_compatibility,
+   review_analytical_compatibility,update_catalog_item_metadata,export_catalog_audit_history_json,
+  )
+  source=create_technical_source("Fonte fictícia para exportação")
+  verify_technical_source(source,"under_review","Revisor A","Recebimento para conferência")
+  verify_technical_source(source,"verified","Revisor B","Conferência documental concluída")
+  matrix=create_catalog_item("matrices","MAT-EXPORT","Matriz inicial")
+  update_catalog_item_metadata(
+   "matrices",matrix,{"name":"Matriz revisada"},
+   "Revisor C","Correção de nome em rascunho",
+  )
+  set_catalog_item_status("matrices",matrix,"under_review","Revisor D","Encaminhamento para avaliação")
+  set_catalog_item_status("matrices",matrix,"approved","Revisor E","Aprovação fictícia para exportação")
+  parameter=create_catalog_item("parameters","PAR-EXPORT","Parâmetro",dimension="dimensionless")
+  unit=create_catalog_item("measurement_units","UNIT-EXPORT","1",dimension="dimensionless",unit_name="adimensional")
+  method=create_analytical_method("MET-EXPORT","Método",source)
+  for table,item in (("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
+   set_catalog_item_status(table,item,"approved","Revisor F","Aprovação fictícia para exportação")
+  compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
+  review_analytical_compatibility(compatibility,False,"Revisor G","Suspensão fictícia para exportação")
+  exported=json.loads(export_catalog_audit_history_json())
+  self.assertEqual(exported["format"],"agrointel-catalog-audit")
+  event_types={event["event_type"] for event in exported["events"]}
+  self.assertTrue({"technical_source_review","catalog_item_metadata_edit","catalog_item_status_review","compatibility_status_review"}.issubset(event_types))
+  self.assertTrue(any(event.get("before_json") for event in exported["events"]))
+
+ def test_verified_source_cannot_be_downgraded_while_approved_method_depends_on_it(self):
+  from agrointel.services import (
+   create_technical_source,verify_technical_source,create_analytical_method,
+   set_catalog_item_status,
+  )
+  source=create_technical_source("Fonte fictícia com dependência")
+  verify_technical_source(source,"verified","Revisor A","Fonte conferida para teste")
+  method=create_analytical_method("MET-SOURCE-DEPEND","Método fictício",source)
+  set_catalog_item_status("analytical_methods",method,"approved","Revisor B","Método aprovado para teste")
+  with self.assertRaises(Exception):
+   verify_technical_source(source,"under_review","Revisor C","Tentativa de invalidar fonte em uso")
+  set_catalog_item_status("analytical_methods",method,"suspended","Revisor D","Suspensão do método dependente")
+  verify_technical_source(source,"under_review","Revisor E","Fonte retirada de uso após suspensão")
+
+ def test_parameter_unit_and_method_successor_versions(self):
+  from agrointel.services import (
+   create_technical_source,verify_technical_source,create_catalog_item,
+   create_analytical_method,set_catalog_item_status,create_catalog_item_version,
+   list_catalog_item_versions,
+  )
+  source=create_technical_source("Fonte fictícia para sucessoras")
+  verify_technical_source(source,"verified","Revisor fonte","Fonte verificada para teste")
+  replacement_source=create_technical_source("Fonte fictícia sucessora")
+  verify_technical_source(replacement_source,"verified","Revisor fonte","Nova fonte verificada para teste")
+  parameter=create_catalog_item("parameters","PAR-V1","Parâmetro original",dimension="mass_concentration")
+  unit=create_catalog_item("measurement_units","UNIT-V1","mg/L",dimension="mass_concentration",unit_name="miligrama por litro")
+  method=create_analytical_method("MET-V1","Método original",source)
+  for table,item in (("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
+   set_catalog_item_status(table,item,"approved","Revisor A","Item aprovado para sucessão")
+  successor_parameter=create_catalog_item_version(
+   "parameters",parameter,"PAR-V2","Revisor B","Nova versão de parâmetro",
+   changes={"preferred_name":"Parâmetro atualizado","dimension":"molar_concentration"},
+  )
+  successor_unit=create_catalog_item_version(
+   "measurement_units",unit,"UNIT-V2","Revisor B","Nova versão de unidade",
+   changes={"symbol":"g/L","name":"grama por litro","dimension":"mass_concentration","definition":"Unidade de concentração em massa"},
+  )
+  successor_method=create_catalog_item_version(
+   "analytical_methods",method,"MET-V2","Revisor B","Nova versão de método",
+   changes={"name":"Método atualizado","source_id":replacement_source},
+  )
+  for table,original,successor in (
+   ("parameters",parameter,successor_parameter),
+   ("measurement_units",unit,successor_unit),
+   ("analytical_methods",method,successor_method),
+  ):
+   lineage=list_catalog_item_versions(table,successor)
+   self.assertEqual([row["id"] for row in lineage],[original,successor])
+   self.assertEqual(lineage[1]["version_number"],2)
+   self.assertEqual(lineage[1]["supersedes_id"],original)
+   if table=="parameters":
+    self.assertEqual(lineage[1]["dimension"],"molar_concentration")
+   if table=="measurement_units":
+    self.assertEqual(lineage[1]["definition"],"Unidade de concentração em massa")
+   if table=="analytical_methods":
+    self.assertEqual(lineage[1]["source_id"],replacement_source)
 
 if __name__=="__main__": unittest.main()

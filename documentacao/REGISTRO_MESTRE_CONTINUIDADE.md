@@ -538,3 +538,510 @@ Em 24/12/2026 foi adicionada à interface Streamlit a página **Catálogo técni
 - Compatibilidades: cadastro em rascunho somente quando os itens relacionados já estiverem aprovados; revisão com identificação do revisor, respeitando as validações do serviço.
 
 Nenhum item agronômico real foi pré-carregado. Nenhuma dose, fórmula ou interpretação foi habilitada. A página ainda não substitui autenticação, controle de permissões ou validação técnica independente. Próxima evolução: criar trilha append-only para revisão de matrizes, parâmetros, unidades e métodos, com revisor, justificativa e versionamento; ampliar revisão de compatibilidade para justificativa obrigatória e histórico próprio.
+
+
+---
+
+## 20. Auditoria pós-interface do catálogo — lacunas para schema v11
+
+**Data:** 24/12/2026  
+**Branch de auditoria:** `catalogo-auditoria-mvp`  
+**Base:** `laboratorio-mvp` em `a07f7a5307ac30d0c0081db84c6f5380e767b805`  
+**Documento detalhado:** `documentacao/AUDITORIA_CATALOGO_SCHEMA_V10.md`
+
+### Estado verificado
+- A branch `laboratorio-mvp` permanece em `a07f7a5307ac30d0c0081db84c6f5380e767b805`.
+- CI do HEAD: run `51653263450`, concluído com sucesso.
+- PR #3 segue draft, base `hardening-mvp`, head `laboratorio-mvp`, sem merge.
+- Foi criada a branch isolada `catalogo-auditoria-mvp` a partir de `laboratorio-mvp`; `main` e as branches existentes não foram alteradas.
+- Foi criado o relatório de auditoria estática das tabelas, serviços e interface do catálogo. Nenhum código funcional ou banco foi alterado nesta etapa.
+
+### Achados que exigem correção
+1. `set_catalog_item_status` permite alterar o estado de matrizes, parâmetros, unidades e métodos sem revisor/justificativa e sem histórico. A proteção atualmente existente na UI pode ser contornada por chamada direta ao serviço.
+2. `review_analytical_compatibility` registra rótulo de revisor, mas não exige justificativa nem preserva histórico append-only.
+3. O schema v10 não fornece trilha geral de versão/snapshot para metadados de matrizes, parâmetros, unidades, métodos e compatibilidades.
+4. Testes atuais não cobrem bypass dos serviços, alterações diretas, múltiplas revisões de compatibilidade ou imutabilidade dos respectivos históricos.
+
+### Próxima etapa técnica
+Desenvolver migração v11 em branch isolada, com:
+- histórico append-only de revisão de itens de catálogo e compatibilidades;
+- revisor e justificativa obrigatórios;
+- snapshots/versionamento suficientes para reconstruir decisões anteriores;
+- triggers SQLite contra UPDATE/DELETE do histórico e contra transições de estado sem revisão correspondente;
+- proteção de metadados aprovados e mecanismo explícito de nova versão;
+- testes de migração v10→v11, bypass SQL direto, concorrência, escopo, backup e restauração.
+
+### Limites
+Auditoria estática; não foram executados testes locais ou smoke test Streamlit nesta etapa. Não houve validação agronômica. Nenhum item real foi aprovado e nenhuma recomendação foi habilitada. A branch nova contém somente documentação de auditoria até este registro.
+
+
+---
+
+## 21. Auditoria append-only do catálogo técnico — schema v11
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`  
+**Base preservada:** `laboratorio-mvp` em `a07f7a5307ac30d0c0081db84c6f5380e767b805`  
+**Commit funcional validado:** `fce4f1f34c566a1196ced20727814a38725ad065`  
+**CI:** run `51655853435`, sucesso; compilação sintática e 55 testes aprovados.  
+**Relatório detalhado:** `documentacao/AUDITORIA_CATALOGO_SCHEMA_V10.md`.
+
+### Implementação
+- Schema incrementado para v11.
+- Criadas trilhas append-only `catalog_item_reviews` e `analytical_compatibility_reviews`.
+- Revisões registram estado anterior/novo, versão, revisor declarado, justificativa, data e snapshot JSON.
+- Triggers SQLite exigem revisor e justificativa em transições de estado e impedem UPDATE/DELETE dos históricos.
+- Triggers bloqueiam alteração de metadados de itens/compatibilidades já aprovados, suspensos ou obsoletos.
+- Aprovação de métodos exige fonte verificada também no banco.
+- Aprovação de compatibilidades exige itens relacionados aprovados, fonte verificada, dimensões compatíveis e unidade normalizada aprovada quando informada.
+- Serviços de domínio exigem revisor e justificativa; consultas de histórico foram adicionadas.
+- Interface de catálogo permite revisar itens e consultar históricos de itens e compatibilidades.
+- Workflow CI agora compila os módulos Python antes de executar a suíte.
+
+### Migração v10→v11
+Estados legados `approved`, `suspended` e `obsolete` de matrizes, parâmetros, unidades, métodos e compatibilidades foram reabertos como `under_review`. A migração registra evento atribuído explicitamente a `migração schema v11`, explicando que não havia trilha completa para sustentar a aprovação anterior. Isso evita inventar autoria humana ou manter aprovação sem evidência auditável. Teste dedicado verifica esse comportamento.
+
+### Testes e validação
+- CI run `51655853435`: sucesso.
+- `python -m py_compile app_novo.py src/agrointel/*.py`: sucesso.
+- `python -m unittest discover -s tests -v`: 55 testes, todos aprovados.
+- Cobertura adicionada: exigência de justificativa, bloqueio de bypass direto, histórico imutável, bloqueio de metadados aprovados e migração v10→v11.
+- Não foi executado smoke test manual da UI nem teste operacional de backup/restauração fora da suíte automatizada.
+
+### Limitações e salvaguardas
+- Identificação do revisor permanece textual e não autenticada.
+- Existe campo `version_number`, mas o fluxo formal de criação/encadeamento de novas versões de itens ainda precisa ser desenvolvido. Metadados aprovados estão bloqueados; nova versão requer novo registro, sem relação formal de substituição nesta etapa.
+- Edições de metadados enquanto em rascunho ainda não possuem trilha individual.
+- Nenhum dado real ou item agronômico foi cadastrado/aprovado; cálculos, interpretações e recomendações permanecem bloqueados.
+- `main`, `laboratorio-mvp` e PR #3 não foram alterados/mesclados por esta etapa.
+
+### Próxima etapa
+1. Implementar fluxo formal de nova versão com relação explícita de substituição e preservação de vínculos históricos.
+2. Criar trilha auditável para edições de metadados em rascunho e revisar os controles de autoria.
+3. Executar smoke test Streamlit e teste completo de backup/restauração com schema v11.
+4. Revisar segurança de transições concorrentes e cenários de bypass direto no banco.
+5. Somente depois iniciar validação científica regional; manter recomendações desabilitadas.
+
+
+---
+
+## 22. Smoke test automatizado da interface Streamlit
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`  
+**Base funcional:** schema v11  
+**Commits desta etapa:** `b5e2cea5b180b12eb9ed143dfa8e0f79bc3a2d3e` (script de smoke test) e `ac8e212f1fa1694d13b2d06fdc5f0677b3c578e7` (workflow CI).
+
+### Implementação
+- Criado `tests/smoke_streamlit.py`, que inicia a aplicação Streamlit em processo separado e em modo headless.
+- O teste utiliza diretório temporário exclusivo via `AGROINTEL_DATA_DIR`, evitando acessar ou alterar banco de usuário.
+- Verifica o endpoint de saúde interno do Streamlit e a resposta HTTP da página principal.
+- Encerra o processo ao final, inclusive em caso de falha ou timeout.
+- O workflow `.github/workflows/tests.yml` agora executa o smoke test após compilação e testes unitários.
+
+### Escopo e limites
+- O smoke test comprova inicialização e resposta HTTP; não comprova interação visual completa, usabilidade, autenticação ou correção agronômica.
+- A suíte `tests/test_backup_service.py` já cobre criação de backup, restauração de banco/documento, integridade e rejeição de pacote corrompido. Esses testes são automatizados; ainda não foi realizado ensaio operacional manual fora do CI.
+- O CI desta alteração precisa concluir com sucesso antes de considerar o smoke test validado.
+
+### Próxima etapa técnica
+1. Confirmar o resultado do CI do commit `ac8e212f1fa1694d13b2d06fdc5f0677b3c578e7`; corrigir eventual falha do smoke test.
+2. Especificar e implementar versionamento formal do catálogo com relação explícita de substituição, sem reaproveitar ou sobrescrever IDs referenciados por resultados laboratoriais.
+3. Criar trilha auditável de edições de metadados em rascunho e testar concorrência/transições.
+4. Manter recomendações agronômicas e cadastro de dados reais bloqueados até validação científica regional independente.
+
+
+---
+
+## 23. Versionamento formal do catálogo — schema v12
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`  
+**Commit de schema:** `eee069bd4a1b8be0836964e4d0e30795241922be`  
+**Commit de serviços:** `d63f101a6733b51fc1ee8938de3f9214dbe48564`  
+**Commit de interface:** `97152c61dbfa47c982bded51430b9758e7b2b9be`
+
+### Entregas
+- Schema v12 adiciona `supersedes_id` a matrizes, parâmetros, unidades, métodos e compatibilidades.
+- Triggers validam predecessor obsoleto, versão sucessora consecutiva e imutabilidade da relação.
+- Índices únicos impedem sucessoras concorrentes para o mesmo predecessor.
+- Novos registros-raiz devem iniciar em v1; compatibilidades iniciais passam pelo mesmo controle.
+- Serviços criam versões sucessoras como rascunho, aposentam o predecessor na mesma transação e mantêm os IDs históricos.
+- Vínculos de resultados laboratoriais permanecem associados à compatibilidade e versão originalmente usadas.
+- Interface permite criar e consultar linhagens de versões.
+
+### Testes e observações
+- Migrações anteriores atualizadas para alcançar schema v12.
+- Testes cobrem sucessão, imutabilidade da linhagem, bloqueio de sucessora duplicada e preservação de vínculos laboratoriais.
+- CI do commit `97152c61`: sucesso, com compilação, testes e smoke test da interface.  
+  [Execução 51657130640](https://github.com/laerteromao/AGROINTEL/actions/runs/51657130640).
+- A implementação foi ampliada depois dessa execução; considerar o CI final mais recente como critério definitivo.
+
+## 24. Auditoria de metadados de rascunho — schema v13
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`  
+**Commit de schema:** `1a71eba4524bde91a4b15065d0391f7649843d95`  
+**Commit de serviços:** `4c54fff0ba505487cf38a2b3592bb5313c80f31c`  
+**Commit de interface:** `07c6b261e5f9ac858b3525478ba11e94a5e3a092`
+
+### Entregas
+- Schema v13 cria `catalog_item_metadata_reviews`, com snapshots anterior/posterior e contexto de autoria.
+- Matrizes, parâmetros, unidades, métodos e compatibilidades só podem ter metadados editados em estado `draft`.
+- Triggers exigem revisor e justificativa em alterações via serviço ou SQL direto.
+- Histórico de metadados é append-only.
+- Contexto de autoria é consumido após cada edição, exigindo nova justificativa na próxima alteração.
+- Serviços e interface oferecem edição controlada de rascunhos e consulta do histórico.
+
+### Validação intermediária
+- CI do commit `0faa56ad89f5b387fa2140029b84de15fa61df9e`: 61 testes aprovados, compilação, smoke test Streamlit e ensaio ponta a ponta de backup/restauração com schema v13 aprovados.  
+  [Execução 51657387256](https://github.com/laerteromao/AGROINTEL/actions/runs/51657387256).
+- CI do commit `31d1098ff8c9a06a815c26c6596d5beb25e675d0`: também concluiu com sucesso, incluindo compilação, 61 testes, smoke test e backup/restauração.  
+  [Execução 51657437990](https://github.com/laerteromao/AGROINTEL/actions/runs/51657437990).
+- Depois desses resultados foram acrescentados controles de versão-raiz, atualizações condicionais para concorrência e bloqueio de redecisão final de compatibilidade. O CI do HEAD mais recente deve ser consultado antes de declarar toda a sequência validada.
+
+### Limitações e salvaguardas
+- Rótulo de revisor não é autenticação ou assinatura digital.
+- Registros legados de compatibilidade com número de versão maior que 1 não recebem predecessor presumido.
+- Não foi executado ensaio manual visual da interface nem teste operacional em ambiente de usuário.
+- Nenhum dado agronômico real foi inserido ou aprovado; cálculos, interpretação e recomendações permanecem bloqueados.
+- `main`, `laboratorio-mvp` e PR #3 não foram alterados ou mesclados.
+
+### Próxima etapa
+1. Confirmar CI verde no HEAD atual e corrigir qualquer falha.
+2. Verificar o diff completo e revisar os controles de sucessão/concorrência.
+3. Acrescentar exportação legível dos históricos para auditoria externa, sem permitir edição.
+4. Fazer revisão de segurança da interface e dos serviços antes de qualquer validação de conteúdo agronômico.
+
+
+---
+
+## 25. Revisão adicional de linhagem, concorrência e PR de revisão
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`
+
+### Controles adicionais
+- Triggers v13 impedem que itens ou compatibilidades aprovados, suspensos ou obsoletos retornem a `draft`, evitando reabertura para contornar a proteção de metadados/versionamento.
+- A consulta de linhagem agora reconstrói toda a cadeia de predecessores e sucessores quando chamada a partir de qualquer versão.
+- Serviços de criação de sucessora verificam o resultado da atualização condicional do predecessor.
+- Revisões de estado de itens e compatibilidades verificam `rowcount` para rejeitar decisões baseadas em leitura concorrente obsoleta.
+- Compatibilidades que já receberam decisão final não podem ser revisadas novamente para sobrescrever a autoria/justificativa sem novo evento.
+
+### Testes adicionais
+- Reabertura de registro aprovado como rascunho é rejeitada por trigger.
+- Consulta da linhagem completa a partir do registro sucessor.
+- Repetição de decisão final de compatibilidade é rejeitada.
+- Migração v12→v13 verifica a presença dos triggers de proteção.
+
+### Pull request de revisão
+- Criado PR #4 como draft: [AGROINTEL Soil: versionamento auditável do catálogo (schema v12/v13)](https://github.com/laerteromao/AGROINTEL/pull/4).
+- Base: `laboratorio-mvp`; head: `catalogo-auditoria-mvp`.
+- O PR está aberto para revisão, não foi mesclado e permanece draft.
+- PR #3 permanece aberto e draft; PR #2 também permanece aberto e draft.
+- `main` continua preservada. A branch `laboratorio-mvp` não foi alterada.
+- A abertura do PR não autoriza merge automático; qualquer integração deve aguardar revisão deliberada.
+
+### CI
+- CI das etapas anteriores v12/v13 foi aprovado, incluindo 61 testes, smoke test Streamlit e ensaio de backup/restauração.
+- Os controles adicionais de concorrência, reabertura e linhagem estão sendo revalidados no CI do HEAD atual.
+- Não considerar a sequência final validada até o run associado ao HEAD atual concluir com sucesso.
+
+### Limites mantidos
+Nenhum dado agronômico real, matriz, parâmetro, unidade, método ou compatibilidade foi aprovado por esta etapa. Recomendações e interpretações permanecem desabilitadas. A identificação de revisor ainda é textual e não autenticada.
+
+
+---
+
+## 26. Auditoria de fontes, dependências aprovadas e exportação JSON
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`
+
+### Fontes técnicas
+- A alteração de `verification_status` agora exige revisor e justificativa no banco.
+- Trigger gera evento em `technical_source_reviews` com snapshot JSON dos metadados da fonte.
+- Metadados da fonte ficam bloqueados depois que a revisão começa; correções exigem novo registro.
+- Fontes revisadas não podem retornar a `unverified`.
+- O contexto de revisão é limpo após o evento; alterações isoladas de revisor/justificativa são bloqueadas.
+- Registros de revisão anteriores ao v13 recebem `snapshot_json='{}'` quando o conteúdo anterior não foi preservado. Não foi fabricado snapshot retroativo.
+
+### Dependências técnicas
+- Fontes verificadas não podem ser rebaixadas enquanto métodos, compatibilidades ou regras de conversão aprovadas dependerem delas.
+- Matrizes, parâmetros, métodos e unidades aprovados não podem ser suspensos enquanto houver compatibilidades aprovadas dependentes.
+- Unidades também são protegidas contra suspensão enquanto regras de conversão aprovadas as utilizarem.
+- A sequência operacional exige suspender a dependência aprovada antes de suspender o item/fonte de origem.
+- Compatibilidades aprovadas podem ser suspensas com justificativa; a reativação passa por uma nova versão, sem regravar a decisão anterior.
+
+### Proteção de autoria e exportação
+- Contextos de autoria não podem ser reescritos isoladamente depois de um evento.
+- Criada exportação JSON consolidada de revisões de fontes, estados de itens, compatibilidades e metadados.
+- Interface inclui controle de suspensão de compatibilidade e download da trilha de auditoria.
+- Criado `tests/test_streamlit_app.py` com AppTest para renderizar a tela de catálogo, formulários de versionamento, suspensão e exportação.
+
+### Validação
+- CI do commit `9f539452`: 65 testes aprovados, AppTest de catálogo, compilação, smoke test headless e backup/restauração com schema v13 aprovados.  
+  [Execução 51659514236](https://github.com/laerteromao/AGROINTEL/actions/runs/51659514236).
+- A atualização de `st.dataframe` para `width="stretch"` e a versão mínima do Streamlit para 1.50 foram adicionadas depois. CI do HEAD `1da3b5a4217b8e350bf5ef749d068bee35ef98a6` está em andamento:
+  [Execução 51659593503](https://github.com/laerteromao/AGROINTEL/actions/runs/51659593503).
+
+### Estado de revisão
+- PR #4 permanece draft, aberto e sem merge, com base em `laboratorio-mvp`.
+- `main` e `laboratorio-mvp` permanecem preservadas.
+- PR #3 e PR #2 permanecem abertos e draft.
+- Nenhum dado agronômico real foi inserido; interpretação, cálculo e recomendação continuam bloqueados.
+
+
+---
+
+## 27. Sucessoras com atualização de referências e validação ampliada
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`
+
+### Interface e serviços
+- O formulário de sucessão de compatibilidades permite escolher as versões aprovadas de matriz, parâmetro, método, unidade de entrada, unidade normalizada e fonte verificada.
+- Isso permite que uma compatibilidade sucessora passe a apontar para uma matriz/parâmetro/método/unidade sucessora, sem alterar os vínculos de resultados laboratoriais à versão antiga.
+- Serviços e testes cobrem sucessoras de parâmetros, unidades e métodos, além da sucessão de compatibilidade com troca de matriz.
+- A tela de catálogo é exercitada por AppTest, incluindo os controles de suspensão, sucessão e exportação JSON.
+
+### CI validado
+- Commit `de9bf4364a558e2572928b420fe8bbf2573541b0`: **66 testes aprovados**, compilação, AppTest, smoke test headless e ensaio de backup/restauração com schema v13 aprovados.  
+  [Execução 51659990377](https://github.com/laerteromao/AGROINTEL/actions/runs/51659990377).
+- Execução de validação do PR #4 também concluída com sucesso: [51660002846](https://github.com/laerteromao/AGROINTEL/actions/runs/51660002846).
+- Commit documental `5e44a2044c665706b5d6404cd33134b4495a9918` foi criado após esse CI; o run do HEAD documental deve concluir para fechar a validação da branch.
+
+### Estado
+PR #4 permanece draft, sem merge. Nenhuma branch protegida foi alterada. Nenhum conteúdo agronômico real foi aprovado e as funções de recomendação continuam bloqueadas.
+
+
+---
+
+## 28. Campos ampliados de sucessão e atualização de fonte do método
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`
+
+### Interface
+- Nova versão de matriz permite atualizar nome e descrição.
+- Nova versão de parâmetro permite atualizar nome preferencial, dimensão e descrição.
+- Nova versão de unidade permite atualizar símbolo, nome, dimensão e definição.
+- Nova versão de método permite selecionar uma fonte técnica verificada e atualizar nome, edição, descrição e limitações.
+- A sucessora de compatibilidade permite escolher novamente todos os itens aprovados e a fonte verificada, podendo apontar para as versões sucessoras recém-aprovadas.
+- A seleção dos itens relacionados é feita antes do envio do formulário para manter a origem e as opções coerentes.
+
+### Testes
+- Teste de serviço cobre sucessoras de parâmetro, unidade e método.
+- Teste de método cobre substituição da fonte por outra fonte verificada.
+- Teste de compatibilidade cobre substituição da matriz e preservação do vínculo laboratorial antigo.
+- AppTest verifica a presença dos formulários de sucessão de métodos e compatibilidades.
+
+### CI
+- Commit final validado `9bab4c319d6055b2706a8d6d3c49ee28bd8fd2f0`: **66 testes aprovados**, compilação, AppTest, smoke test headless e backup/restauração aprovados.  
+  [CI push 51660509574](https://github.com/laerteromao/AGROINTEL/actions/runs/51660509574).
+- Validação do PR #4 no mesmo commit também aprovada: [CI pull request 51660517573](https://github.com/laerteromao/AGROINTEL/actions/runs/51660517573).
+
+
+---
+
+## 29. Fechamento da validação documental
+
+**Data:** 24/12/2026  
+**Commit documental:** 859a9c535448b28b356a2802d49e577acef03d80
+
+- CI do commit documental concluiu com sucesso: **66 testes**, compilação, AppTest da tela de catálogo, smoke test Streamlit e backup/restauração v13.
+- [CI push 51660660223](https://github.com/laerteromao/AGROINTEL/actions/runs/51660660223).
+- [CI pull request 51660670114](https://github.com/laerteromao/AGROINTEL/actions/runs/51660670114).
+- PR #4 continua aberto e draft, sem merge.
+- main permanece em ff0fc31af838943eebc31e556c368cc242681dc9.
+- laboratorio-mvp permanece em a07f7a5307ac30d0c0081db84c6f5380e767b805.
+- Branch de trabalho: catalogo-auditoria-mvp; nenhuma alteração foi aplicada às duas branches preservadas.
+
+**Conclusão da etapa:** versionamento v12, auditoria de metadados/fontes v13, dependências, exportação JSON e interface de sucessão estão implementados e cobertos por CI. A validação científica regional, a autenticação e o uso operacional continuam fora do escopo desta etapa.
+
+
+---
+
+## 30. Autenticação local, perfis e segurança de execução — schema v14
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`
+
+### Implementação
+- Migração v13→v14: tabelas `users` e `auth_events`, índice de conta administradora única e triggers de imutabilidade/proteção do último administrador.
+- Novo módulo `src/agrointel/auth.py`: PBKDF2-HMAC-SHA256 com salt aleatório, 600.000 iterações, validação de senha, login, bloqueio de tentativas, troca de senha, criação/desativação de contas e consulta de eventos.
+- Primeira execução exige criação de administrador; sem senha padrão.
+- Sessão da interface expira após 30 minutos sem atividade observada.
+- Perfis: administrador, responsável técnico, consultor, auxiliar de campo e operador de dados.
+- Navegação condicionada ao perfil; aprovações de laudos/resultados, catálogo e retificações restritas ao administrador/responsável técnico.
+- Página de gestão de contas e eventos de segurança disponível apenas ao administrador.
+- Configuração `.streamlit/config.toml` limita a escuta a `127.0.0.1`, mantém CORS/XSRF e desativa arquivos estáticos.
+- `SECURITY.md` e `documentacao/SEGURANCA_LOCAL_V1.md` adicionados.
+- Workflow separado de auditoria de dependências e guarda para exceção temporária de CVE no Pillow.
+
+### Testes e ajustes decorrentes do CI
+- Testes novos cobrem hash, login, bloqueio, criação/desativação, autorização de contas, proteção do último administrador, troca de senha, imutabilidade e migração v13→v14.
+- AppTest cobre login e restrição de navegação para auxiliar de campo.
+- Testes de migração anteriores foram atualizados para a versão final 14.
+- Teste de backup/restauração agora espera schema v14.
+- O CI inicial revelou expectativas antigas de schema v13 e um advisory transitivo do Pillow; as expectativas foram corrigidas e a exceção de dependência foi isolada com guarda automática.
+
+### Limitações de segurança
+- A autorização ainda é aplicada na camada Streamlit; os serviços não recebem identidade autenticada em cada chamada.
+- Eventos operacionais e rótulos de revisor não estão vinculados criptograficamente ao usuário autenticado.
+- Sem MFA, recuperação de administrador, criptografia em repouso ou isolamento multi-organização.
+- Usuários com acesso ao computador/SQLite podem contornar controles de interface; uso apenas local.
+- A exceção Pillow é temporária e não significa ausência de vulnerabilidades.
+
+### Validação
+- **Pendente:** CI do HEAD atualizado após correções e documentação. Não considerar schema v14/autenticação aprovado até execução verde de testes, smoke test, backup/restauração e guarda de dependências.
+
+
+---
+
+## 31. Troca obrigatória de senha inicial — schema v15
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`
+
+- Migração v14→v15 adiciona `users.must_change_password`.
+- Contas criadas pelo administrador começam com troca obrigatória; primeiro login não libera navegação antes de senha pessoal.
+- A nova senha deve ser diferente da senha inicial e seguir a política de 12 caracteres, letras e números.
+- A conta administradora inicial escolhe sua senha na primeira configuração.
+- `list_users` mostra se a troca está pendente.
+- Testes de migração para bancos v13/v14, teste do sinalizador em conta nova e AppTest do fluxo de troca foram adicionados.
+- PBKDF2-HMAC-SHA256 elevado para 600.000 iterações, seguindo a recomendação OWASP para PBKDF2-HMAC-SHA256; hashes armazenam algoritmo, custo e salt para permitir evolução futura.
+- Testes/CI do HEAD com schema v15 ainda precisam concluir antes de declarar esta etapa validada.
+
+
+---
+
+## 32. Integridade de documentos e restauração segura de backups
+
+**Data:** 24/12/2026
+
+- Leitura de originais e retificações agora recalcula SHA-256 e rejeita divergência em relação ao banco.
+- Restauração valida metadados, nomes, caminhos, compressão, quantidade/tamanho de arquivos e hash antes de substituir dados.
+- Extração ZIP em blocos de 1 MiB reduz pico de memória; limite total de restauração permanece 2 GiB.
+- Nomes internos de documentos são restritos a UUID hexadecimal com extensões PDF/PNG/JPEG; caminhos aninhados e traversal são rejeitados.
+- Interface permite restaurar backup por upload até 20 MB ou por caminho local completo para pacotes maiores.
+- Testes cobrem adulteração de documentos, caminhos ZIP aninhados e compressão não permitida.
+- CI do HEAD deve validar os novos testes antes do fechamento da etapa.
+
+
+---
+
+## 33. Autoria autenticada e auditoria operacional append-only — schema v16
+
+**Data:** 24/12/2026
+
+- Migração v15→v16 adiciona `audit_events.actor_user_id` como FK para `users.id`.
+- `database.set_current_actor()` e `current_actor_id()` conectam o usuário da sessão às transações SQLite.
+- Todos os 16 pontos de inserção de auditoria em serviços e armazenamento documental registram o ator.
+- Trigger rejeita ator inativo/inexistente; UPDATE e DELETE de eventos operacionais são bloqueados.
+- Registros legados recebem `actor_user_id=NULL`; não há tentativa de inferir quem realizou ações passadas.
+- O rótulo de revisor permanece descritivo; a FK melhora rastreabilidade, mas não equivale a assinatura digital.
+- Testes cobrem autoria em criação de propriedade/documento, nulidade histórica, bloqueio de ator inativo, consulta da trilha e imutabilidade.
+- Tela de integridade permite consultar os 200 eventos operacionais mais recentes e exportar JSON.
+- CI do schema v16 concluído com sucesso no HEAD documental 6affe61d; ver seção 35.
+
+
+---
+
+## 34. Operação local no Windows e proteção de arquivos
+
+**Data:** 24/12/2026
+
+- Criado `iniciar_agrointel.bat`: verifica o Python Launcher, cria ambiente virtual, instala dependências na primeira execução e inicia Streamlit.
+- O inicializador define `AGROINTEL_DATA_DIR` para `%LOCALAPPDATA%\\AGROINTEL\\data`, mantendo banco, documentos e backups fora do repositório.
+- `.gitignore` agora exclui `/data/`, `/backups/`, arquivos ZIP, relatórios temporários do pip-audit e `.streamlit/secrets.toml`.
+- README documenta instalação, inicialização e primeiro cadastro do administrador.
+- A aplicação continua vinculada a `127.0.0.1`; o inicializador não publica serviço na rede.
+- Teste AppTest cobre a tela de primeira execução e a criação explícita do administrador.
+
+
+---
+
+## 35. Validação final da etapa — HEAD 6affe61d
+
+**Data:** 24/12/2026  
+**Commit:** `6affe61db70ad5ae58d68d69301fdb80261ff14c`
+
+- **97 testes automatizados aprovados** em 16,75 s.
+- Compilação Python aprovada.
+- AppTest aprovado, incluindo primeiro cadastro do administrador, login, troca obrigatória de senha, restrições por perfil e auditoria operacional.
+- Smoke test headless: Streamlit iniciou e respondeu HTTP 200.
+- Backup/restauração ponta a ponta: banco, documento, schema v16 e integridade restaurados.
+- Auditoria de dependências aprovada com a exceção temporária do Pillow estritamente monitorada.
+- CI push: https://github.com/laerteromao/AGROINTEL/actions/runs/51664823515
+- CI pull request: https://github.com/laerteromao/AGROINTEL/actions/runs/51664828966
+- Auditoria de dependências: https://github.com/laerteromao/AGROINTEL/actions/runs/51664823509
+- PR #4 continua aberto e draft; nenhuma integração foi realizada.
+- Dados reais e recomendações agronômicas continuam bloqueados.
+
+
+---
+
+## 36. Manutenção de dependências e privilégios mínimos no CI
+
+**Data:** 24/12/2026
+
+- GitHub Actions atualizados para `actions/checkout@v5` e `actions/setup-python@v6`, compatíveis com runtime Node 24.
+- Workflow de testes recebeu permissão mínima `contents: read`.
+- Workflow de auditoria de dependências mantém permissão mínima `contents: read`.
+- Dependabot configurado para atualizações semanais de dependências Python e GitHub Actions.
+- CI após a atualização dos actions e configuração Dependabot concluiu com sucesso no HEAD 044958fd; ver seção 37.
+
+
+---
+
+## 37. Fechamento do HEAD atual — Node 24, Dependabot e 97 testes
+
+**Data:** 24/12/2026  
+**HEAD:** `044958fda25dc83abf8f3a4e838d5aaf15ee39a3`
+
+- **97 testes automatizados aprovados**.
+- Compilação Python, AppTest, smoke test headless e backup/restauração com schema v16 aprovados.
+- Actions atualizados para checkout v5/setup-python v6; nenhum passo falhou.
+- Auditoria de dependências passou com a única exceção temporária monitorada do Pillow.
+- Dependabot semanal habilitado para pip e GitHub Actions.
+- CI push: https://github.com/laerteromao/AGROINTEL/actions/runs/51665095960
+- CI pull request: https://github.com/laerteromao/AGROINTEL/actions/runs/51665101400
+- Auditoria push: https://github.com/laerteromao/AGROINTEL/actions/runs/51665095973
+- Auditoria pull request: https://github.com/laerteromao/AGROINTEL/actions/runs/51665101417
+- PR #4 continua aberto e draft, sem merge.
+- Branches `main` e `laboratorio-mvp` permanecem preservadas.
+
+
+---
+
+## 38. Validação do HEAD documental final
+
+**Data:** 24/12/2026  
+**HEAD:** `44387898f3033ebf6c3de1d2fc610c7046cb7e6c`
+
+- Os documentos de continuidade e manutenção foram atualizados após o fechamento da seção 37.
+- CI do HEAD documental concluiu com sucesso: **97 testes**, compilação, AppTest, smoke test Streamlit e backup/restauração v16.
+- CI push: https://github.com/laerteromao/AGROINTEL/actions/runs/51665244296
+- CI pull request: https://github.com/laerteromao/AGROINTEL/actions/runs/51665251210
+- Auditoria de dependências push: https://github.com/laerteromao/AGROINTEL/actions/runs/51665244299
+- Auditoria de dependências pull request: https://github.com/laerteromao/AGROINTEL/actions/runs/51665251214
+- Nenhuma branch protegida foi alterada e nenhum PR foi mesclado.
+
+
+---
+
+## 39. Confirmação final do HEAD 35daa063
+
+**Data:** 24/12/2026  
+**HEAD:** `35daa0633191580351fd0a8dbcb35a7b0833a6d0`
+
+- CI do HEAD documental final concluído com sucesso.
+- **97 testes aprovados** em 11,596 s.
+- Compilação, AppTest, smoke test HTTP 200 e backup/restauração com schema v16 aprovados.
+- Auditoria de dependências e guarda do advisory temporário aprovadas.
+- CI push: https://github.com/laerteromao/AGROINTEL/actions/runs/51665412758
+- CI pull request: https://github.com/laerteromao/AGROINTEL/actions/runs/51665418612
+- Auditoria de dependências push: https://github.com/laerteromao/AGROINTEL/actions/runs/51665412848
+- Auditoria de dependências pull request: https://github.com/laerteromao/AGROINTEL/actions/runs/51665418591
+- Nenhuma alteração foi aplicada a `main` ou `laboratorio-mvp`; PR #4 permanece draft e sem merge.

@@ -80,7 +80,7 @@ def attach_report_document(org_id, report_id, filename, content):
                 (original_name,digest,mime,storage_key,len(content),report_id),
             )
             db.execute(
-                "INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason) VALUES(?,?,?,?,?,?)",
+                "INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason,actor_user_id) VALUES(?,?,?,?,?,?,current_actor_id())",
                 (new_id(), org_id, "report", report_id, "document_attached", f"sha256:{digest}"),
             )
         return {"filename": original_name, "sha256": digest, "mime_type": mime,
@@ -96,7 +96,7 @@ def read_report_document(org_id, report_id):
     """Lê o original por chave interna; nunca aceita caminho fornecido pelo usuário."""
     with transaction() as db:
         row = db.execute(
-            "SELECT document_storage_key FROM reports WHERE id=? AND organization_id=?",
+            "SELECT document_storage_key,document_sha256 FROM reports WHERE id=? AND organization_id=?",
             (report_id, org_id),
         ).fetchone()
     if not row or not row["document_storage_key"]:
@@ -108,7 +108,10 @@ def read_report_document(org_id, report_id):
     path = (root / key).resolve()
     if path.parent != root or not path.is_file():
         raise FileNotFoundError("Arquivo original ausente; restauração do backup necessária.")
-    return path.read_bytes()
+    content = path.read_bytes()
+    if not row["document_sha256"] or hashlib.sha256(content).hexdigest() != row["document_sha256"]:
+        raise ValueError("O hash do documento original diverge do registro; preserve o arquivo e investigue.")
+    return content
 
 
 def attach_report_revision(org_id, report_id, filename, content, revision_kind, reason, author_label=None):
@@ -170,8 +173,8 @@ def attach_report_revision(org_id, report_id, filename, content, revision_kind, 
                 (original_name,digest,mime,storage_key,len(content),report_id,org_id),
             )
             db.execute(
-                """INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
-                   VALUES(?,?,?,?,?,?)""",
+                """INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason,actor_user_id)
+                   VALUES(?,?,?,?,?,?,current_actor_id())""",
                 (new_id(),org_id,"report",report_id,"revision_"+revision_kind,reason),
             )
         return {"revision_id":revision_id,"version_number":current+1,"filename":original_name,
@@ -187,7 +190,7 @@ def read_report_revision_document(org_id, revision_id):
     """Lê o documento de uma versão específica dentro da organização."""
     with transaction() as db:
         row = db.execute(
-            """SELECT document_storage_key FROM report_revisions
+            """SELECT document_storage_key,document_sha256 FROM report_revisions
                WHERE id=? AND organization_id=?""",
             (revision_id,org_id),
         ).fetchone()
@@ -200,4 +203,7 @@ def read_report_revision_document(org_id, revision_id):
     path=(root/key).resolve()
     if path.parent!=root or not path.is_file():
         raise FileNotFoundError("Arquivo da versão ausente; restauração do backup necessária.")
-    return path.read_bytes()
+    content = path.read_bytes()
+    if not row["document_sha256"] or hashlib.sha256(content).hexdigest() != row["document_sha256"]:
+        raise ValueError("O hash desta versão documental diverge do registro; preserve o arquivo e investigue.")
+    return content
