@@ -194,7 +194,7 @@ def read_report_revision_document(org_id, revision_id):
     if not row or not row["document_storage_key"]:
         raise FileNotFoundError("Documento desta versão não encontrado.")
     key=row["document_storage_key"]
-    if not re.fullmatch(r"[0-9a-f]{32}\\.(pdf|png|jpg)",key):
+    if not re.fullmatch(r"[0-9a-f]{32}\.(pdf|png|jpg)",key):
         raise ValueError("Chave de armazenamento inválida.")
     root=document_root()
     path=(root/key).resolve()
