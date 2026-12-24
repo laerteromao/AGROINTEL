@@ -990,4 +990,24 @@ PR #4 permanece draft, sem merge. Nenhuma branch protegida foi alterada. Nenhum 
 - Workflow de testes recebeu permissão mínima `contents: read`.
 - Workflow de auditoria de dependências mantém permissão mínima `contents: read`.
 - Dependabot configurado para atualizações semanais de dependências Python e GitHub Actions.
-- CI após a atualização dos actions e configuração Dependabot está em execução; aguardar conclusão antes de fechar a validação do HEAD atual.
+- CI após a atualização dos actions e configuração Dependabot concluiu com sucesso no HEAD 044958fd; ver seção 37.
+
+
+---
+
+## 37. Fechamento do HEAD atual — Node 24, Dependabot e 97 testes
+
+**Data:** 24/12/2026  
+**HEAD:** `044958fda25dc83abf8f3a4e838d5aaf15ee39a3`
+
+- **97 testes automatizados aprovados**.
+- Compilação Python, AppTest, smoke test headless e backup/restauração com schema v16 aprovados.
+- Actions atualizados para checkout v5/setup-python v6; nenhum passo falhou.
+- Auditoria de dependências passou com a única exceção temporária monitorada do Pillow.
+- Dependabot semanal habilitado para pip e GitHub Actions.
+- CI push: https://github.com/laerteromao/AGROINTEL/actions/runs/51665095960
+- CI pull request: https://github.com/laerteromao/AGROINTEL/actions/runs/51665101400
+- Auditoria push: https://github.com/laerteromao/AGROINTEL/actions/runs/51665095973
+- Auditoria pull request: https://github.com/laerteromao/AGROINTEL/actions/runs/51665101417
+- PR #4 continua aberto e draft, sem merge.
+- Branches `main` e `laboratorio-mvp` permanecem preservadas.
