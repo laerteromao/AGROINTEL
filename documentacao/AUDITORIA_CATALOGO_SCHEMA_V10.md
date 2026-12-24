@@ -1,4 +1,4 @@
-# Auditoria técnica do catálogo — pós-schema v10
+# Auditoria técnica do catálogo — auditoria inicial v10 e evoluções v11–v13
 
 **Data:** 24/12/2026  
 **Branch de trabalho:** `catalogo-auditoria-mvp`, criada a partir de `laboratorio-mvp`  
@@ -115,3 +115,58 @@ Registros que estavam `approved`, `suspended` ou `obsolete` no schema v10 foram 
 
 ### Resultado
 A migração v11 e o código associado passaram pelo CI no commit informado. A branch permanece isolada; nenhuma alteração foi feita em `main`, nenhuma PR foi mesclada e nenhum dado real foi inserido.
+
+
+## 7. Schema v12 — linhagem formal de versões
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`
+
+### Implementado
+- Adicionado `supersedes_id` às matrizes, parâmetros, unidades, métodos e compatibilidades analíticas.
+- Relações são autorreferenciadas por chave estrangeira e não podem ser alteradas depois da criação.
+- Índices únicos impedem que uma versão tenha mais de uma sucessora direta.
+- Triggers exigem que o predecessor esteja obsoleto e que a versão sucessora seja exatamente a anterior + 1.
+- Novas raízes começam em v1; inserções com versão maior precisam declarar predecessor.
+- Serviços criam sucessora em rascunho e aposentam o predecessor na mesma transação, com revisor e justificativa.
+- Compatibilidades recebem o mesmo fluxo; resultados laboratoriais antigos continuam ligados ao ID e à versão original.
+- Interface Streamlit oferece criação e consulta da linhagem de matrizes, parâmetros, unidades, métodos e compatibilidades.
+
+### Salvaguardas
+- Metadados de versões aprovadas não são sobrescritos; a correção cria um novo registro.
+- A sucessão exige novo código para itens com código globalmente único.
+- Transições concorrentes usam atualização condicional e verificam `rowcount`; as restrições de unicidade e os triggers do banco permanecem como última barreira.
+- A criação inicial de compatibilidade passa a exigir v1; sucessoras usam o serviço específico.
+
+### Limitações
+- Registros históricos de compatibilidade com `version_number` maior que 1, criados antes do schema v12, não recebem predecessor presumido. A migração não inventa uma cadeia sem evidência.
+- O rótulo de revisor ainda é textual e não equivale a autenticação.
+- A interface não foi submetida a teste visual/manual completo; o smoke test automatizado verifica inicialização e resposta HTTP.
+
+## 8. Schema v13 — auditoria de edições de metadados em rascunho
+
+### Implementado
+- Criada tabela append-only `catalog_item_metadata_reviews` para edições de matrizes, parâmetros, unidades, métodos e compatibilidades.
+- Cada evento registra tipo/ID, versão, estado, revisor declarado, justificativa, snapshot anterior e posterior e data.
+- Triggers exigem revisor e justificativa no próprio UPDATE, inclusive quando a alteração é feita diretamente no SQLite.
+- Edição de metadados fica restrita a registros em `draft`; itens sob revisão, aprovados, suspensos ou obsoletos não podem ser editados.
+- Triggers bloqueiam UPDATE/DELETE do histórico.
+- Após cada edição, o contexto de autoria é limpo no registro corrente, obrigando uma nova justificativa para a próxima edição.
+- Serviços de domínio validam campos permitidos e estado do registro.
+- Interface Streamlit oferece edição de rascunhos e consulta dos históricos de metadados para itens e compatibilidades.
+
+### Testes
+- Migração v11→v12 e v12→v13.
+- Bloqueio de raízes com versão maior que 1 sem predecessor.
+- Preservação de predecessor, sucessor e vínculo laboratorial antigo.
+- Bloqueio de alteração de linhagem.
+- Edição de metadados com snapshots anterior/posterior.
+- Rejeição de edição direta sem contexto de autoria e de alterações fora de rascunho.
+- Imutabilidade de histórico por UPDATE/DELETE.
+- Backup/restauração com schema v13 e integridade referencial.
+
+### Limites e interpretação
+- `reviewer_label` é autodeclarado; sem autenticação, não prova a identidade da pessoa.
+- A trilha registra a declaração e o conteúdo antes/depois; não é assinatura digital nem log externo inviolável contra administrador com acesso ao arquivo do banco.
+- Dados agronômicos reais e recomendações continuam bloqueados.
+- O CI exato do HEAD final desta sequência deve concluir com sucesso antes de considerar v12/v13 validados.
