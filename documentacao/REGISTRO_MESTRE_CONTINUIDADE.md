@@ -527,3 +527,14 @@ Não ativar tabelas de interpretação de fertilidade nem doses operacionais sem
 3. Criar interface de gestão do catálogo e revisão de fontes com distinção clara entre declaração do revisor e identidade autenticada.
 4. Adicionar testes de imutabilidade/versionamento de normalizações e regras de conversão.
 5. Só depois iniciar validação científica regional de matrizes, parâmetros, métodos e referências.
+
+
+## 19. Interface inicial de gestão do catálogo técnico
+
+Em 24/12/2026 foi adicionada à interface Streamlit a página **Catálogo técnico**, separada em quatro áreas:
+- Fontes técnicas: cadastro bibliográfico/normativo, estado inicial não verificado, revisão com revisor e justificativa e consulta ao histórico append-only.
+- Matrizes, parâmetros e unidades: cadastro controlado em rascunho e listagem. A interface bloqueia aprovação até existir trilha própria de revisão auditável.
+- Métodos analíticos: cadastro em rascunho condicionado à existência de fonte verificada. Aprovação permanece bloqueada enquanto a revisão específica não registrar revisor e justificativa.
+- Compatibilidades: cadastro em rascunho somente quando os itens relacionados já estiverem aprovados; revisão com identificação do revisor, respeitando as validações do serviço.
+
+Nenhum item agronômico real foi pré-carregado. Nenhuma dose, fórmula ou interpretação foi habilitada. A página ainda não substitui autenticação, controle de permissões ou validação técnica independente. Próxima evolução: criar trilha append-only para revisão de matrizes, parâmetros, unidades e métodos, com revisor, justificativa e versionamento; ampliar revisão de compatibilidade para justificativa obrigatória e histórico próprio.
