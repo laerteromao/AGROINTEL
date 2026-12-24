@@ -1,77 +1,35 @@
-# AGROINTEL Soil
+# AGROINTEL Soil — núcleo MVP
 
-**AGROINTEL — Inteligência Agronômica Aplicada**  
-Primeiro produto: **AGROINTEL Soil**.
+**Estado:** MVP técnico em desenvolvimento. Não utilizar com dados reais nem emitir recomendações agronômicas.
 
-O AGROINTEL Soil é um projeto em desenvolvimento para apoiar a organização de informações de propriedades, talhões e amostragens de solo, com evolução planejada para interpretação técnica e apoio à decisão agronômica.
+## Implementado
+- Interface Streamlit modular em app_novo.py.
+- SQLite separado em data/agrointel_mvp.db (configurável por AGROINTEL_DATA_DIR).
+- Migração inicial por PRAGMA user_version; FK em todas as conexões; restrições e índices.
+- Cadastros de propriedades, talhões e amostras; amostras multi-talhão.
+- Preservação de valores ausentes; validações básicas; auditoria de criação.
+- Verificação de integridade e backup por API SQLite.
+- Testes automatizados iniciais.
 
-## Situação atual
+## Ainda não implementado
+Autenticação, autorização, isolamento multi-organização completo, importação/retificação de laudos, catálogo validado de matriz/parâmetro/método/unidade, motor de cálculo, referências regionais aprovadas, diagnósticos, recomendações, operações, criptografia, LGPD operacional e restauração testada.
 
-O repositório contém protótipos iniciais em Python e Streamlit. Eles demonstram cadastros básicos e não representam uma versão pronta para uso profissional ou para armazenamento de dados reais.
-
-A auditoria independente identificou requisitos importantes ainda pendentes, incluindo controles de integridade, versionamento de laudos e resultados, rastreabilidade, segurança, testes e validação agronômica.
-
-**Não utilize os protótipos para emitir recomendações agronômicas nem como banco de dados de produção.**
-
-## Tecnologias do protótipo
-
-- Python
-- Streamlit
-- SQLite
-- pandas
-
-## Preparação do ambiente
-
-Recomenda-se utilizar uma versão recente do Python 3.
-
-Crie e ative um ambiente virtual na pasta do projeto.
-
-No Windows (PowerShell):
-
+## Instalação (Windows)
 ```powershell
-python -m venv .venv
+py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+streamlit run app_novo.py
 ```
 
-Instale as dependências:
-
-```powershell
-python -m pip install -r requirements.txt
+## Testes
+```python -m unittest discover -s tests -v
 ```
 
-## Executar o protótipo
+O banco legado agrointel.db não é aberto nem alterado por este novo aplicativo. Para escolher outro diretório de dados, defina AGROINTEL_DATA_DIR antes de executar.
 
-A versão de interface mais recente entre os arquivos iniciais é `app.py`.
+## Arquitetura
+app_novo.py (interface) → src/agrointel/services.py (regras de aplicação) → src/agrointel/database.py (persistência) → SQLite.
 
-```powershell
-streamlit run app.py
-```
-
-O protótipo utiliza SQLite e pode criar um arquivo de banco de dados local ao ser executado. Arquivos de banco de dados são ignorados pelo Git e não devem ser enviados ao repositório.
-
-## Estrutura atual
-
-- `app.py`: protótipo de interface e cadastros.
-- `app_v02.py`: versão anterior do protótipo.
-- `app_inicial.py`: primeira versão demonstrativa.
-- `ARQUITETURA_AGROINTEL_SOIL_v1.md` e `ARQUITETURA_AGROINTEL_SOIL_v1.1.md`: documentos de arquitetura.
-- `AGROINTEL_SOIL_ESPECIFICACAO_TECNICA_v0.1.md`: minuta inicial da especificação técnica.
-- `documentacao/`: documentação e protocolo de auditoria.
-
-## Princípios do projeto
-
-- Apoio à decisão, sem substituir a avaliação do profissional habilitado.
-- Preservação dos dados originais e rastreabilidade das alterações.
-- Separação entre cálculos determinísticos e recursos opcionais de IA.
-- Validação das referências agronômicas antes de qualquer uso operacional.
-- Desenvolvimento incremental, com testes e auditoria.
-
-## Dados e segurança
-
-Não inclua neste repositório dados pessoais, dados de clientes, laudos identificáveis, credenciais ou bancos de dados operacionais. O arquivo SQLite utilizado localmente deve permanecer fora do controle de versão.
-
-O arquivo `.gitignore` contém regras para evitar o envio acidental desses arquivos, mas não remove arquivos que já estejam rastreados pelo Git.
-
-## Aviso
-
-Este software está em fase de prototipagem e pesquisa. Não é um sistema validado para uso comercial, emissão de laudos ou prescrição de manejo.
+Não disponibilize em rede pública. Não insira dados reais nesta versão. Antes de uso operacional, implementar e auditar controles de acesso, proteção de dados, backups externos/restauração e trilha de auditoria. Nenhuma fórmula ou dose está habilitada.

@@ -1,0 +1,79 @@
+"""SQLite local com caminho estável, chaves estrangeiras e migrações."""
+import os
+import sqlite3
+from pathlib import Path
+from contextlib import contextmanager
+
+ROOT = Path(__file__).resolve().parents[2]
+DB_NAME = "agrointel_mvp.db"
+SCHEMA_VERSION = 1
+
+def database_path():
+    raw = os.environ.get("AGROINTEL_DATA_DIR")
+    folder = Path(raw).expanduser().resolve() if raw else ROOT / "data"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / DB_NAME
+
+def connect():
+    db = sqlite3.connect(database_path(), timeout=15)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys=ON")
+    db.execute("PRAGMA busy_timeout=15000")
+    db.execute("PRAGMA journal_mode=WAL")
+    return db
+
+@contextmanager
+def transaction():
+    db = connect()
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
+
+def initialize_database():
+    path = database_path()
+    with transaction() as db:
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version > SCHEMA_VERSION:
+            raise RuntimeError("A versão do banco é superior à suportada pelo aplicativo.")
+        if version < 1:
+            db.executescript(SCHEMA_V1)
+            db.execute("PRAGMA user_version=1")
+    return path
+
+SCHEMA_V1 = """
+CREATE TABLE organizations(id TEXT PRIMARY KEY, name TEXT NOT NULL CHECK(length(trim(name))>0), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE clients(id TEXT PRIMARY KEY, organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT, name TEXT NOT NULL CHECK(length(trim(name))>0), phone TEXT, email TEXT, status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive','archived')), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE properties(id TEXT PRIMARY KEY, organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT, client_id TEXT REFERENCES clients(id) ON DELETE RESTRICT, name TEXT NOT NULL CHECK(length(trim(name))>0), municipality TEXT, state TEXT, total_area_ha REAL CHECK(total_area_ha IS NULL OR total_area_ha>0), status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive','archived')), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE fields(id TEXT PRIMARY KEY, organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT, property_id TEXT NOT NULL REFERENCES properties(id) ON DELETE RESTRICT, code TEXT NOT NULL CHECK(length(trim(code))>0), name TEXT, area_ha REAL CHECK(area_ha IS NULL OR area_ha>0), previous_crop TEXT, cultivation_system TEXT, status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive','archived')), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(property_id,code));
+CREATE TABLE seasons(id TEXT PRIMARY KEY, organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT, name TEXT NOT NULL CHECK(length(trim(name))>0), start_date TEXT, end_date TEXT, CHECK(start_date IS NULL OR end_date IS NULL OR end_date>=start_date));
+CREATE TABLE samples(id TEXT PRIMARY KEY, organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT, sample_code TEXT NOT NULL CHECK(length(trim(sample_code))>0), collected_at TEXT, depth_top_cm REAL, depth_bottom_cm REAL, purpose TEXT, sampling_strategy TEXT, subsample_count INTEGER CHECK(subsample_count IS NULL OR subsample_count>0), location_status TEXT NOT NULL DEFAULT 'unknown' CHECK(location_status IN ('known','partial','unknown')), representativeness_status TEXT NOT NULL DEFAULT 'not_assessed' CHECK(representativeness_status IN ('not_assessed','under_review','accepted_with_notes','rejected_for_use')), notes TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, CHECK(depth_top_cm IS NULL OR depth_bottom_cm IS NULL OR depth_bottom_cm>depth_top_cm), UNIQUE(organization_id,sample_code));
+CREATE TABLE sample_territory_links(id TEXT PRIMARY KEY, sample_id TEXT NOT NULL REFERENCES samples(id) ON DELETE RESTRICT, field_id TEXT REFERENCES fields(id) ON DELETE RESTRICT, independent_area_name TEXT, coverage_description TEXT, CHECK((field_id IS NOT NULL AND independent_area_name IS NULL) OR (field_id IS NULL AND independent_area_name IS NOT NULL)));
+CREATE TABLE laboratories(id TEXT PRIMARY KEY, organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT, name TEXT NOT NULL CHECK(length(trim(name))>0), status TEXT NOT NULL DEFAULT 'active');
+CREATE TABLE reports(id TEXT PRIMARY KEY, organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT, laboratory_id TEXT REFERENCES laboratories(id) ON DELETE RESTRICT, report_code TEXT NOT NULL CHECK(length(trim(report_code))>0), issued_at TEXT, received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, status TEXT NOT NULL DEFAULT 'pending_review' CHECK(status IN ('pending_review','accepted','rejected','superseded')), notes TEXT, UNIQUE(organization_id,report_code));
+CREATE TABLE report_samples(report_id TEXT NOT NULL REFERENCES reports(id) ON DELETE RESTRICT, sample_id TEXT NOT NULL REFERENCES samples(id) ON DELETE RESTRICT, laboratory_sample_label TEXT, link_status TEXT NOT NULL DEFAULT 'pending' CHECK(link_status IN ('pending','confirmed','rejected')), PRIMARY KEY(report_id,sample_id));
+CREATE TABLE lab_results(id TEXT PRIMARY KEY, report_id TEXT NOT NULL REFERENCES reports(id) ON DELETE RESTRICT, sample_id TEXT REFERENCES samples(id) ON DELETE RESTRICT, original_parameter_label TEXT NOT NULL, original_value_text TEXT NOT NULL, original_unit_text TEXT, parameter_code TEXT, method_code TEXT, normalized_value REAL, normalized_unit TEXT, quality_status TEXT NOT NULL DEFAULT 'unreviewed' CHECK(quality_status IN ('unreviewed','accepted','accepted_with_warning','restricted','rejected_for_use')), notes TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE audit_events(id TEXT PRIMARY KEY, organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, action TEXT NOT NULL, reason TEXT, occurred_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX idx_properties_org ON properties(organization_id);
+CREATE INDEX idx_fields_property ON fields(property_id);
+CREATE INDEX idx_samples_org ON samples(organization_id);
+CREATE INDEX idx_reports_org ON reports(organization_id);
+CREATE INDEX idx_results_report ON lab_results(report_id);
+CREATE INDEX idx_results_sample ON lab_results(sample_id);
+"""
+
+def integrity_report():
+    with transaction() as db:
+        return {"integrity": db.execute("PRAGMA integrity_check").fetchone()[0], "foreign_key_violations": [tuple(x) for x in db.execute("PRAGMA foreign_key_check")], "schema_version": db.execute("PRAGMA user_version").fetchone()[0], "database": str(database_path())}
+
+def backup_database(destination):
+    target = Path(destination).expanduser().resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    source = connect()
+    try:
+        with sqlite3.connect(target) as dest:
+            source.backup(dest)
+    finally:
+        source.close()
+    return target
