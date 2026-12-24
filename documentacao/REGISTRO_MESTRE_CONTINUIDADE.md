@@ -840,3 +840,21 @@ PR #4 permanece draft, sem merge. Nenhuma branch protegida foi alterada. Nenhum 
 - Commit final validado `9bab4c319d6055b2706a8d6d3c49ee28bd8fd2f0`: **66 testes aprovados**, compilação, AppTest, smoke test headless e backup/restauração aprovados.  
   [CI push 51660509574](https://github.com/laerteromao/AGROINTEL/actions/runs/51660509574).
 - Validação do PR #4 no mesmo commit também aprovada: [CI pull request 51660517573](https://github.com/laerteromao/AGROINTEL/actions/runs/51660517573).
+
+
+---
+
+## 29. Fechamento da validação documental
+
+**Data:** 24/12/2026  
+**Commit documental:** 859a9c535448b28b356a2802d49e577acef03d80
+
+- CI do commit documental concluiu com sucesso: **66 testes**, compilação, AppTest da tela de catálogo, smoke test Streamlit e backup/restauração v13.
+- [CI push 51660660223](https://github.com/laerteromao/AGROINTEL/actions/runs/51660660223).
+- [CI pull request 51660670114](https://github.com/laerteromao/AGROINTEL/actions/runs/51660670114).
+- PR #4 continua aberto e draft, sem merge.
+- main permanece em ff0fc31af838943eebc31e556c368cc242681dc9.
+- laboratorio-mvp permanece em a07f7a5307ac30d0c0081db84c6f5380e767b805.
+- Branch de trabalho: catalogo-auditoria-mvp; nenhuma alteração foi aplicada às duas branches preservadas.
+
+**Conclusão da etapa:** versionamento v12, auditoria de metadados/fontes v13, dependências, exportação JSON e interface de sucessão estão implementados e cobertos por CI. A validação científica regional, a autenticação e o uso operacional continuam fora do escopo desta etapa.
