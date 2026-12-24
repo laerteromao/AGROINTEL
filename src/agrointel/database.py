@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -72,6 +72,9 @@ def initialize_database():
             version = 11
         if version < 12:
             _run_migration(db, SCHEMA_V12, 12)
+            version = 12
+        if version < 13:
+            _run_migration(db, SCHEMA_V13, 13)
     return path
 
 SCHEMA_V1 = """
@@ -767,4 +770,131 @@ BEGIN SELECT RAISE(ABORT,'method version lineage is immutable'); END;
 CREATE TRIGGER trg_compatibility_lineage_immutable BEFORE UPDATE OF supersedes_id,version_number ON analytical_compatibilities
 WHEN NEW.supersedes_id IS NOT OLD.supersedes_id OR NEW.version_number<>OLD.version_number
 BEGIN SELECT RAISE(ABORT,'compatibility version lineage is immutable'); END;
+"""
+
+
+SCHEMA_V13 = """
+-- Histórico append-only das alterações de metadados em rascunhos do catálogo.
+CREATE TABLE catalog_item_metadata_reviews(
+ id TEXT PRIMARY KEY,
+ entity_type TEXT NOT NULL CHECK(entity_type IN (
+   'matrices','parameters','measurement_units','analytical_methods','analytical_compatibilities'
+ )),
+ entity_id TEXT NOT NULL,
+ version_number INTEGER NOT NULL CHECK(version_number>0),
+ status_at_change TEXT NOT NULL,
+ reviewer_label TEXT NOT NULL CHECK(length(trim(reviewer_label))>0),
+ reason TEXT NOT NULL CHECK(length(trim(reason))>0),
+ before_json TEXT NOT NULL,
+ after_json TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_catalog_metadata_reviews_entity
+ ON catalog_item_metadata_reviews(entity_type,entity_id,created_at);
+CREATE TRIGGER trg_catalog_metadata_reviews_no_update
+BEFORE UPDATE ON catalog_item_metadata_reviews
+BEGIN SELECT RAISE(ABORT,'catalog metadata history is immutable'); END;
+CREATE TRIGGER trg_catalog_metadata_reviews_no_delete
+BEFORE DELETE ON catalog_item_metadata_reviews
+BEGIN SELECT RAISE(ABORT,'catalog metadata history is immutable'); END;
+
+CREATE TRIGGER trg_matrix_metadata_edit_guard
+BEFORE UPDATE OF code,name,description ON matrices
+WHEN OLD.code<>NEW.code OR OLD.name<>NEW.name OR COALESCE(OLD.description,'')<>COALESCE(NEW.description,'')
+BEGIN
+ SELECT CASE WHEN OLD.status<>'draft' OR NEW.status<>'draft'
+   THEN RAISE(ABORT,'catalog metadata can only be edited while draft') END;
+ SELECT CASE WHEN NEW.reviewer_label IS NULL OR length(trim(NEW.reviewer_label))=0
+   OR NEW.review_reason IS NULL OR length(trim(NEW.review_reason))=0
+   THEN RAISE(ABORT,'catalog metadata edit requires reviewer and reason') END;
+END;
+CREATE TRIGGER trg_matrix_metadata_edit_history
+AFTER UPDATE OF code,name,description ON matrices
+WHEN OLD.code<>NEW.code OR OLD.name<>NEW.name OR COALESCE(OLD.description,'')<>COALESCE(NEW.description,'')
+BEGIN
+ INSERT INTO catalog_item_metadata_reviews(id,entity_type,entity_id,version_number,status_at_change,reviewer_label,reason,before_json,after_json)
+ VALUES(lower(hex(randomblob(16))),'matrices',NEW.id,NEW.version_number,NEW.status,NEW.reviewer_label,NEW.review_reason,
+ json_object('code',OLD.code,'name',OLD.name,'description',OLD.description),
+ json_object('code',NEW.code,'name',NEW.name,'description',NEW.description));
+END;
+
+CREATE TRIGGER trg_parameter_metadata_edit_guard
+BEFORE UPDATE OF code,preferred_name,dimension,description ON parameters
+WHEN OLD.code<>NEW.code OR OLD.preferred_name<>NEW.preferred_name OR COALESCE(OLD.dimension,'')<>COALESCE(NEW.dimension,'') OR COALESCE(OLD.description,'')<>COALESCE(NEW.description,'')
+BEGIN
+ SELECT CASE WHEN OLD.status<>'draft' OR NEW.status<>'draft'
+   THEN RAISE(ABORT,'catalog metadata can only be edited while draft') END;
+ SELECT CASE WHEN NEW.reviewer_label IS NULL OR length(trim(NEW.reviewer_label))=0
+   OR NEW.review_reason IS NULL OR length(trim(NEW.review_reason))=0
+   THEN RAISE(ABORT,'catalog metadata edit requires reviewer and reason') END;
+END;
+CREATE TRIGGER trg_parameter_metadata_edit_history
+AFTER UPDATE OF code,preferred_name,dimension,description ON parameters
+WHEN OLD.code<>NEW.code OR OLD.preferred_name<>NEW.preferred_name OR COALESCE(OLD.dimension,'')<>COALESCE(NEW.dimension,'') OR COALESCE(OLD.description,'')<>COALESCE(NEW.description,'')
+BEGIN
+ INSERT INTO catalog_item_metadata_reviews(id,entity_type,entity_id,version_number,status_at_change,reviewer_label,reason,before_json,after_json)
+ VALUES(lower(hex(randomblob(16))),'parameters',NEW.id,NEW.version_number,NEW.status,NEW.reviewer_label,NEW.review_reason,
+ json_object('code',OLD.code,'preferred_name',OLD.preferred_name,'dimension',OLD.dimension,'description',OLD.description),
+ json_object('code',NEW.code,'preferred_name',NEW.preferred_name,'dimension',NEW.dimension,'description',NEW.description));
+END;
+
+CREATE TRIGGER trg_unit_metadata_edit_guard
+BEFORE UPDATE OF code,symbol,name,dimension,definition ON measurement_units
+WHEN OLD.code<>NEW.code OR OLD.symbol<>NEW.symbol OR OLD.name<>NEW.name OR COALESCE(OLD.dimension,'')<>COALESCE(NEW.dimension,'') OR COALESCE(OLD.definition,'')<>COALESCE(NEW.definition,'')
+BEGIN
+ SELECT CASE WHEN OLD.status<>'draft' OR NEW.status<>'draft'
+   THEN RAISE(ABORT,'catalog metadata can only be edited while draft') END;
+ SELECT CASE WHEN NEW.reviewer_label IS NULL OR length(trim(NEW.reviewer_label))=0
+   OR NEW.review_reason IS NULL OR length(trim(NEW.review_reason))=0
+   THEN RAISE(ABORT,'catalog metadata edit requires reviewer and reason') END;
+END;
+CREATE TRIGGER trg_unit_metadata_edit_history
+AFTER UPDATE OF code,symbol,name,dimension,definition ON measurement_units
+WHEN OLD.code<>NEW.code OR OLD.symbol<>NEW.symbol OR OLD.name<>NEW.name OR COALESCE(OLD.dimension,'')<>COALESCE(NEW.dimension,'') OR COALESCE(OLD.definition,'')<>COALESCE(NEW.definition,'')
+BEGIN
+ INSERT INTO catalog_item_metadata_reviews(id,entity_type,entity_id,version_number,status_at_change,reviewer_label,reason,before_json,after_json)
+ VALUES(lower(hex(randomblob(16))),'measurement_units',NEW.id,NEW.version_number,NEW.status,NEW.reviewer_label,NEW.review_reason,
+ json_object('code',OLD.code,'symbol',OLD.symbol,'name',OLD.name,'dimension',OLD.dimension,'definition',OLD.definition),
+ json_object('code',NEW.code,'symbol',NEW.symbol,'name',NEW.name,'dimension',NEW.dimension,'definition',NEW.definition));
+END;
+
+CREATE TRIGGER trg_method_metadata_edit_guard
+BEFORE UPDATE OF code,name,description,source_id,version_label,limitations ON analytical_methods
+WHEN OLD.code<>NEW.code OR OLD.name<>NEW.name OR COALESCE(OLD.description,'')<>COALESCE(NEW.description,'') OR OLD.source_id IS NOT NEW.source_id OR COALESCE(OLD.version_label,'')<>COALESCE(NEW.version_label,'') OR COALESCE(OLD.limitations,'')<>COALESCE(NEW.limitations,'')
+BEGIN
+ SELECT CASE WHEN OLD.status<>'draft' OR NEW.status<>'draft'
+   THEN RAISE(ABORT,'catalog metadata can only be edited while draft') END;
+ SELECT CASE WHEN NEW.reviewer_label IS NULL OR length(trim(NEW.reviewer_label))=0
+   OR NEW.review_reason IS NULL OR length(trim(NEW.review_reason))=0
+   THEN RAISE(ABORT,'catalog metadata edit requires reviewer and reason') END;
+END;
+CREATE TRIGGER trg_method_metadata_edit_history
+AFTER UPDATE OF code,name,description,source_id,version_label,limitations ON analytical_methods
+WHEN OLD.code<>NEW.code OR OLD.name<>NEW.name OR COALESCE(OLD.description,'')<>COALESCE(NEW.description,'') OR OLD.source_id IS NOT NEW.source_id OR COALESCE(OLD.version_label,'')<>COALESCE(NEW.version_label,'') OR COALESCE(OLD.limitations,'')<>COALESCE(NEW.limitations,'')
+BEGIN
+ INSERT INTO catalog_item_metadata_reviews(id,entity_type,entity_id,version_number,status_at_change,reviewer_label,reason,before_json,after_json)
+ VALUES(lower(hex(randomblob(16))),'analytical_methods',NEW.id,NEW.version_number,NEW.status,NEW.reviewer_label,NEW.review_reason,
+ json_object('code',OLD.code,'name',OLD.name,'description',OLD.description,'source_id',OLD.source_id,'version_label',OLD.version_label,'limitations',OLD.limitations),
+ json_object('code',NEW.code,'name',NEW.name,'description',NEW.description,'source_id',NEW.source_id,'version_label',NEW.version_label,'limitations',NEW.limitations));
+END;
+
+CREATE TRIGGER trg_compatibility_metadata_edit_guard
+BEFORE UPDATE OF matrix_id,parameter_id,method_id,input_unit_id,normalized_unit_id,source_id,conditions,limitations,valid_from,valid_until ON analytical_compatibilities
+WHEN OLD.matrix_id<>NEW.matrix_id OR OLD.parameter_id<>NEW.parameter_id OR OLD.method_id<>NEW.method_id OR OLD.input_unit_id<>NEW.input_unit_id OR OLD.normalized_unit_id IS NOT NEW.normalized_unit_id OR OLD.source_id IS NOT NEW.source_id OR COALESCE(OLD.conditions,'')<>COALESCE(NEW.conditions,'') OR COALESCE(OLD.limitations,'')<>COALESCE(NEW.limitations,'') OR COALESCE(OLD.valid_from,'')<>COALESCE(NEW.valid_from,'') OR COALESCE(OLD.valid_until,'')<>COALESCE(NEW.valid_until,'')
+BEGIN
+ SELECT CASE WHEN OLD.status<>'draft' OR NEW.status<>'draft'
+   THEN RAISE(ABORT,'compatibility metadata can only be edited while draft') END;
+ SELECT CASE WHEN NEW.reviewer_label IS NULL OR length(trim(NEW.reviewer_label))=0
+   OR NEW.review_reason IS NULL OR length(trim(NEW.review_reason))=0
+   THEN RAISE(ABORT,'catalog metadata edit requires reviewer and reason') END;
+END;
+CREATE TRIGGER trg_compatibility_metadata_edit_history
+AFTER UPDATE OF matrix_id,parameter_id,method_id,input_unit_id,normalized_unit_id,source_id,conditions,limitations,valid_from,valid_until ON analytical_compatibilities
+WHEN OLD.matrix_id<>NEW.matrix_id OR OLD.parameter_id<>NEW.parameter_id OR OLD.method_id<>NEW.method_id OR OLD.input_unit_id<>NEW.input_unit_id OR OLD.normalized_unit_id IS NOT NEW.normalized_unit_id OR OLD.source_id IS NOT NEW.source_id OR COALESCE(OLD.conditions,'')<>COALESCE(NEW.conditions,'') OR COALESCE(OLD.limitations,'')<>COALESCE(NEW.limitations,'') OR COALESCE(OLD.valid_from,'')<>COALESCE(NEW.valid_from,'') OR COALESCE(OLD.valid_until,'')<>COALESCE(NEW.valid_until,'')
+BEGIN
+ INSERT INTO catalog_item_metadata_reviews(id,entity_type,entity_id,version_number,status_at_change,reviewer_label,reason,before_json,after_json)
+ VALUES(lower(hex(randomblob(16))),'analytical_compatibilities',NEW.id,NEW.version_number,NEW.status,NEW.reviewer_label,NEW.review_reason,
+ json_object('matrix_id',OLD.matrix_id,'parameter_id',OLD.parameter_id,'method_id',OLD.method_id,'input_unit_id',OLD.input_unit_id,'normalized_unit_id',OLD.normalized_unit_id,'source_id',OLD.source_id,'conditions',OLD.conditions,'limitations',OLD.limitations,'valid_from',OLD.valid_from,'valid_until',OLD.valid_until),
+ json_object('matrix_id',NEW.matrix_id,'parameter_id',NEW.parameter_id,'method_id',NEW.method_id,'input_unit_id',NEW.input_unit_id,'normalized_unit_id',NEW.normalized_unit_id,'source_id',NEW.source_id,'conditions',NEW.conditions,'limitations',NEW.limitations,'valid_from',NEW.valid_from,'valid_until',NEW.valid_until));
+END;
 """
