@@ -122,6 +122,9 @@ class DatabaseTests(unittest.TestCase):
   self.assertEqual(len(rows),2)
   self.assertEqual({row["verification_status"] for row in rows},{"under_review","verified"})
   self.assertEqual({row["reviewer_label"] for row in rows},{"Revisor A","Revisor B"})
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE technical_sources SET reviewer_label='Outro',review_reason='Sobrescrever revisão' WHERE id=?",(source,))
   self.assertTrue(all(row["snapshot_json"] for row in rows))
   with self.assertRaises(Exception):
    with transaction() as db:
@@ -177,6 +180,9 @@ class DatabaseTests(unittest.TestCase):
   review_analytical_compatibility(compatibility,True,"Revisor teste","Compatibilidade técnica conferida no teste")
   with transaction() as db:
    self.assertEqual(db.execute("SELECT status FROM analytical_compatibilities WHERE id=?",(compatibility,)).fetchone()[0],"approved")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE analytical_compatibilities SET reviewer_label='Outro',review_reason='Sobrescrever decisão' WHERE id=?",(compatibility,))
   with self.assertRaises(ValueError):
    review_analytical_compatibility(compatibility,True,"Outro revisor","Tentativa de sobrescrever decisão final")
   with self.assertRaises(Exception):
@@ -317,6 +323,9 @@ class DatabaseTests(unittest.TestCase):
    with transaction() as db:
     db.execute("INSERT INTO matrices(id,code,name,version_number) VALUES('root-v2','MAT-ROOT-V2','Raiz inválida',2)")
   set_catalog_item_status("matrices",original,"approved","Revisor A","Matriz fictícia revisada para teste")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE matrices SET reviewer_label='Outro',review_reason='Sobrescrever autoria' WHERE id=?",(original,))
   with self.assertRaises(Exception):
    with transaction() as db:
     db.execute("UPDATE matrices SET status='draft',reviewer_label='Revisor',review_reason='Reabrir rascunho' WHERE id=?",(original,))
