@@ -869,7 +869,7 @@ PR #4 permanece draft, sem merge. Nenhuma branch protegida foi alterada. Nenhum 
 
 ### Implementação
 - Migração v13→v14: tabelas `users` e `auth_events`, índice de conta administradora única e triggers de imutabilidade/proteção do último administrador.
-- Novo módulo `src/agrointel/auth.py`: PBKDF2-HMAC-SHA256 com salt aleatório, 310.000 iterações, validação de senha, login, bloqueio de tentativas, troca de senha, criação/desativação de contas e consulta de eventos.
+- Novo módulo `src/agrointel/auth.py`: PBKDF2-HMAC-SHA256 com salt aleatório, 600.000 iterações, validação de senha, login, bloqueio de tentativas, troca de senha, criação/desativação de contas e consulta de eventos.
 - Primeira execução exige criação de administrador; sem senha padrão.
 - Sessão da interface expira após 30 minutos sem atividade observada.
 - Perfis: administrador, responsável técnico, consultor, auxiliar de campo e operador de dados.
