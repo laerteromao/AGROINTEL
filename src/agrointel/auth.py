@@ -109,7 +109,8 @@ def authenticate(username, password):
         row = db.execute(
             "SELECT * FROM users WHERE username=? COLLATE NOCASE", (username_key,)
         ).fetchone()
-        valid = bool(row and _verify_password(password or "", row["password_hash"]))
+        dummy_hash = _hash_password("DummyAccountPassword2026")
+        valid = _verify_password(password or "", row["password_hash"] if row else dummy_hash)
         if not row or not valid or row["status"] != "active":
             _event(db, row["id"] if row else None, username_key, "login_failed", "Credenciais inválidas ou conta inativa.")
             return None, "Usuário ou senha inválidos, ou conta desativada."
@@ -131,6 +132,19 @@ def list_users():
     with transaction() as db:
         return db.execute(
             "SELECT id,username,display_name,role,status,created_at,last_login_at FROM users ORDER BY created_at,username"
+        ).fetchall()
+
+
+def list_auth_events(limit=100):
+    if not isinstance(limit, int) or limit < 1 or limit > 500:
+        raise ValueError("O limite deve estar entre 1 e 500 eventos.")
+    with transaction() as db:
+        return db.execute(
+            """SELECT e.id,e.username_key,e.event_type,e.details,e.occurred_at,
+                      u.display_name AS account_name
+               FROM auth_events e LEFT JOIN users u ON u.id=e.user_id
+               ORDER BY e.occurred_at DESC,e.id DESC LIMIT ?""",
+            (limit,),
         ).fetchall()
 
 
