@@ -749,3 +749,44 @@ Estados legados `approved`, `suspended` e `obsolete` de matrizes, parâmetros, u
 
 ### Limites mantidos
 Nenhum dado agronômico real, matriz, parâmetro, unidade, método ou compatibilidade foi aprovado por esta etapa. Recomendações e interpretações permanecem desabilitadas. A identificação de revisor ainda é textual e não autenticada.
+
+
+---
+
+## 26. Auditoria de fontes, dependências aprovadas e exportação JSON
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`
+
+### Fontes técnicas
+- A alteração de `verification_status` agora exige revisor e justificativa no banco.
+- Trigger gera evento em `technical_source_reviews` com snapshot JSON dos metadados da fonte.
+- Metadados da fonte ficam bloqueados depois que a revisão começa; correções exigem novo registro.
+- Fontes revisadas não podem retornar a `unverified`.
+- O contexto de revisão é limpo após o evento; alterações isoladas de revisor/justificativa são bloqueadas.
+- Registros de revisão anteriores ao v13 recebem `snapshot_json='{}'` quando o conteúdo anterior não foi preservado. Não foi fabricado snapshot retroativo.
+
+### Dependências técnicas
+- Fontes verificadas não podem ser rebaixadas enquanto métodos, compatibilidades ou regras de conversão aprovadas dependerem delas.
+- Matrizes, parâmetros, métodos e unidades aprovados não podem ser suspensos enquanto houver compatibilidades aprovadas dependentes.
+- Unidades também são protegidas contra suspensão enquanto regras de conversão aprovadas as utilizarem.
+- A sequência operacional exige suspender a dependência aprovada antes de suspender o item/fonte de origem.
+- Compatibilidades aprovadas podem ser suspensas com justificativa; a reativação passa por uma nova versão, sem regravar a decisão anterior.
+
+### Proteção de autoria e exportação
+- Contextos de autoria não podem ser reescritos isoladamente depois de um evento.
+- Criada exportação JSON consolidada de revisões de fontes, estados de itens, compatibilidades e metadados.
+- Interface inclui controle de suspensão de compatibilidade e download da trilha de auditoria.
+- Criado `tests/test_streamlit_app.py` com AppTest para renderizar a tela de catálogo, formulários de versionamento, suspensão e exportação.
+
+### Validação
+- CI do commit `9f539452`: 65 testes aprovados, AppTest de catálogo, compilação, smoke test headless e backup/restauração com schema v13 aprovados.  
+  [Execução 51659514236](https://github.com/laerteromao/AGROINTEL/actions/runs/51659514236).
+- A atualização de `st.dataframe` para `width="stretch"` e a versão mínima do Streamlit para 1.50 foram adicionadas depois. CI do HEAD `1da3b5a4217b8e350bf5ef749d068bee35ef98a6` está em andamento:
+  [Execução 51659593503](https://github.com/laerteromao/AGROINTEL/actions/runs/51659593503).
+
+### Estado de revisão
+- PR #4 permanece draft, aberto e sem merge, com base em `laboratorio-mvp`.
+- `main` e `laboratorio-mvp` permanecem preservadas.
+- PR #3 e PR #2 permanecem abertos e draft.
+- Nenhum dado agronômico real foi inserido; interpretação, cálculo e recomendação continuam bloqueados.
