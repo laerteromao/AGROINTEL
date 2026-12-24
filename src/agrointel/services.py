@@ -391,8 +391,8 @@ def create_analytical_compatibility_version(compatibility_id, reviewer_label,
         ).fetchone()
         if not row:
             raise ValueError("Compatibilidade de origem não encontrada.")
-        if row["status"] not in {"approved", "suspended", "rejected"}:
-            raise ValueError("Somente compatibilidade aprovada, suspensa ou rejeitada pode originar nova versão.")
+        if row["status"] not in {"approved", "suspended"}:
+            raise ValueError("Somente compatibilidade aprovada ou suspensa pode originar nova versão.")
         if db.execute(
             "SELECT 1 FROM analytical_compatibilities WHERE supersedes_id=?",
             (compatibility_id,),
@@ -607,7 +607,7 @@ def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
         if not row: raise ValueError("Compatibilidade analítica não encontrada.")
         if row["status"] not in {"draft","under_review"}:
             raise ValueError("Somente compatibilidades em rascunho ou sob revisão podem receber decisão.")
-        status="approved" if approved else "rejected"
+        status="approved" if approved else "suspended"
         if approved:
             if any(row[k]!="approved" for k in
                    ("matrix_status","parameter_status","method_status","input_status")):
