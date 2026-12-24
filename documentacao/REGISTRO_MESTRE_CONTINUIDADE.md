@@ -927,3 +927,19 @@ PR #4 permanece draft, sem merge. Nenhuma branch protegida foi alterada. Nenhum 
 - Interface permite restaurar backup por upload até 20 MB ou por caminho local completo para pacotes maiores.
 - Testes cobrem adulteração de documentos, caminhos ZIP aninhados e compressão não permitida.
 - CI do HEAD deve validar os novos testes antes do fechamento da etapa.
+
+
+---
+
+## 33. Autoria autenticada e auditoria operacional append-only — schema v16
+
+**Data:** 24/12/2026
+
+- Migração v15→v16 adiciona `audit_events.actor_user_id` como FK para `users.id`.
+- `database.set_current_actor()` e `current_actor_id()` conectam o usuário da sessão às transações SQLite.
+- Todos os 16 pontos de inserção de auditoria em serviços e armazenamento documental registram o ator.
+- Trigger rejeita ator inativo/inexistente; UPDATE e DELETE de eventos operacionais são bloqueados.
+- Registros legados recebem `actor_user_id=NULL`; não há tentativa de inferir quem realizou ações passadas.
+- O rótulo de revisor permanece descritivo; a FK melhora rastreabilidade, mas não equivale a assinatura digital.
+- Testes cobrem autoria em criação de propriedade/documento, nulidade histórica e imutabilidade.
+- **CI do schema v16 ainda pendente.**
