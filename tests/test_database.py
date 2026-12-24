@@ -82,9 +82,9 @@ class DatabaseTests(unittest.TestCase):
    with transaction() as db: db.execute("UPDATE lab_results SET sample_id=NULL WHERE report_id=?",(report,))
   with self.assertRaises(Exception):
    with transaction() as db: db.execute("UPDATE report_samples SET sample_id=? WHERE report_id=?",(other_sample_id,report))
- def test_schema_version_twelve(self):
+ def test_schema_version_thirteen(self):
   with transaction() as db:
-   self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],12)
+   self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],13)
 
  def test_rejected_sample_link_cannot_make_report_accepted(self):
   from agrointel.services import create_report,link_report_sample,review_report_sample,close_report_review,list_reports
@@ -336,5 +336,63 @@ class DatabaseTests(unittest.TestCase):
   self.assertEqual(old_link["compatibility_version"],1)
   with self.assertRaises(ValueError):
    create_analytical_compatibility_version(compatibility,"Revisor C","Duplicação de versão")
+
+ def test_draft_metadata_edits_require_and_preserve_audit(self):
+  import json
+  from agrointel.services import (
+   create_catalog_item,update_catalog_item_metadata,
+   list_catalog_item_metadata_reviews,set_catalog_item_status,
+  )
+  item=create_catalog_item("matrices","MAT-AUDIT","Matriz original",description="Descrição original")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE matrices SET name='Alteração sem trilha' WHERE id=?",(item,))
+  update_catalog_item_metadata(
+   "matrices",item,{"name":"Matriz revisada","description":"Descrição revisada"},
+   "Revisor de metadados","Correção de descrição em rascunho",
+  )
+  history=list_catalog_item_metadata_reviews("matrices",item)
+  self.assertEqual(len(history),1)
+  self.assertEqual(history[0]["reviewer_label"],"Revisor de metadados")
+  self.assertEqual(history[0]["reason"],"Correção de descrição em rascunho")
+  self.assertIn("Matriz original",history[0]["before_json"])
+  self.assertIn("Matriz revisada",history[0]["after_json"])
+  before=json.loads(history[0]["before_json"])
+  after=json.loads(history[0]["after_json"])
+  self.assertEqual(before["name"],"Matriz original")
+  self.assertEqual(after["name"],"Matriz revisada")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE catalog_item_metadata_reviews SET reason='fraude' WHERE id=?",(history[0]["id"],))
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("DELETE FROM catalog_item_metadata_reviews WHERE id=?",(history[0]["id"],))
+  set_catalog_item_status("matrices",item,"under_review","Revisor","Início da revisão")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE matrices SET name='Alteração após rascunho',reviewer_label='Revisor',review_reason='Razão' WHERE id=?",(item,))
+
+ def test_compatibility_draft_metadata_edits_are_audited(self):
+  from agrointel.services import (
+   create_technical_source,create_catalog_item,create_analytical_method,
+   create_analytical_compatibility,update_analytical_compatibility_metadata,
+   list_catalog_item_metadata_reviews,
+  )
+  source=create_technical_source("Fonte fictícia para auditoria")
+  matrix=create_catalog_item("matrices","MAT-COMP-AUD","Matriz")
+  parameter=create_catalog_item("parameters","PAR-COMP-AUD","Parâmetro",dimension="mass_concentration")
+  unit=create_catalog_item("measurement_units","UNIT-COMP-AUD","mg/L",dimension="mass_concentration",unit_name="miligrama por litro")
+  method=create_analytical_method("MET-COMP-AUD","Método",source)
+  compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
+  update_analytical_compatibility_metadata(
+   compatibility,{"conditions":"Condição documentada para teste"},
+   "Revisor compatibilidade","Complemento em rascunho",
+  )
+  history=list_catalog_item_metadata_reviews("analytical_compatibilities",compatibility)
+  self.assertEqual(len(history),1)
+  self.assertIn("Condição documentada",history[0]["after_json"])
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE analytical_compatibilities SET limitations='sem auditoria' WHERE id=?",(compatibility,))
 
 if __name__=="__main__": unittest.main()
