@@ -97,6 +97,33 @@ class AuthenticationTests(unittest.TestCase):
         self.assertIsNone(error)
         self.assertEqual(user["id"], self.admin_id)
 
+    def test_weak_password_is_rejected(self):
+        from agrointel.auth import create_user
+        with self.assertRaises(ValueError):
+            create_user(self.admin_id, "fraco.01", "Conta fraca", "curta1", "data_entry")
+
+    def test_migrates_schema_v13_to_v14(self):
+        import sqlite3
+        from pathlib import Path
+        from agrointel.database import initialize_database
+        legacy_dir = tempfile.TemporaryDirectory(prefix="agrointel-v13-migration-")
+        try:
+            legacy_path = Path(legacy_dir.name) / "agrointel_mvp.db"
+            with sqlite3.connect(legacy_path) as legacy:
+                legacy.execute("PRAGMA user_version=13")
+            with patch.dict(os.environ, {"AGROINTEL_DATA_DIR": legacy_dir.name}):
+                initialize_database()
+                from agrointel.database import transaction
+                with transaction() as db:
+                    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 14)
+                    names = {row[0] for row in db.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    )}
+                    self.assertIn("users", names)
+                    self.assertIn("auth_events", names)
+        finally:
+            legacy_dir.cleanup()
+
     def test_initial_admin_cannot_be_created_twice(self):
         from agrointel.auth import create_initial_admin
         with self.assertRaises(ValueError):
