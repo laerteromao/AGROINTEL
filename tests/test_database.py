@@ -155,6 +155,8 @@ class DatabaseTests(unittest.TestCase):
   method=create_analytical_method("MET-01","Método de ensaio",source)
   compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
   with self.assertRaises(ValueError):
+   create_analytical_compatibility(matrix,parameter,method,unit,source_id=source,version_number=2)
+  with self.assertRaises(ValueError):
    review_analytical_compatibility(compatibility,True,"Revisor teste","Compatibilidade e critérios técnicos conferidos")
   for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
    set_catalog_item_status(table,item,"approved","Revisor teste","Metadados e evidência conferidos")
@@ -289,6 +291,9 @@ class DatabaseTests(unittest.TestCase):
  def test_catalog_item_version_preserves_predecessor_and_lineage(self):
   from agrointel.services import create_catalog_item,set_catalog_item_status,create_catalog_item_version,list_catalog_item_versions
   original=create_catalog_item("matrices","MAT-V1","Matriz versão inicial",description="Descrição inicial")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("INSERT INTO matrices(id,code,name,version_number) VALUES('root-v2','MAT-ROOT-V2','Raiz inválida',2)")
   set_catalog_item_status("matrices",original,"approved","Revisor A","Matriz fictícia revisada para teste")
   successor=create_catalog_item_version(
    "matrices",original,"MAT-V2","Revisor B","Nova versão por alteração controlada",
