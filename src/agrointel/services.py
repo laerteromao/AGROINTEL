@@ -277,6 +277,8 @@ def set_catalog_item_status(table, item_id, status, reviewer_label=None, reason=
         if not row: raise ValueError("Item de catálogo não encontrado.")
         if row["status"]==status:
             raise ValueError("O item já está nesse estado.")
+        if row["status"]=="obsolete":
+            raise ValueError("Versão obsoleta é terminal; crie uma sucessora em vez de reativar o mesmo registro.")
         if status=="approved" and table=="analytical_methods":
             source=db.execute("SELECT verification_status FROM technical_sources WHERE id=?",(row["source_id"],)).fetchone()
             if not source or source["verification_status"]!="verified":
