@@ -712,3 +712,40 @@ Estados legados `approved`, `suspended` e `obsolete` de matrizes, parâmetros, u
 2. Verificar o diff completo e revisar os controles de sucessão/concorrência.
 3. Acrescentar exportação legível dos históricos para auditoria externa, sem permitir edição.
 4. Fazer revisão de segurança da interface e dos serviços antes de qualquer validação de conteúdo agronômico.
+
+
+---
+
+## 25. Revisão adicional de linhagem, concorrência e PR de revisão
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`
+
+### Controles adicionais
+- Triggers v13 impedem que itens ou compatibilidades aprovados, suspensos ou obsoletos retornem a `draft`, evitando reabertura para contornar a proteção de metadados/versionamento.
+- A consulta de linhagem agora reconstrói toda a cadeia de predecessores e sucessores quando chamada a partir de qualquer versão.
+- Serviços de criação de sucessora verificam o resultado da atualização condicional do predecessor.
+- Revisões de estado de itens e compatibilidades verificam `rowcount` para rejeitar decisões baseadas em leitura concorrente obsoleta.
+- Compatibilidades que já receberam decisão final não podem ser revisadas novamente para sobrescrever a autoria/justificativa sem novo evento.
+
+### Testes adicionais
+- Reabertura de registro aprovado como rascunho é rejeitada por trigger.
+- Consulta da linhagem completa a partir do registro sucessor.
+- Repetição de decisão final de compatibilidade é rejeitada.
+- Migração v12→v13 verifica a presença dos triggers de proteção.
+
+### Pull request de revisão
+- Criado PR #4 como draft: [AGROINTEL Soil: versionamento auditável do catálogo (schema v12/v13)](https://github.com/laerteromao/AGROINTEL/pull/4).
+- Base: `laboratorio-mvp`; head: `catalogo-auditoria-mvp`.
+- O PR está aberto para revisão, não foi mesclado e permanece draft.
+- PR #3 permanece aberto e draft; PR #2 também permanece aberto e draft.
+- `main` continua preservada. A branch `laboratorio-mvp` não foi alterada.
+- A abertura do PR não autoriza merge automático; qualquer integração deve aguardar revisão deliberada.
+
+### CI
+- CI das etapas anteriores v12/v13 foi aprovado, incluindo 61 testes, smoke test Streamlit e ensaio de backup/restauração.
+- Os controles adicionais de concorrência, reabertura e linhagem estão sendo revalidados no CI do HEAD atual.
+- Não considerar a sequência final validada até o run associado ao HEAD atual concluir com sucesso.
+
+### Limites mantidos
+Nenhum dado agronômico real, matriz, parâmetro, unidade, método ou compatibilidade foi aprovado por esta etapa. Recomendações e interpretações permanecem desabilitadas. A identificação de revisor ainda é textual e não autenticada.
