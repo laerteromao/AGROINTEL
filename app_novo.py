@@ -9,7 +9,7 @@ import streamlit as st
 from agrointel.database import initialize_database,integrity_report
 from agrointel.document_storage import attach_report_document,read_report_document,attach_report_revision,read_report_revision_document
 from agrointel.backup_service import create_full_backup,restore_full_backup
-from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,list_catalog_item_reviews,list_analytical_compatibility_reviews,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility,create_catalog_item_version,create_analytical_compatibility_version,list_catalog_item_versions,list_analytical_compatibility_versions)
+from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,list_catalog_item_reviews,list_analytical_compatibility_reviews,list_catalog_item_metadata_reviews,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility,create_catalog_item_version,create_analytical_compatibility_version,list_catalog_item_versions,list_analytical_compatibility_versions,update_catalog_item_metadata,update_analytical_compatibility_metadata)
 st.set_page_config(page_title="AGROINTEL Soil",page_icon="🌱",layout="wide")
 DB=initialize_database(); ORG=ensure_default_organization()
 st.title("AGROINTEL Soil")
@@ -291,6 +291,33 @@ elif page=="Catálogo técnico":
                     create_catalog_item(kind,code,name,dimension or None,description or None,unit_name or None,definition or None)
                     st.success("Item cadastrado como rascunho."); st.rerun()
                 except Exception as e: st.error(str(e))
+
+        st.markdown("**Editar metadados de rascunhos com justificativa**")
+        metadata_specs=[
+            ("Matrizes","matrices",catalog["matrices"],"name","description"),
+            ("Parâmetros","parameters",catalog["parameters"],"preferred_name","description"),
+            ("Unidades","measurement_units",catalog["units"],"symbol","name"),
+        ]
+        for metadata_label,metadata_table,metadata_rows,primary_field,secondary_field in metadata_specs:
+            draft_rows=[x for x in metadata_rows if x["status"]=="draft"]
+            if draft_rows:
+                metadata_options={f"{x['code']} · {x[primary_field]} · {x['id'][:8]}":x["id"] for x in draft_rows}
+                with st.form(f"edit_draft_{metadata_table}",clear_on_submit=True):
+                    metadata_choice=st.selectbox(f"{metadata_label}: item em rascunho",list(metadata_options))
+                    primary_value=st.text_input("Novo nome/símbolo (opcional)")
+                    secondary_value=st.text_input("Novo campo complementar (opcional)")
+                    metadata_reviewer=st.text_input("Revisor da edição")
+                    metadata_reason=st.text_area("Justificativa da edição")
+                    if st.form_submit_button("Salvar edição auditada"):
+                        try:
+                            changes={}
+                            if primary_value.strip(): changes[primary_field]=primary_value.strip()
+                            if secondary_value.strip(): changes[secondary_field]=secondary_value.strip()
+                            update_catalog_item_metadata(metadata_table,metadata_options[metadata_choice],changes,metadata_reviewer,metadata_reason)
+                            st.success("Metadados atualizados; antes/depois registrados em histórico imutável.")
+                            st.rerun()
+                        except Exception as e: st.error(str(e))
+
         for key,label in [("matrices","Matrizes"),("parameters","Parâmetros"),("units","Unidades")]:
             st.markdown(f"**{label}**")
             st.dataframe([dict(x) for x in catalog[key]],use_container_width=True,hide_index=True)
@@ -312,6 +339,10 @@ elif page=="Catálogo técnico":
                         except Exception as e: st.error(str(e))
             for reviewed_item in review_rows:
                 item_history=list_catalog_item_reviews(review_table,reviewed_item["id"])
+                metadata_history=list_catalog_item_metadata_reviews(review_table,reviewed_item["id"])
+                if metadata_history:
+                    with st.expander(f"Histórico de metadados {review_label.lower()}: {reviewed_item['code']}"):
+                        st.dataframe([dict(x) for x in metadata_history],use_container_width=True,hide_index=True)
                 if item_history:
                     with st.expander(f"Histórico {review_label.lower()}: {reviewed_item['code']}"):
                         st.dataframe([dict(x) for x in item_history],use_container_width=True,hide_index=True)
@@ -375,6 +406,26 @@ elif page=="Catálogo técnico":
                 with st.expander(f"Histórico do método: {reviewed_method['code']}"):
                     st.dataframe([dict(x) for x in method_history],use_container_width=True,hide_index=True)
         st.dataframe([dict(x) for x in catalog["methods"]],use_container_width=True,hide_index=True)
+
+        method_drafts=[x for x in catalog["methods"] if x["status"]=="draft"]
+        if method_drafts:
+            method_draft_options={f"{x['code']} · {x['name']} · {x['id'][:8]}":x["id"] for x in method_drafts}
+            with st.form("edit_draft_method",clear_on_submit=True):
+                method_draft=st.selectbox("Método em rascunho para editar",list(method_draft_options))
+                new_method_name=st.text_input("Novo nome do método (opcional)")
+                new_method_description=st.text_area("Nova descrição (opcional)")
+                edit_method_reviewer=st.text_input("Revisor da edição do método")
+                edit_method_reason=st.text_area("Justificativa da edição do método")
+                if st.form_submit_button("Salvar edição auditada do método"):
+                    try:
+                        changes={}
+                        if new_method_name.strip(): changes["name"]=new_method_name.strip()
+                        if new_method_description.strip(): changes["description"]=new_method_description.strip()
+                        update_catalog_item_metadata("analytical_methods",method_draft_options[method_draft],changes,edit_method_reviewer,edit_method_reason)
+                        st.success("Metadados do método atualizados e auditados.")
+                        st.rerun()
+                    except Exception as e: st.error(str(e))
+
         method_candidates=[x for x in catalog["methods"] if x["status"] in {"draft","under_review","approved"}]
         if method_candidates:
             method_options={f"{x['code']} · {x['status']} · {x['id'][:8]}":x["id"] for x in method_candidates}
@@ -453,6 +504,9 @@ elif page=="Catálogo técnico":
             history_map={f"{x['id'][:8]} · v{x['version_number']} · {x['status']}":x["id"] for x in reviewed_compatibilities}
             history_choice=st.selectbox("Histórico da compatibilidade",list(history_map))
             st.dataframe([dict(x) for x in list_analytical_compatibility_reviews(history_map[history_choice])],use_container_width=True,hide_index=True)
+            metadata_history=list_catalog_item_metadata_reviews("analytical_compatibilities",history_map[history_choice])
+            if metadata_history:
+                st.dataframe([dict(x) for x in metadata_history],use_container_width=True,hide_index=True)
 
         compatibility_version_candidates=[x for x in catalog["compatibilities"] if x["status"] in {"approved","suspended"}]
         if compatibility_version_candidates:
@@ -480,6 +534,29 @@ elif page=="Catálogo técnico":
             if len(lineage)>1:
                 with st.expander(f"Linhagem da compatibilidade: {compatibility_row['id'][:8]}"):
                     st.dataframe([dict(x) for x in lineage],use_container_width=True,hide_index=True)
+
+
+        compatibility_drafts=[x for x in catalog["compatibilities"] if x["status"]=="draft"]
+        if compatibility_drafts:
+            compatibility_draft_options={f"v{x['version_number']} · {x['id'][:8]}":x["id"] for x in compatibility_drafts}
+            with st.form("edit_draft_compatibility",clear_on_submit=True):
+                draft_compatibility=st.selectbox("Compatibilidade em rascunho para editar",list(compatibility_draft_options))
+                new_conditions=st.text_area("Novas condições (opcional)")
+                new_limitations=st.text_area("Novas limitações (opcional)")
+                edit_compat_reviewer=st.text_input("Revisor da edição da compatibilidade")
+                edit_compat_reason=st.text_area("Justificativa da edição da compatibilidade")
+                if st.form_submit_button("Salvar edição auditada da compatibilidade"):
+                    try:
+                        changes={}
+                        if new_conditions.strip(): changes["conditions"]=new_conditions
+                        if new_limitations.strip(): changes["limitations"]=new_limitations
+                        update_analytical_compatibility_metadata(
+                            compatibility_draft_options[draft_compatibility],changes,
+                            edit_compat_reviewer,edit_compat_reason,
+                        )
+                        st.success("Metadados da compatibilidade atualizados e auditados.")
+                        st.rerun()
+                    except Exception as e: st.error(str(e))
 
         reviewable=[x for x in catalog["compatibilities"] if x["status"] in {"draft","under_review"}]
         if reviewable:
