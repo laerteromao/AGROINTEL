@@ -7,13 +7,14 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/"src"))
 import streamlit as st
-from agrointel.database import initialize_database,integrity_report
+from agrointel.database import initialize_database,integrity_report,set_current_actor
 from agrointel.auth import (ROLES,auth_status,create_initial_admin,authenticate,get_user,list_users,list_auth_events,create_user,set_user_status,change_password,record_logout)
 from agrointel.document_storage import attach_report_document,read_report_document,attach_report_revision,read_report_revision_document
 from agrointel.backup_service import create_full_backup,restore_full_backup
 from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,list_catalog_item_reviews,list_analytical_compatibility_reviews,list_catalog_item_metadata_reviews,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility,create_catalog_item_version,create_analytical_compatibility_version,list_catalog_item_versions,list_analytical_compatibility_versions,update_catalog_item_metadata,update_analytical_compatibility_metadata,export_catalog_audit_history_json)
 st.set_page_config(page_title="AGROINTEL Soil",page_icon="🌱",layout="wide")
 DB=initialize_database()
+set_current_actor(None)
 st.title("AGROINTEL Soil")
 st.caption("Gestão técnica de propriedades, talhões e amostras de solo")
 
@@ -77,6 +78,7 @@ if USER["must_change_password"]:
             except Exception as e: st.error(str(e))
     st.stop()
 ROLE=USER["role"]
+set_current_actor(USER["id"])
 CAN_REVIEW=ROLE in {"administrator","responsible_technician"}
 def reviewer_input(label,key=None):
     return st.text_input(label,value=USER["display_name"],disabled=True,key=key)
@@ -86,6 +88,7 @@ with st.sidebar:
     st.caption(f"Conectado: {USER['display_name']} · {ROLES[ROLE]}")
     if st.button("Sair",key="logout_button"):
         record_logout(USER["id"])
+        set_current_actor(None)
         st.session_state.pop("agrointel_user",None)
         st.session_state.pop("agrointel_last_activity",None)
         st.rerun()
