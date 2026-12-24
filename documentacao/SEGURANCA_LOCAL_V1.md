@@ -18,7 +18,7 @@
 4. Login genérico para usuário inexistente, senha incorreta ou conta desativada; hash fictício é usado para reduzir diferença temporal.
 5. Cinco falhas recentes por nome de usuário em 15 minutos provocam bloqueio temporário de novas tentativas.
 6. Sessão da interface expira após 30 minutos sem atividade observada em um rerun.
-7. Administrador pode criar perfis não administradores, desativar e reativar contas; não pode desativar a si próprio.
+7. Administrador pode criar perfis não administradores, desativar e reativar contas; não pode desativar a si próprio. Novas contas são obrigadas a trocar a senha inicial antes de acessar qualquer página.
 8. O último administrador ativo não pode ser desativado ou rebaixado por atualização direta no banco.
 9. Eventos de criação de conta, login, falha, logout e alteração de senha ficam em tabela append-only.
 10. Revisões e retificações de laudos, aprovação de resultados, associações ao catálogo e aprovação de catálogo ficam restritas ao administrador e responsável técnico na interface.
@@ -68,3 +68,12 @@ A permissão é aplicada na camada da interface Streamlit. Os serviços de domí
 A auditoria identificou `CVE-2026-137940` em Pillow 13.0.0. O advisory público descreve uma condição de negação de serviço no ImageMath e a base de dados consultada não lista versão PyPI corrigida disponível no momento. A aplicação não utiliza ImageMath e o formulário atual não aceita TIFF, mas a dependência transitiva permanece instalada; isso não elimina o risco. Referências: https://github.com/advisories/GHSA-rr9w-vmjp-9cg9 e https://advisories.gitlab.com/pypi/pillow/CVE-2026-137940/.
 
 O workflow aplica uma exceção estreita e temporária, não uma aprovação da vulnerabilidade. A exceção só passa se o único achado for esse CVE, no Pillow 13.0.0, sem versão corrigida listada. O script `scripts/check_dependency_audit.py` falha se o pacote/versão mudar, se surgir correção, se o advisory desaparecer ou se qualquer outro achado aparecer. Quando a correção for publicada, a exceção deve ser removida e o `pip-audit` estrito reativado.
+
+
+## Migração v15 — troca obrigatória de senha inicial
+
+- A migração v15 adiciona `must_change_password` com padrão seguro para contas existentes.
+- Contas criadas pelo administrador recebem `must_change_password=1`.
+- Após o primeiro login, o usuário vê apenas o formulário de troca e não acessa páginas até definir senha pessoal diferente da senha inicial.
+- A troca exige senha atual, confirmação e política de senha; a conclusão limpa o sinalizador.
+- A conta administradora inicial define a própria senha na configuração inicial e não recebe sinalizador de troca.
