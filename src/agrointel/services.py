@@ -1,5 +1,7 @@
 """Serviços e validações centrais do MVP."""
 from uuid import uuid4
+from decimal import Decimal, InvalidOperation
+import re
 from .database import transaction
 
 def new_id(): return str(uuid4())
@@ -415,3 +417,156 @@ def list_lab_result_catalog_links(org_id, result_id=None):
         if result_id:
             sql+=" AND l.lab_result_id=?"; args.append(result_id)
         return db.execute(sql+" ORDER BY l.created_at DESC",args).fetchall()
+
+
+# Conversão decimal declarativa: sem eval, execução de fórmulas ou inferência de unidade.
+def create_unit_conversion_rule(source_unit_id, target_unit_id, factor_decimal,
+                                source_id, reason, offset_decimal="0",
+                                version_number=1, valid_from=None, valid_until=None):
+    reason=(reason or "").strip()
+    if not reason: raise ValueError("Informe a justificativa da regra de conversão.")
+    try:
+        factor=Decimal(str(factor_decimal)); offset=Decimal(str(offset_decimal))
+    except InvalidOperation:
+        raise ValueError("Fator e deslocamento devem ser números decimais válidos.")
+    if not factor.is_finite() or not offset.is_finite() or factor==0:
+        raise ValueError("Fator deve ser finito e diferente de zero; deslocamento deve ser finito.")
+    if int(version_number)<1: raise ValueError("A versão deve ser maior que zero.")
+    if valid_from and valid_until and valid_until<valid_from:
+        raise ValueError("A vigência final não pode anteceder a inicial.")
+    rid=new_id()
+    with transaction() as db:
+        source=db.execute("SELECT verification_status FROM technical_sources WHERE id=?",(source_id,)).fetchone()
+        a=db.execute("SELECT dimension FROM measurement_units WHERE id=?",(source_unit_id,)).fetchone()
+        b=db.execute("SELECT dimension FROM measurement_units WHERE id=?",(target_unit_id,)).fetchone()
+        if not source or not a or not b: raise ValueError("Fonte e unidades devem existir.")
+        if a["dimension"]!=b["dimension"]:
+            raise ValueError("Conversão entre dimensões diferentes é proibida.")
+        db.execute("""INSERT INTO unit_conversion_rules(
+          id,source_unit_id,target_unit_id,factor_decimal,offset_decimal,source_id,
+          version_number,valid_from,valid_until,reason)
+          VALUES(?,?,?,?,?,?,?,?,?,?)""",
+          (rid,source_unit_id,target_unit_id,str(factor),str(offset),source_id,
+           int(version_number),valid_from,valid_until,reason))
+    return rid
+
+
+def review_unit_conversion_rule(rule_id, approved, reviewer_label):
+    reviewer=(reviewer_label or "").strip()
+    if not reviewer: raise ValueError("Identifique o revisor da regra.")
+    with transaction() as db:
+        row=db.execute("""SELECT cr.*,su.dimension AS source_dimension,tu.dimension AS target_dimension,
+          ts.verification_status FROM unit_conversion_rules cr
+          JOIN measurement_units su ON su.id=cr.source_unit_id
+          JOIN measurement_units tu ON tu.id=cr.target_unit_id
+          JOIN technical_sources ts ON ts.id=cr.source_id WHERE cr.id=?""",(rule_id,)).fetchone()
+        if not row: raise ValueError("Regra de conversão não encontrada.")
+        if approved and (row["verification_status"]!="verified" or
+                         row["source_dimension"]!=row["target_dimension"]):
+            raise ValueError("Aprovação exige fonte verificada e dimensões idênticas.")
+        today=db.execute("SELECT date('now')").fetchone()[0]
+        if approved and ((row["valid_from"] and row["valid_from"]>today) or
+                         (row["valid_until"] and row["valid_until"]<today)):
+            raise ValueError("A regra não está vigente.")
+        db.execute("""UPDATE unit_conversion_rules SET status=?,reviewer_label=?,
+          reviewed_at=CURRENT_TIMESTAMP WHERE id=?""",
+          ("approved" if approved else "rejected",reviewer,rule_id))
+
+
+def _parse_decimal_result(value_text):
+    raw=(value_text or "").strip().replace(" ","")
+    if not raw or not re.fullmatch(r"[+-]?(?:[0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)",raw):
+        raise ValueError("Valor não é um número decimal inequívoco; mantenha-o para revisão manual.")
+    try: value=Decimal(raw.replace(",","."))
+    except InvalidOperation: raise ValueError("Valor decimal inválido.")
+    if not value.is_finite(): raise ValueError("Valor deve ser finito.")
+    return value
+
+
+def create_lab_result_normalization(org_id, result_id, catalog_link_id,
+                                    reason, conversion_rule_id=None):
+    reason=(reason or "").strip()
+    if not reason: raise ValueError("Informe a justificativa da normalização.")
+    rid=new_id()
+    with transaction() as db:
+        row=db.execute("""SELECT lr.original_value_text,lr.original_unit_text,
+          l.status AS link_status,l.compatibility_version,ac.version_number,
+          ac.input_unit_id,ac.normalized_unit_id,iu.symbol AS input_symbol
+          FROM lab_results lr JOIN reports r ON r.id=lr.report_id
+          JOIN lab_result_catalog_links l ON l.lab_result_id=lr.id
+          JOIN analytical_compatibilities ac ON ac.id=l.compatibility_id
+          JOIN measurement_units iu ON iu.id=ac.input_unit_id
+          WHERE lr.id=? AND l.id=? AND l.organization_id=? AND r.organization_id=?""",
+          (result_id,catalog_link_id,org_id,org_id)).fetchone()
+        if not row or row["link_status"]!="approved" or row["version_number"]!=row["compatibility_version"]:
+            raise ValueError("A normalização exige associação aprovada e versão vigente.")
+        source_value=_parse_decimal_result(row["original_value_text"])
+        target_unit=row["normalized_unit_id"] or row["input_unit_id"]
+        rule_version=None
+        if conversion_rule_id:
+            rule=db.execute("""SELECT cr.*,su.dimension AS source_dimension,tu.dimension AS target_dimension
+              FROM unit_conversion_rules cr JOIN measurement_units su ON su.id=cr.source_unit_id
+              JOIN measurement_units tu ON tu.id=cr.target_unit_id WHERE cr.id=?""",
+              (conversion_rule_id,)).fetchone()
+            if not rule or rule["status"]!="approved": raise ValueError("Regra de conversão não aprovada.")
+            today=db.execute("SELECT date('now')").fetchone()[0]
+            if (rule["valid_from"] and rule["valid_from"]>today) or (rule["valid_until"] and rule["valid_until"]<today):
+                raise ValueError("Regra de conversão fora da vigência.")
+            if rule["source_unit_id"]!=row["input_unit_id"] or rule["target_unit_id"]!=target_unit:
+                raise ValueError("A regra não corresponde às unidades da compatibilidade.")
+            if rule["source_dimension"]!=rule["target_dimension"]:
+                raise ValueError("Dimensões incompatíveis.")
+            normalized=source_value*Decimal(rule["factor_decimal"])+Decimal(rule["offset_decimal"])
+            rule_version=rule["version_number"]
+        else:
+            if target_unit!=row["input_unit_id"]:
+                raise ValueError("Compatibilidade exige outra unidade; uma regra aprovada é obrigatória.")
+            normalized=source_value
+        db.execute("""INSERT INTO lab_result_normalizations(
+          id,organization_id,lab_result_id,catalog_link_id,conversion_rule_id,
+          conversion_rule_version,original_value_text,original_unit_text,
+          normalized_value_decimal,normalized_unit_id,reason)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+          (rid,org_id,result_id,catalog_link_id,conversion_rule_id,rule_version,
+           row["original_value_text"],row["original_unit_text"],str(normalized),target_unit,reason))
+        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
+          VALUES(?,?,?,?,?,?)""",(new_id(),org_id,"lab_result_normalization",rid,"proposed",reason))
+    return rid
+
+
+def review_lab_result_normalization(org_id, normalization_id, approved, reviewer_label, reason=None):
+    reviewer=(reviewer_label or "").strip()
+    if not reviewer: raise ValueError("Identifique o revisor da normalização.")
+    with transaction() as db:
+        row=db.execute("""SELECT n.*,lr.quality_status,r.status AS report_status,
+          l.status AS link_status,ac.version_number AS compatibility_version
+          FROM lab_result_normalizations n JOIN lab_results lr ON lr.id=n.lab_result_id
+          JOIN reports r ON r.id=lr.report_id
+          JOIN lab_result_catalog_links l ON l.id=n.catalog_link_id
+          JOIN analytical_compatibilities ac ON ac.id=l.compatibility_id
+          WHERE n.id=? AND n.organization_id=? AND r.organization_id=?""",
+          (normalization_id,org_id,org_id)).fetchone()
+        if not row or row["status"]!="pending_review":
+            raise ValueError("Normalização pendente não encontrada.")
+        if approved and (row["link_status"]!="approved" or
+            row["compatibility_version"]!=db.execute(
+              "SELECT compatibility_version FROM lab_result_catalog_links WHERE id=?",
+              (row["catalog_link_id"],)).fetchone()[0] or
+            row["report_status"]!="accepted" or row["quality_status"] not in {"accepted","accepted_with_warning"}):
+            raise ValueError("A evidência laboratorial ou associação deixou de estar válida.")
+        status="approved" if approved else "rejected"
+        db.execute("""UPDATE lab_result_normalizations SET status=?,reviewer_label=?,
+          reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'""",
+          (status,reviewer,normalization_id))
+        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
+          VALUES(?,?,?,?,?,?)""",(new_id(),org_id,"lab_result_normalization",normalization_id,status,(reason or "").strip() or None))
+
+
+def list_lab_result_normalizations(org_id, result_id=None):
+    with transaction() as db:
+        sql="""SELECT n.*,u.symbol AS normalized_unit_symbol FROM lab_result_normalizations n
+          JOIN measurement_units u ON u.id=n.normalized_unit_id
+          WHERE n.organization_id=?"""
+        args=[org_id]
+        if result_id: sql+=" AND n.lab_result_id=?"; args.append(result_id)
+        return db.execute(sql+" ORDER BY n.created_at DESC",args).fetchall()
