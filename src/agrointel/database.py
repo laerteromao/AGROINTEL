@@ -919,4 +919,21 @@ CREATE TRIGGER trg_compatibility_metadata_clear_context
 AFTER UPDATE OF matrix_id,parameter_id,method_id,input_unit_id,normalized_unit_id,source_id,conditions,limitations,valid_from,valid_until ON analytical_compatibilities
 WHEN OLD.matrix_id<>NEW.matrix_id OR OLD.parameter_id<>NEW.parameter_id OR OLD.method_id<>NEW.method_id OR OLD.input_unit_id<>NEW.input_unit_id OR OLD.normalized_unit_id IS NOT NEW.normalized_unit_id OR OLD.source_id IS NOT NEW.source_id OR COALESCE(OLD.conditions,'')<>COALESCE(NEW.conditions,'') OR COALESCE(OLD.limitations,'')<>COALESCE(NEW.limitations,'') OR COALESCE(OLD.valid_from,'')<>COALESCE(NEW.valid_from,'') OR COALESCE(OLD.valid_until,'')<>COALESCE(NEW.valid_until,'')
 BEGIN UPDATE analytical_compatibilities SET reviewer_label=NULL,review_reason=NULL WHERE id=NEW.id; END;
+
+-- Novas raízes começam em v1; versões superiores precisam declarar sucessão explícita.
+CREATE TRIGGER trg_matrix_root_version_valid
+BEFORE INSERT ON matrices WHEN NEW.supersedes_id IS NULL AND NEW.version_number<>1
+BEGIN SELECT RAISE(ABORT,'new matrix roots must start at version 1'); END;
+CREATE TRIGGER trg_parameter_root_version_valid
+BEFORE INSERT ON parameters WHEN NEW.supersedes_id IS NULL AND NEW.version_number<>1
+BEGIN SELECT RAISE(ABORT,'new parameter roots must start at version 1'); END;
+CREATE TRIGGER trg_unit_root_version_valid
+BEFORE INSERT ON measurement_units WHEN NEW.supersedes_id IS NULL AND NEW.version_number<>1
+BEGIN SELECT RAISE(ABORT,'new unit roots must start at version 1'); END;
+CREATE TRIGGER trg_method_root_version_valid
+BEFORE INSERT ON analytical_methods WHEN NEW.supersedes_id IS NULL AND NEW.version_number<>1
+BEGIN SELECT RAISE(ABORT,'new method roots must start at version 1'); END;
+CREATE TRIGGER trg_compatibility_root_version_valid
+BEFORE INSERT ON analytical_compatibilities WHEN NEW.supersedes_id IS NULL AND NEW.version_number<>1
+BEGIN SELECT RAISE(ABORT,'new compatibility roots must start at version 1'); END;
 """
