@@ -86,4 +86,25 @@ class DatabaseTests(unittest.TestCase):
   with transaction() as db:
    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],4)
 
+ def test_rejected_sample_link_cannot_make_report_accepted(self):
+  from agrointel.services import create_report,link_report_sample,review_report_sample,close_report_review,list_reports
+  sample=create_sample(self.org,"AM-REJEITADA")
+  report=create_report(self.org,"LAUDO-AM-REJEITADA")
+  link_report_sample(self.org,report,sample,"PONTO DIVERGENTE")
+  review_report_sample(self.org,report,sample,False)
+  with self.assertRaises(ValueError):
+   close_report_review(self.org,report,True,"Vínculo rejeitado")
+  close_report_review(self.org,report,False,"Laudo rejeitado após divergência de identificação")
+  self.assertEqual(list_reports(self.org)[0]["status"],"rejected")
+
+ def test_closed_report_cannot_receive_new_results_or_links(self):
+  from agrointel.services import create_report,close_report_review,link_report_sample,add_lab_result
+  sample=create_sample(self.org,"AM-LAUDO-FECHADO")
+  report=create_report(self.org,"LAUDO-FECHADO")
+  close_report_review(self.org,report,False,"Encerrado para teste")
+  with self.assertRaises(ValueError):
+   link_report_sample(self.org,report,sample,"PONTO 1")
+  with self.assertRaises(ValueError):
+   add_lab_result(self.org,report,sample,"pH","5,2")
+
 if __name__=="__main__": unittest.main()
