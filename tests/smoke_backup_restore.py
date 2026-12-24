@@ -35,7 +35,7 @@ def main():
         document_files[0].unlink()
 
         restored = restore_full_backup(backup_path)
-        if restored.get("schema_version") != 15:
+        if restored.get("schema_version") != 16:
             raise RuntimeError(f"Schema restaurado inesperado: {restored.get('schema_version')}")
         if restored.get("documents_restored") != 1:
             raise RuntimeError("O documento original não foi restaurado.")
@@ -46,7 +46,7 @@ def main():
         integrity = database.integrity_report()
         if status != "pending_review" or integrity["integrity"] != "ok" or integrity["foreign_key_violations"]:
             raise RuntimeError("A restauração não preservou o estado/integridade do banco.")
-        print("BACKUP SMOKE OK: banco, documento, schema v15 e integridade restaurados.")
+        print("BACKUP SMOKE OK: banco, documento, schema v16 e integridade restaurados.")
 
 
 if __name__ == "__main__":
