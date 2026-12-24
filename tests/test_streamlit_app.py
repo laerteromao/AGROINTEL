@@ -26,6 +26,8 @@ class StreamlitCatalogPageTests(unittest.TestCase):
 
                 database.initialize_database()
                 ensure_default_organization()
+                from agrointel.auth import create_initial_admin
+                create_initial_admin("ui.admin","Administrador de interface","UiAdmin2026!Safe","UiAdmin2026!Safe")
                 source = create_technical_source("Fonte fictícia para teste de interface")
                 verify_technical_source(
                     source, "verified", "Revisor teste",
@@ -60,6 +62,10 @@ class StreamlitCatalogPageTests(unittest.TestCase):
 
                 app = AppTest.from_file(str(ROOT / "app_novo.py"), default_timeout=30)
                 app.run()
+                self.assertEqual(len(app.exception), 0, str(app.exception))
+                app.text_input(key="login_username").set_value("ui.admin")
+                app.text_input(key="login_password").set_value("UiAdmin2026!Safe")
+                app.button(key="login_submit").click().run()
                 self.assertEqual(len(app.exception), 0, str(app.exception))
                 app.sidebar.radio[0].set_value("Catálogo técnico").run()
                 self.assertEqual(len(app.exception), 0, str(app.exception))
