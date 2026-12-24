@@ -17,6 +17,8 @@
 - Versionamento formal de matrizes, parâmetros, unidades, métodos e compatibilidades por relação de sucessão; versões antigas permanecem referenciáveis.
 - Edição de metadados restrita a rascunhos, com snapshots antes/depois e bloqueio de alterações diretas sem justificativa.
 - Exportação JSON consolidada das trilhas de auditoria do catálogo para conferência externa.
+- Revisões de fontes técnicas são registradas por triggers com snapshot; metadados ficam bloqueados após o início da revisão.
+- Dependências aprovadas impedem que fontes, matrizes, parâmetros, unidades ou métodos sejam invalidados silenciosamente.
 - Associação revisada de resultados laboratoriais a compatibilidades aprovadas, preservando os dados originais.
 - Normalização decimal separada e sujeita a revisão humana.
 - Verificação de integridade, testes automatizados, smoke test headless do Streamlit e ensaio ponta a ponta de backup/restauração no CI.
