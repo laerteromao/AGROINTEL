@@ -297,7 +297,7 @@ elif page=="Catálogo técnico":
         st.markdown("**Revisão de matrizes, parâmetros e unidades**")
         review_tables={"Matrizes":("matrices",catalog["matrices"]),"Parâmetros":("parameters",catalog["parameters"]),"Unidades":("measurement_units",catalog["units"])}
         for review_label,(review_table,review_rows) in review_tables.items():
-            candidates=[x for x in review_rows if x["status"] in {"draft","under_review"}]
+            candidates=[x for x in review_rows if x["status"] in {"draft","under_review","approved"}]
             if candidates:
                 options={f"{x['code']} · {x['status']} · {x['id'][:8]}":x["id"] for x in candidates}
                 with st.form(f"review_{review_table}"):
@@ -329,8 +329,13 @@ elif page=="Catálogo técnico":
                         create_analytical_method(method_code,method_name,source_map[method_source],method_description or None,method_version or None,method_limits or None)
                         st.success("Método cadastrado como rascunho."); st.rerun()
                     except Exception as e: st.error(str(e))
+        for reviewed_method in catalog["methods"]:
+            method_history=list_catalog_item_reviews("analytical_methods",reviewed_method["id"])
+            if method_history:
+                with st.expander(f"Histórico do método: {reviewed_method['code']}"):
+                    st.dataframe([dict(x) for x in method_history],use_container_width=True,hide_index=True)
         st.dataframe([dict(x) for x in catalog["methods"]],use_container_width=True,hide_index=True)
-        method_candidates=[x for x in catalog["methods"] if x["status"] in {"draft","under_review"}]
+        method_candidates=[x for x in catalog["methods"] if x["status"] in {"draft","under_review","approved"}]
         if method_candidates:
             method_options={f"{x['code']} · {x['status']} · {x['id'][:8]}":x["id"] for x in method_candidates}
             with st.form("review_analytical_method"):
