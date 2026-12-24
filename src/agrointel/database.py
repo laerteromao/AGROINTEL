@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -42,6 +42,9 @@ def initialize_database():
             version = 1
         if version < 2:
             _run_migration(db, SCHEMA_V2, 2)
+            version = 2
+        if version < 3:
+            _run_migration(db, SCHEMA_V3, 3)
     return path
 
 SCHEMA_V1 = """
@@ -97,3 +100,42 @@ def backup_database(destination):
     finally:
         source.close()
     return target
+
+
+SCHEMA_V3 = """
+-- Impede relações cruzadas entre organizações, mesmo se um serviço cometer erro.
+CREATE TRIGGER trg_fields_org_insert BEFORE INSERT ON fields
+WHEN NOT EXISTS (SELECT 1 FROM properties p WHERE p.id=NEW.property_id AND p.organization_id=NEW.organization_id)
+BEGIN SELECT RAISE(ABORT, 'field/property organization mismatch'); END;
+CREATE TRIGGER trg_fields_org_update BEFORE UPDATE OF organization_id,property_id ON fields
+WHEN NOT EXISTS (SELECT 1 FROM properties p WHERE p.id=NEW.property_id AND p.organization_id=NEW.organization_id)
+BEGIN SELECT RAISE(ABORT, 'field/property organization mismatch'); END;
+CREATE TRIGGER trg_sample_field_org_insert BEFORE INSERT ON sample_territory_links
+WHEN NEW.field_id IS NOT NULL AND NOT EXISTS (
+ SELECT 1 FROM samples s JOIN fields f ON f.id=NEW.field_id
+ WHERE s.id=NEW.sample_id AND s.organization_id=f.organization_id)
+BEGIN SELECT RAISE(ABORT, 'sample/field organization mismatch'); END;
+CREATE TRIGGER trg_report_lab_org_insert BEFORE INSERT ON reports
+WHEN NEW.laboratory_id IS NOT NULL AND NOT EXISTS (
+ SELECT 1 FROM laboratories l WHERE l.id=NEW.laboratory_id AND l.organization_id=NEW.organization_id)
+BEGIN SELECT RAISE(ABORT, 'report/laboratory organization mismatch'); END;
+CREATE TRIGGER trg_report_lab_org_update BEFORE UPDATE OF organization_id,laboratory_id ON reports
+WHEN NEW.laboratory_id IS NOT NULL AND NOT EXISTS (
+ SELECT 1 FROM laboratories l WHERE l.id=NEW.laboratory_id AND l.organization_id=NEW.organization_id)
+BEGIN SELECT RAISE(ABORT, 'report/laboratory organization mismatch'); END;
+CREATE TRIGGER trg_report_sample_org_insert BEFORE INSERT ON report_samples
+WHEN NOT EXISTS (
+ SELECT 1 FROM reports r JOIN samples s ON s.id=NEW.sample_id
+ WHERE r.id=NEW.report_id AND r.organization_id=s.organization_id)
+BEGIN SELECT RAISE(ABORT, 'report/sample organization mismatch'); END;
+CREATE TRIGGER trg_lab_result_link_insert BEFORE INSERT ON lab_results
+WHEN NEW.sample_id IS NOT NULL AND NOT EXISTS (
+ SELECT 1 FROM report_samples rs WHERE rs.report_id=NEW.report_id
+ AND rs.sample_id=NEW.sample_id AND rs.link_status='confirmed')
+BEGIN SELECT RAISE(ABORT, 'lab result requires confirmed report/sample link'); END;
+CREATE TRIGGER trg_lab_result_link_update BEFORE UPDATE OF report_id,sample_id ON lab_results
+WHEN NEW.sample_id IS NOT NULL AND NOT EXISTS (
+ SELECT 1 FROM report_samples rs WHERE rs.report_id=NEW.report_id
+ AND rs.sample_id=NEW.sample_id AND rs.link_status='confirmed')
+BEGIN SELECT RAISE(ABORT, 'lab result requires confirmed report/sample link'); END;
+"""
