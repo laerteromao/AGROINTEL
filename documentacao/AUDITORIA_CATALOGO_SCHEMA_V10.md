@@ -128,6 +128,8 @@ A migração v11 e o código associado passaram pelo CI no commit informado. A b
 - Índices únicos impedem que uma versão tenha mais de uma sucessora direta.
 - Triggers exigem que o predecessor esteja obsoleto e que a versão sucessora seja exatamente a anterior + 1.
 - Novas raízes começam em v1; inserções com versão maior precisam declarar predecessor.
+- Triggers impedem que registros aprovados, suspensos ou obsoletos retornem a rascunho para contornar a regra de versionamento.
+- A consulta de linhagem parte de qualquer versão e reconstrói predecessores e sucessores, sem limitar a visualização ao trecho posterior ao item selecionado.
 - Serviços criam sucessora em rascunho e aposentam o predecessor na mesma transação, com revisor e justificativa.
 - Compatibilidades recebem o mesmo fluxo; resultados laboratoriais antigos continuam ligados ao ID e à versão original.
 - Interface Streamlit oferece criação e consulta da linhagem de matrizes, parâmetros, unidades, métodos e compatibilidades.
