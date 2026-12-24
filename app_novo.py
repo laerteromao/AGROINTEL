@@ -5,7 +5,7 @@ ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/"src"))
 import streamlit as st
 from agrointel.database import initialize_database,integrity_report
-from agrointel.document_storage import attach_report_document
+from agrointel.document_storage import attach_report_document,read_report_document
 from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results)
 st.set_page_config(page_title="AGROINTEL Soil",page_icon="🌱",layout="wide")
 DB=initialize_database(); ORG=ensure_default_organization()
@@ -70,6 +70,12 @@ elif page=="Laudos laboratoriais":
     if reports:
         labels={f"{r['report_code']} · {r['status']}":r["id"] for r in reports}
         selected=st.selectbox("Laudo para trabalhar",list(labels)); rid=labels[selected]
+        current=next(r for r in reports if r["id"]==rid)
+        if current["document_storage_key"]:
+            try:
+                st.download_button("Baixar documento original",read_report_document(ORG,rid),file_name=current["document_filename"] or "laudo-original",mime=current["document_mime_type"] or "application/octet-stream")
+            except Exception as e:
+                st.error(f"Documento registrado, mas não pôde ser lido: {e}")
         st.caption("Transcrição manual. O documento original, quando anexado, é armazenado localmente fora do banco e do repositório. Nenhum valor é convertido ou interpretado.")
         samples=list_samples(ORG); sample_map={s["sample_code"]:s["id"] for s in samples}
         with st.form("report_link",clear_on_submit=True):
