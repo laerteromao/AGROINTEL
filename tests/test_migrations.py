@@ -281,11 +281,16 @@ class MigrationTests(unittest.TestCase):
 
     def test_v14_database_upgrades_to_v15_forced_password_flag(self):
         self.make_database_at(14)
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "INSERT INTO users(id,username,display_name,password_hash,role) VALUES('u','operador','Operador','hash','data_entry')"
+            )
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 15)
         with sqlite3.connect(self.path) as db:
             columns = {row[1] for row in db.execute("PRAGMA table_info(users)")}
             self.assertIn("must_change_password", columns)
+            self.assertEqual(db.execute("SELECT must_change_password FROM users WHERE id='u'").fetchone()[0], 1)
 
 if __name__ == "__main__":
     unittest.main()
