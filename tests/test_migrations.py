@@ -58,7 +58,7 @@ class MigrationTests(unittest.TestCase):
     def test_v2_database_upgrades_to_v7(self):
         self.make_database_at(2)
         report = self.upgrade()
-        self.assertEqual(report["schema_version"], 6)
+        self.assertEqual(report["schema_version"], 7)
         with sqlite3.connect(self.path) as db:
             names = {row[0] for row in db.execute(
                 "SELECT name FROM sqlite_master WHERE type='trigger'"
@@ -68,7 +68,7 @@ class MigrationTests(unittest.TestCase):
     def test_v3_database_upgrades_to_v7(self):
         self.make_database_at(3)
         report = self.upgrade()
-        self.assertEqual(report["schema_version"], 6)
+        self.assertEqual(report["schema_version"], 7)
         with sqlite3.connect(self.path) as db:
             names = {row[0] for row in db.execute(
                 "SELECT name FROM sqlite_master WHERE type='trigger'"
@@ -78,7 +78,7 @@ class MigrationTests(unittest.TestCase):
     def test_v4_database_upgrades_to_v7(self):
         self.make_database_at(4)
         report = self.upgrade()
-        self.assertEqual(report["schema_version"], 6)
+        self.assertEqual(report["schema_version"], 7)
         with sqlite3.connect(self.path) as db:
             columns = {row[1] for row in db.execute("PRAGMA table_info(reports)")}
             self.assertIn("document_storage_key", columns)
@@ -96,7 +96,7 @@ class MigrationTests(unittest.TestCase):
                 id,report_id,sample_id,original_parameter_label,original_value_text
             ) VALUES('result','report','sample','P','12')""")
         report = self.upgrade()
-        self.assertEqual(report["schema_version"], 6)
+        self.assertEqual(report["schema_version"], 7)
         self.assertEqual(report["integrity"], "ok")
         self.assertEqual(report["foreign_key_violations"], [])
         with sqlite3.connect(self.path) as db:
