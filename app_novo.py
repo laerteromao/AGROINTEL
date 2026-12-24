@@ -837,17 +837,24 @@ elif page=="Backup e restauração":
     st.divider()
     st.subheader("Restaurar backup")
     st.error("A restauração substitui o banco e a pasta de documentos atuais. Faça um backup antes e feche outras instâncias do AGROINTEL.")
-    uploaded_backup=st.file_uploader("Selecionar pacote ZIP de backup",type=["zip"],key="restore_backup")
+    uploaded_backup=st.file_uploader("Selecionar pacote ZIP de backup (até 20 MB)",type=["zip"],key="restore_backup")
+    local_backup_path=st.text_input("Ou informe o caminho local completo do ZIP (para backups maiores)")
+    st.caption("O caminho deve existir no computador que executa o AGROINTEL. O serviço valida o manifesto, os hashes e o banco antes de substituir os dados.")
     confirm_restore=st.checkbox("Confirmo que desejo substituir os dados locais pelo conteúdo deste backup.")
-    if st.button("Restaurar pacote",disabled=not (uploaded_backup and confirm_restore)):
+    has_backup=bool(uploaded_backup or local_backup_path.strip())
+    if st.button("Restaurar pacote",disabled=not (has_backup and confirm_restore)):
         try:
-            with tempfile.NamedTemporaryFile(suffix=".zip",delete=False) as temp:
-                temp.write(uploaded_backup.getvalue())
-                temp_path=Path(temp.name)
-            try:
-                result=restore_full_backup(temp_path)
-                st.success(f"Restauração concluída. Versão do banco: {result['schema_version']}; documentos: {result['documents_restored']}. Reinicie o aplicativo.")
-            finally: temp_path.unlink(missing_ok=True)
+            if local_backup_path.strip():
+                result=restore_full_backup(Path(local_backup_path.strip()))
+            else:
+                with tempfile.NamedTemporaryFile(suffix=".zip",delete=False) as temp:
+                    temp.write(uploaded_backup.getvalue())
+                    temp_path=Path(temp.name)
+                try:
+                    result=restore_full_backup(temp_path)
+                finally:
+                    temp_path.unlink(missing_ok=True)
+            st.success(f"Restauração concluída. Versão do banco: {result['schema_version']}; documentos: {result['documents_restored']}. Reinicie o aplicativo.")
         except Exception as e: st.error(f"Restauração não realizada: {e}")
 else:
     report=integrity_report(); st.json(report)
