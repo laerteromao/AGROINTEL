@@ -147,7 +147,7 @@ class MigrationTests(unittest.TestCase):
         self.make_database_at(7)
         self.upgrade()
         with sqlite3.connect(self.path) as db:
-            self.assertEqual(db.execute("PRAGMA undefined").fetchone()[0], 11)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 11)
             names={row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             self.assertIn("lab_result_catalog_links", names)
 
