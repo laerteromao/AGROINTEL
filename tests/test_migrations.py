@@ -132,7 +132,8 @@ class MigrationTests(unittest.TestCase):
                 db.execute("""INSERT INTO matrices(id,code,name,status)
                               VALUES('m2','soil','Solo duplicado','approved')""")
             db.rollback()
-\n    def test_failed_migration_rolls_back_ddl_and_version(self):
+
+    def test_failed_migration_rolls_back_ddl_and_version(self):
         db = sqlite3.connect(self.path)
         try:
             with self.assertRaises(sqlite3.OperationalError):
