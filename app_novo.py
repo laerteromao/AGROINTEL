@@ -518,7 +518,7 @@ elif page=="Catálogo técnico":
             if metadata_history:
                 st.dataframe([dict(x) for x in metadata_history],use_container_width=True,hide_index=True)
 
-        compatibility_version_candidates=[x for x in catalog["compatibilities"] if x["status"] in {"approved","suspended","rejected"}]
+        compatibility_version_candidates=[x for x in catalog["compatibilities"] if x["status"] in {"approved","suspended"}]
         if compatibility_version_candidates:
             compatibility_version_options={f"v{x['version_number']} · {x['id'][:8]} · {x['status']}":x["id"] for x in compatibility_version_candidates}
             with st.form("create_compatibility_successor",clear_on_submit=True):
@@ -578,7 +578,7 @@ elif page=="Catálogo técnico":
             with st.form("compatibility_review"):
                 comp=st.selectbox("Compatibilidade para revisar",list(comp_map))
                 reviewer=st.text_input("Revisor responsável")
-                approve=st.radio("Decisão",["Aprovar","Rejeitar"],horizontal=True)
+                approve=st.radio("Decisão",["Aprovar","Suspender"],horizontal=True)
                 compatibility_reason=st.text_area("Justificativa obrigatória")
                 if st.form_submit_button("Registrar revisão"):
                     try:
