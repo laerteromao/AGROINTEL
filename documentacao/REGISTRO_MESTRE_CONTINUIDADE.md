@@ -813,3 +813,30 @@ Nenhum dado agronômico real, matriz, parâmetro, unidade, método ou compatibil
 
 ### Estado
 PR #4 permanece draft, sem merge. Nenhuma branch protegida foi alterada. Nenhum conteúdo agronômico real foi aprovado e as funções de recomendação continuam bloqueadas.
+
+
+---
+
+## 28. Campos ampliados de sucessão e atualização de fonte do método
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`
+
+### Interface
+- Nova versão de matriz permite atualizar nome e descrição.
+- Nova versão de parâmetro permite atualizar nome preferencial, dimensão e descrição.
+- Nova versão de unidade permite atualizar símbolo, nome, dimensão e definição.
+- Nova versão de método permite selecionar uma fonte técnica verificada e atualizar nome, edição, descrição e limitações.
+- A sucessora de compatibilidade permite escolher novamente todos os itens aprovados e a fonte verificada, podendo apontar para as versões sucessoras recém-aprovadas.
+- A seleção dos itens relacionados é feita antes do envio do formulário para manter a origem e as opções coerentes.
+
+### Testes
+- Teste de serviço cobre sucessoras de parâmetro, unidade e método.
+- Teste de método cobre substituição da fonte por outra fonte verificada.
+- Teste de compatibilidade cobre substituição da matriz e preservação do vínculo laboratorial antigo.
+- AppTest verifica a presença dos formulários de sucessão de métodos e compatibilidades.
+
+### CI
+- Commit `0eaa0176cc31a081bb200e4d1ee24600fd0a6492`: **66 testes aprovados**, compilação, AppTest, smoke test headless e backup/restauração aprovados.  
+  [Execução 51660381935](https://github.com/laerteromao/AGROINTEL/actions/runs/51660381935).
+- Atualização documental `29bc57b750fa17eaca1c53dd4a13f3dd6c749c2e` ocorreu após esse CI; aguardar o CI do HEAD documental antes de considerar a sequência integralmente fechada.
