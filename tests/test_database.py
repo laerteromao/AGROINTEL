@@ -526,4 +526,39 @@ class DatabaseTests(unittest.TestCase):
   set_catalog_item_status("analytical_methods",method,"suspended","Revisor D","Suspensão do método dependente")
   verify_technical_source(source,"under_review","Revisor E","Fonte retirada de uso após suspensão")
 
+ def test_parameter_unit_and_method_successor_versions(self):
+  from agrointel.services import (
+   create_technical_source,verify_technical_source,create_catalog_item,
+   create_analytical_method,set_catalog_item_status,create_catalog_item_version,
+   list_catalog_item_versions,
+  )
+  source=create_technical_source("Fonte fictícia para sucessoras")
+  verify_technical_source(source,"verified","Revisor fonte","Fonte verificada para teste")
+  parameter=create_catalog_item("parameters","PAR-V1","Parâmetro original",dimension="mass_concentration")
+  unit=create_catalog_item("measurement_units","UNIT-V1","mg/L",dimension="mass_concentration",unit_name="miligrama por litro")
+  method=create_analytical_method("MET-V1","Método original",source)
+  for table,item in (("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
+   set_catalog_item_status(table,item,"approved","Revisor A","Item aprovado para sucessão")
+  successor_parameter=create_catalog_item_version(
+   "parameters",parameter,"PAR-V2","Revisor B","Nova versão de parâmetro",
+   changes={"preferred_name":"Parâmetro atualizado"},
+  )
+  successor_unit=create_catalog_item_version(
+   "measurement_units",unit,"UNIT-V2","Revisor B","Nova versão de unidade",
+   changes={"symbol":"g/L","name":"grama por litro"},
+  )
+  successor_method=create_catalog_item_version(
+   "analytical_methods",method,"MET-V2","Revisor B","Nova versão de método",
+   changes={"name":"Método atualizado"},
+  )
+  for table,original,successor in (
+   ("parameters",parameter,successor_parameter),
+   ("measurement_units",unit,successor_unit),
+   ("analytical_methods",method,successor_method),
+  ):
+   lineage=list_catalog_item_versions(table,successor)
+   self.assertEqual([row["id"] for row in lineage],[original,successor])
+   self.assertEqual(lineage[1]["version_number"],2)
+   self.assertEqual(lineage[1]["supersedes_id"],original)
+
 if __name__=="__main__": unittest.main()
