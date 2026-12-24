@@ -414,4 +414,4 @@ def list_lab_result_catalog_links(org_id, result_id=None):
         args=[org_id,org_id]
         if result_id:
             sql+=" AND l.lab_result_id=?"; args.append(result_id)
-        return db.execute(sql+" ORDER BY l.created_at DESC",(args)).fetchall()
+        return db.execute(sql+" ORDER BY l.created_at DESC",args).fetchall()
