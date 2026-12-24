@@ -346,10 +346,12 @@ def create_catalog_item_version(table, source_item_id, new_code,
         if any(values.get(key) is None or (isinstance(values.get(key), str) and not values[key]) for key in required):
             raise ValueError("Os metadados obrigatórios da nova versão não podem ficar vazios.")
         version = int(row["version_number"]) + 1
-        db.execute(
+        changed = db.execute(
             f"UPDATE {table} SET status='obsolete',reviewer_label=?,review_reason=? WHERE id=? AND status=?",
             (reviewer, reason, source_item_id, row["status"]),
         )
+        if changed.rowcount != 1:
+            raise ValueError("O item mudou durante a criação da nova versão; recarregue o catálogo.")
         columns = ["id", "code", *definitions[table], "status", "version_number", "supersedes_id"]
         params = [rid, code, *(values[column] for column in definitions[table]),
                   "draft", version, source_item_id]
@@ -398,12 +400,14 @@ def create_analytical_compatibility_version(compatibility_id, reviewer_label,
         if values["valid_from"] and values["valid_until"] and values["valid_until"] < values["valid_from"]:
             raise ValueError("A vigência final não pode anteceder a inicial.")
         version = int(row["version_number"]) + 1
-        db.execute(
+        changed = db.execute(
             """UPDATE analytical_compatibilities
                SET status='obsolete',reviewer_label=?,review_reason=?,reviewed_at=CURRENT_TIMESTAMP
                WHERE id=? AND status=?""",
             (reviewer, reason, compatibility_id, row["status"]),
         )
+        if changed.rowcount != 1:
+            raise ValueError("A compatibilidade mudou durante a criação da nova versão; recarregue o catálogo.")
         columns = [
             "id", "matrix_id", "parameter_id", "method_id", "input_unit_id",
             "normalized_unit_id", "source_id", "conditions", "limitations",
