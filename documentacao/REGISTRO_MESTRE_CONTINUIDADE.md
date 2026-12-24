@@ -302,3 +302,45 @@ Ao retomar:
 3. Criar staging de importação com revisão humana e trilha de correções.
 4. Consolidar arquitetura prevalente e catálogo de matriz/parâmetro/método/unidade/profundidade/fontes antes de cálculos e interpretação.
 5. Só depois construir motor agronômico determinístico e auditável.
+
+
+---
+
+## 15. Marco técnico — versionamento e retificação de laudos (24/12/2026)
+
+**Branch:** `laboratorio-mvp`  
+**PR:** #3, aberto como draft para `hardening-mvp`; não mesclado.  
+**Schema:** v6.
+
+### Implementado
+- Tabela `report_revisions` com versões numeradas, tipo, motivo obrigatório, autor opcional, data, metadados do documento e estado vigente.
+- Migração de laudos preexistentes para uma versão inicial v1, sem apagar registros.
+- Restrição de uma única versão vigente por laudo.
+- Proteção contra edição/exclusão de versões históricas; a versão inicial permite apenas completar uma vez os metadados quando o arquivo original é anexado.
+- Resultados laboratoriais passam a guardar `report_revision_id`; transcrições novas são ligadas à versão vigente.
+- Serviço de armazenamento de novas versões, com hash calculado, validação de assinatura/tamanho, UUID e preservação do documento anterior.
+- Tipos separados: `official_correction` e `administrative_correction`; motivo obrigatório; autor opcional sem presumir identidade.
+- Interface para consultar e baixar versões e registrar nova retificação.
+- Testes novos para preservação de original, incremento, versão vigente, motivo, assinatura e isolamento por organização.
+- README e documentação de armazenamento atualizados; descrição do PR #3 revisada.
+
+### CI
+- Run 51640761719, commit ec3683791263f1d5e1cd419d3aac9622da0c73ac: concluído com sucesso.
+- Runs posteriores dos commits documentais ainda precisam ser consultados antes de declarar o HEAD final aprovado.
+- A execução de CI verde confirma a suíte automatizada, não prontidão de produção.
+
+### Limitações remanescentes deste marco
+- A autenticação e autoria profissional ainda não existem; `author_label` é campo opcional informado, não identidade verificada.
+- A aplicação não valida autenticidade do documento nem a legitimidade da classificação oficial; requer conferência humana.
+- Não existe ainda módulo de avaliação agronômica dependente do laudo. Resultados anteriores permanecem ligados à versão histórica, mas o mecanismo de impacto/revisão de avaliações futuras deverá ser construído junto ao módulo de avaliação.
+- Backup ZIP permanece sem criptografia.
+- Não usar dados reais.
+
+### Próxima sequência
+1. Confirmar CI do HEAD documental mais recente e corrigir qualquer regressão.
+2. Executar revisão técnica independente do fluxo v6, incluindo concorrência, rollback e integridade de backup/restauração.
+3. Consolidar documento de arquitetura prevalente e especificação técnica.
+4. Construir catálogo de matriz/parâmetro/método/unidade/profundidade/fontes, com lacunas e intervalos sem classificação tratados explicitamente.
+5. Validar referências para milho safrinha no Vale do Araguaia antes de ativar qualquer cálculo.
+6. Implementar motor determinístico versionado, com rastreabilidade de entradas, regras, fontes e revisão profissional.
+7. Depois: staging de importação, autenticação, autorização, LGPD, criptografia e hardening operacional.
