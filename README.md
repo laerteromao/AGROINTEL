@@ -42,6 +42,15 @@
 
 **Nenhuma fórmula, dose, interpretação ou recomendação agronômica está habilitada.** A existência de registros no catálogo não significa validação científica ou adequação regional.
 
+## Inicialização simplificada (Windows)
+
+1. Instale Python 3.11 com o Python Launcher.
+2. Execute `iniciar_agrointel.bat`.
+3. Na primeira abertura, crie a conta administradora.
+4. O banco, documentos e backups serão gravados em `%LOCALAPPDATA%\\AGROINTEL\\data`, fora da pasta do repositório.
+
+O inicializador cria o ambiente virtual e instala as dependências na primeira execução. A aplicação permanece vinculada a `127.0.0.1`.
+
 ## Instalação (Windows)
 
 ```powershell
