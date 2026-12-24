@@ -538,7 +538,7 @@ def create_analytical_compatibility(matrix_id, parameter_id, method_id,
                                     input_unit_id, normalized_unit_id=None,
                                     source_id=None, conditions=None, limitations=None,
                                     version_number=1, valid_from=None, valid_until=None):
-    if int(version_number)<1: raise ValueError("A versão deve ser maior que zero.")
+    if int(version_number)!=1: raise ValueError("Uma compatibilidade inicial deve começar em v1; use create_analytical_compatibility_version para sucessoras.")
     if valid_from and valid_until and valid_until<valid_from:
         raise ValueError("A vigência final não pode anteceder a inicial.")
     rid=new_id()
