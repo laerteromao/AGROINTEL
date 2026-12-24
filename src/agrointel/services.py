@@ -433,8 +433,15 @@ def list_catalog_item_versions(table, item_id):
         raise ValueError("Tipo de item de catálogo inválido.")
     with transaction() as db:
         return db.execute(
-            f"""WITH RECURSIVE lineage(id,depth) AS (
-                SELECT id,0 FROM {table} WHERE id=?
+            f"""WITH RECURSIVE ancestors(id,supersedes_id) AS (
+                SELECT id,supersedes_id FROM {table} WHERE id=?
+                UNION ALL
+                SELECT parent.id,parent.supersedes_id FROM {table} parent
+                JOIN ancestors ON ancestors.supersedes_id=parent.id
+            ),
+            root(id) AS (SELECT id FROM ancestors WHERE supersedes_id IS NULL LIMIT 1),
+            lineage(id,depth) AS (
+                SELECT id,0 FROM root
                 UNION ALL
                 SELECT child.id,lineage.depth+1 FROM {table} child
                 JOIN lineage ON child.supersedes_id=lineage.id
@@ -448,8 +455,15 @@ def list_catalog_item_versions(table, item_id):
 def list_analytical_compatibility_versions(compatibility_id):
     with transaction() as db:
         return db.execute(
-            """WITH RECURSIVE lineage(id,depth) AS (
-                SELECT id,0 FROM analytical_compatibilities WHERE id=?
+            """WITH RECURSIVE ancestors(id,supersedes_id) AS (
+                SELECT id,supersedes_id FROM analytical_compatibilities WHERE id=?
+                UNION ALL
+                SELECT parent.id,parent.supersedes_id FROM analytical_compatibilities parent
+                JOIN ancestors ON ancestors.supersedes_id=parent.id
+            ),
+            root(id) AS (SELECT id FROM ancestors WHERE supersedes_id IS NULL LIMIT 1),
+            lineage(id,depth) AS (
+                SELECT id,0 FROM root
                 UNION ALL
                 SELECT child.id,lineage.depth+1 FROM analytical_compatibilities child
                 JOIN lineage ON child.supersedes_id=lineage.id
