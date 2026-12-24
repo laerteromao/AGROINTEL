@@ -63,6 +63,8 @@ if not session_user:
 USER=get_user(session_user["id"])
 ROLE=USER["role"]
 CAN_REVIEW=ROLE in {"administrator","responsible_technician"}
+def reviewer_input(label,key=None):
+    return st.text_input(label,value=USER["display_name"],disabled=True,key=key)
 st.session_state["agrointel_last_activity"]=time.time()
 ORG=ensure_default_organization()
 st.warning("Versão inicial de desenvolvimento. Não utilizar com dados reais nem emitir recomendações agronômicas.")
@@ -256,7 +258,7 @@ elif page=="Laudos laboratoriais":
                     st.caption(f"Justificativa: {link['reason']}")
                     if link["status"]=="pending_review":
                         with st.form(f"catalog_review_{link['id']}"):
-                            reviewer=st.text_input("Revisor responsável",key=f"catalog_reviewer_{link['id']}")
+                            reviewer=reviewer_input("Revisor autenticado",key=f"catalog_reviewer_{link['id']}")
                             review_reason=st.text_area("Observação da revisão (opcional)",key=f"catalog_reason_{link['id']}")
                             decision=st.radio("Decisão",["Aprovar associação","Rejeitar associação"],horizontal=True,key=f"catalog_decision_{link['id']}")
                             if st.form_submit_button("Registrar decisão"):
@@ -273,7 +275,7 @@ elif page=="Laudos laboratoriais":
                     st.caption(f"Valor/unidade originais preservados: {norm['original_value_text']} {norm['original_unit_text'] or ''} · {norm['reason']}")
                     if norm["status"]=="pending_review":
                         with st.form(f"normalization_review_{norm['id']}"):
-                            norm_reviewer=st.text_input("Revisor da normalização",key=f"norm_reviewer_{norm['id']}")
+                            norm_reviewer=reviewer_input("Revisor autenticado",key=f"norm_reviewer_{norm['id']}")
                             norm_reason=st.text_area("Observação da revisão",key=f"norm_reason_{norm['id']}")
                             norm_decision=st.radio("Decisão",["Aprovar normalização","Rejeitar normalização"],horizontal=True,key=f"norm_decision_{norm['id']}")
                             if st.form_submit_button("Registrar revisão da normalização"):
@@ -355,7 +357,7 @@ elif page=="Catálogo técnico":
                 if source["verification_status"]!="verified":
                     with st.form(f"source_review_{source['id']}"):
                         decision=st.selectbox("Resultado da revisão",["under_review","verified","rejected"],format_func=lambda x:{"under_review":"Em análise","verified":"Verificada","rejected":"Rejeitada"}[x])
-                        reviewer=st.text_input("Revisor responsável")
+                        reviewer=reviewer_input("Revisor autenticado")
                         reason=st.text_area("Justificativa obrigatória")
                         if st.form_submit_button("Registrar revisão da fonte"):
                             try:
@@ -392,7 +394,7 @@ elif page=="Catálogo técnico":
                     metadata_choice=st.selectbox(f"{metadata_label}: item em rascunho",list(metadata_options))
                     primary_value=st.text_input("Novo nome/símbolo (opcional)")
                     secondary_value=st.text_input("Novo campo complementar (opcional)")
-                    metadata_reviewer=st.text_input("Revisor da edição")
+                    metadata_reviewer=reviewer_input("Revisor autenticado")
                     metadata_reason=st.text_area("Justificativa da edição")
                     if st.form_submit_button("Salvar edição auditada"):
                         try:
@@ -461,7 +463,7 @@ elif page=="Catálogo técnico":
                         successor_full_name=st.text_input("Nome completo atualizado (opcional)")
                         successor_dimension=st.text_input("Dimensão atualizada (opcional)")
                         successor_definition=st.text_area("Definição atualizada (opcional)")
-                    successor_reviewer=st.text_input("Revisor responsável pela sucessão")
+                    successor_reviewer=reviewer_input("Revisor autenticado pela sucessão")
                     successor_reason=st.text_area("Justificativa da nova versão")
                     if st.form_submit_button("Criar sucessora como rascunho"):
                         try:
@@ -521,7 +523,7 @@ elif page=="Catálogo técnico":
                 method_draft=st.selectbox("Método em rascunho para editar",list(method_draft_options))
                 new_method_name=st.text_input("Novo nome do método (opcional)")
                 new_method_description=st.text_area("Nova descrição (opcional)")
-                edit_method_reviewer=st.text_input("Revisor da edição do método")
+                edit_method_reviewer=reviewer_input("Revisor autenticado da edição do método")
                 edit_method_reason=st.text_area("Justificativa da edição do método")
                 if st.form_submit_button("Salvar edição auditada do método"):
                     try:
@@ -539,7 +541,7 @@ elif page=="Catálogo técnico":
             with st.form("review_analytical_method"):
                 selected_method=st.selectbox("Método para revisar",list(method_options))
                 method_status=st.selectbox("Decisão do método",["under_review","approved","suspended","obsolete"])
-                method_reviewer=st.text_input("Revisor responsável pelo método")
+                method_reviewer=reviewer_input("Revisor autenticado pelo método")
                 method_reason=st.text_area("Justificativa da revisão do método")
                 if st.form_submit_button("Registrar revisão do método"):
                     try:
@@ -568,7 +570,7 @@ elif page=="Catálogo técnico":
                     successor_version_label=st.text_input("Versão/edição atualizada (opcional)")
                     successor_description=st.text_area("Descrição atualizada (opcional)")
                     successor_limitations=st.text_area("Limitações atualizadas (opcional)")
-                    successor_reviewer=st.text_input("Revisor da nova versão do método")
+                    successor_reviewer=reviewer_input("Revisor autenticado da nova versão do método")
                     successor_reason=st.text_area("Justificativa da nova versão do método")
                     if st.form_submit_button("Criar nova versão do método"):
                         try:
@@ -641,7 +643,7 @@ elif page=="Catálogo técnico":
             suspend_options={f"v{x['version_number']} · {x['id'][:8]}":x["id"] for x in compatibility_suspendable}
             with st.form("suspend_approved_compatibility",clear_on_submit=True):
                 suspend_choice=st.selectbox("Compatibilidade aprovada para suspensão",list(suspend_options))
-                suspend_reviewer=st.text_input("Revisor da suspensão")
+                suspend_reviewer=reviewer_input("Revisor autenticado da suspensão")
                 suspend_reason=st.text_area("Justificativa da suspensão")
                 if st.form_submit_button("Suspender compatibilidade aprovada"):
                     try:
@@ -700,7 +702,7 @@ elif page=="Catálogo técnico":
                     )
                     successor_conditions=st.text_area("Condições revisadas (opcional)")
                     successor_limitations=st.text_area("Limitações revisadas (opcional)")
-                    successor_reviewer=st.text_input("Revisor responsável pela nova versão")
+                    successor_reviewer=reviewer_input("Revisor autenticado pela nova versão")
                     successor_reason=st.text_area("Justificativa da nova versão")
                     if st.form_submit_button("Criar sucessora da compatibilidade"):
                         try:
@@ -741,7 +743,7 @@ elif page=="Catálogo técnico":
                 draft_compatibility=st.selectbox("Compatibilidade em rascunho para editar",list(compatibility_draft_options))
                 new_conditions=st.text_area("Novas condições (opcional)")
                 new_limitations=st.text_area("Novas limitações (opcional)")
-                edit_compat_reviewer=st.text_input("Revisor da edição da compatibilidade")
+                edit_compat_reviewer=reviewer_input("Revisor autenticado da edição da compatibilidade")
                 edit_compat_reason=st.text_area("Justificativa da edição da compatibilidade")
                 if st.form_submit_button("Salvar edição auditada da compatibilidade"):
                     try:
