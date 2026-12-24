@@ -494,12 +494,12 @@ elif page=="Catálogo técnico":
                 cs=st.selectbox("Fonte verificada",list(source_map))
                 conditions=st.text_area("Condições de aplicação")
                 limitations=st.text_area("Limitações")
-                version=st.number_input("Versão",min_value=1,value=1)
+                st.caption("Novas compatibilidades começam em v1; sucessoras são criadas pelo fluxo de versionamento.")
                 valid_from=st.text_input("Vigente a partir de (AAAA-MM-DD, opcional)")
                 valid_until=st.text_input("Vigente até (AAAA-MM-DD, opcional)")
                 if st.form_submit_button("Cadastrar compatibilidade como rascunho"):
                     try:
-                        create_analytical_compatibility(matrix_map[cm],param_map[cp],method_map[cmethod],unit_map[cu],unit_map[cn] if cn!="Nenhuma" else None,source_map[cs],conditions or None,limitations or None,int(version),valid_from or None,valid_until or None)
+                        create_analytical_compatibility(matrix_map[cm],param_map[cp],method_map[cmethod],unit_map[cu],unit_map[cn] if cn!="Nenhuma" else None,source_map[cs],conditions or None,limitations or None,1,valid_from or None,valid_until or None)
                         st.success("Compatibilidade cadastrada como rascunho."); st.rerun()
                     except Exception as e: st.error(str(e))
         st.dataframe([dict(x) for x in catalog["compatibilities"]],use_container_width=True,hide_index=True)
