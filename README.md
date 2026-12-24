@@ -11,7 +11,7 @@
 - Upload local de documentos originais PDF/PNG/JPEG, hash SHA-256, armazenamento privado e download.
 - Backup/restauração ZIP de banco + documentos com manifesto, verificação de integridade e hashes.
 - Histórico de versões de laudos (schema v6), preservação de documentos, classificação de retificação oficial/correção administrativa e vínculo dos resultados à versão.
-- Migração de esquema v2; preservação de valores/unidades originais sem normalização automática.
+- Migrações versionadas de esquema v1 a v6; preservação de valores/unidades originais sem normalização automática.
 - Preservação de valores ausentes; validações básicas; auditoria de criação.
 - Verificação de integridade e backup por API SQLite.
 - Testes automatizados iniciais.
