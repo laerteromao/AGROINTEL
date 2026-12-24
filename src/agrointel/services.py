@@ -20,7 +20,7 @@ def create_property(org_id,name,municipality="",state="MT",area_ha=None):
     rid=new_id()
     with transaction() as db:
         db.execute("INSERT INTO properties(id,organization_id,name,municipality,state,total_area_ha) VALUES(?,?,?,?,?,?)",(rid,org_id,name,municipality.strip() or None,state.strip() or None,area_ha))
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"property",rid,"created"))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,actor_user_id) VALUES(?,?,?,?,?,current_actor_id())",(new_id(),org_id,"property",rid,"created"))
     return rid
 
 def create_field(org_id,property_id,code,name="",area_ha=None,previous_crop="",cultivation_system=""):
@@ -31,7 +31,7 @@ def create_field(org_id,property_id,code,name="",area_ha=None,previous_crop="",c
     with transaction() as db:
         if not db.execute("SELECT 1 FROM properties WHERE id=? AND organization_id=? AND status='active'",(property_id,org_id)).fetchone(): raise ValueError("Propriedade inválida para a organização ativa.")
         db.execute("INSERT INTO fields(id,organization_id,property_id,code,name,area_ha,previous_crop,cultivation_system) VALUES(?,?,?,?,?,?,?,?)",(rid,org_id,property_id,code,name.strip() or None,area_ha,previous_crop.strip() or None,cultivation_system.strip() or None))
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"field",rid,"created"))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,actor_user_id) VALUES(?,?,?,?,?,current_actor_id())",(new_id(),org_id,"field",rid,"created"))
     return rid
 
 def create_sample(org_id,sample_code,collected_at=None,depth_top_cm=None,depth_bottom_cm=None,field_ids=None,purpose="",notes=""):
@@ -47,7 +47,7 @@ def create_sample(org_id,sample_code,collected_at=None,depth_top_cm=None,depth_b
         for fid in field_ids or []:
             if not db.execute("SELECT 1 FROM fields WHERE id=? AND organization_id=? AND status='active'",(fid,org_id)).fetchone(): raise ValueError("Talhão inválido para a organização ativa.")
             db.execute("INSERT INTO sample_territory_links(id,sample_id,field_id) VALUES(?,?,?)",(new_id(),rid,fid))
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"sample",rid,"created"))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,actor_user_id) VALUES(?,?,?,?,?,current_actor_id())",(new_id(),org_id,"sample",rid,"created"))
     return rid
 
 def list_properties(org_id):
@@ -69,7 +69,7 @@ def create_laboratory(org_id, name):
     rid=new_id()
     with transaction() as db:
         db.execute("INSERT INTO laboratories(id,organization_id,name) VALUES(?,?,?)",(rid,org_id,name))
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"laboratory",rid,"created"))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,actor_user_id) VALUES(?,?,?,?,?,current_actor_id())",(new_id(),org_id,"laboratory",rid,"created"))
     return rid
 
 def create_report(org_id, report_code, laboratory_id=None, issued_at=None, document_filename=None, document_sha256=None, document_mime_type=None, notes=""):
@@ -84,7 +84,7 @@ def create_report(org_id, report_code, laboratory_id=None, issued_at=None, docum
         db.execute("""INSERT INTO reports(id,organization_id,laboratory_id,report_code,issued_at,document_filename,document_sha256,document_mime_type,notes)
                       VALUES(?,?,?,?,?,?,?,?,?)""",(rid,org_id,laboratory_id,code,issued_at,document_filename,document_sha256.lower() if document_sha256 else None,document_mime_type,notes or None))
         db.execute("INSERT INTO report_revisions(id,report_id,organization_id,version_number,revision_kind,reason) VALUES(?,?,?,1,'original','Registro inicial do laudo.')",(new_id(),rid,org_id))
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"report",rid,"created"))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,actor_user_id) VALUES(?,?,?,?,?,current_actor_id())",(new_id(),org_id,"report",rid,"created"))
     return rid
 
 def link_report_sample(org_id, report_id, sample_id, laboratory_sample_label):
@@ -96,7 +96,7 @@ def link_report_sample(org_id, report_id, sample_id, laboratory_sample_label):
         if not db.execute("SELECT 1 FROM samples WHERE id=? AND organization_id=?",(sample_id,org_id)).fetchone():
             raise ValueError("Amostra interna inválida para a organização ativa.")
         db.execute("INSERT INTO report_samples(report_id,sample_id,laboratory_sample_label,link_status) VALUES(?,?,?,'pending')",(report_id,sample_id,label))
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"report_sample",report_id,"sample_linked"))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,actor_user_id) VALUES(?,?,?,?,?,current_actor_id())",(new_id(),org_id,"report_sample",report_id,"sample_linked"))
 
 def add_lab_result(org_id, report_id, sample_id, original_parameter_label, original_value_text, original_unit_text=None, notes=""):
     parameter=(original_parameter_label or "").strip(); value=(original_value_text or "").strip()
@@ -111,7 +111,7 @@ def add_lab_result(org_id, report_id, sample_id, original_parameter_label, origi
         if not revision: raise ValueError("La versão vigente do laudo não foi encontrada.")
         db.execute("""INSERT INTO lab_results(id,report_id,sample_id,original_parameter_label,original_value_text,original_unit_text,notes,report_revision_id)
                       VALUES(?,?,?,?,?,?,?,?)""",(rid,report_id,sample_id,parameter,value,(original_unit_text or "").strip() or None,notes or None,revision["id"]))
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"lab_result",rid,"transcribed"))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,actor_user_id) VALUES(?,?,?,?,?,current_actor_id())",(new_id(),org_id,"lab_result",rid,"transcribed"))
     return rid
 
 def review_report_sample(org_id, report_id, sample_id, accepted):
@@ -120,7 +120,7 @@ def review_report_sample(org_id, report_id, sample_id, accepted):
         if not db.execute("SELECT 1 FROM reports WHERE id=? AND organization_id=? AND status='pending_review'",(report_id,org_id)).fetchone(): raise ValueError("Laudo não está disponível para conferência.")
         cur=db.execute("UPDATE report_samples SET link_status=? WHERE report_id=? AND sample_id=? AND EXISTS (SELECT 1 FROM samples s WHERE s.id=report_samples.sample_id AND s.organization_id=?)",(status,report_id,sample_id,org_id))
         if cur.rowcount!=1: raise ValueError("Vínculo laudo-amostra não encontrado.")
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"report_sample",report_id,"link_"+status))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,actor_user_id) VALUES(?,?,?,?,?,current_actor_id())",(new_id(),org_id,"report_sample",report_id,"link_"+status))
 
 def review_lab_result(org_id, result_id, quality_status, notes=""):
     allowed={"accepted","accepted_with_warning","restricted","rejected_for_use"}
@@ -130,7 +130,7 @@ def review_lab_result(org_id, result_id, quality_status, notes=""):
                           JOIN report_samples rs ON rs.report_id=lr.report_id AND rs.sample_id=lr.sample_id\n                          WHERE lr.id=? AND r.organization_id=? AND r.status='pending_review' AND rs.link_status='confirmed'""",(result_id,org_id)).fetchone()
         if not row: raise ValueError("Resultado não encontrado, vínculo não confirmado ou laudo já encerrado.")
         db.execute("UPDATE lab_results SET quality_status=?,notes=COALESCE(?,notes) WHERE id=?",(quality_status,notes.strip() or None,result_id))
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason) VALUES(?,?,?,?,?,?)",(new_id(),org_id,"lab_result",result_id,"reviewed",notes.strip() or None))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason,actor_user_id) VALUES(?,?,?,?,?,?,current_actor_id())",(new_id(),org_id,"lab_result",result_id,"reviewed",notes.strip() or None))
 
 def close_report_review(org_id, report_id, accepted, review_notes=""):
     with transaction() as db:
@@ -143,7 +143,7 @@ def close_report_review(org_id, report_id, accepted, review_notes=""):
             raise ValueError("Um laudo aceito precisa ter ao menos uma amostra confirmada.")
         status="accepted" if accepted else "rejected"
         db.execute("UPDATE reports SET status=?,reviewed_at=CURRENT_TIMESTAMP,review_notes=? WHERE id=?",(status,review_notes.strip() or None,report_id))
-        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason) VALUES(?,?,?,?,?,?)",(new_id(),org_id,"report",report_id,status,review_notes.strip() or None))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason,actor_user_id) VALUES(?,?,?,?,?,?,current_actor_id())",(new_id(),org_id,"report",report_id,status,review_notes.strip() or None))
 
 def list_laboratories(org_id):
     with transaction() as db: return db.execute("SELECT * FROM laboratories WHERE organization_id=? ORDER BY name",(org_id,)).fetchall()
@@ -699,8 +699,8 @@ def create_lab_result_catalog_link(org_id, result_id, compatibility_id, reason):
         db.execute("""INSERT INTO lab_result_catalog_links(
             id,organization_id,lab_result_id,compatibility_id,compatibility_version,reason)
             VALUES(?,?,?,?,?,?)""",(rid,org_id,result_id,compatibility_id,compatibility["version_number"],reason))
-        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
-            VALUES(?,?,?,?,?,?)""",(new_id(),org_id,"lab_result_catalog_link",rid,"proposed",reason))
+        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason,actor_user_id)
+            VALUES(?,?,?,?,?,?,current_actor_id())""",(new_id(),org_id,"lab_result_catalog_link",rid,"proposed",reason))
     return rid
 
 
@@ -731,8 +731,8 @@ def review_lab_result_catalog_link(org_id, link_id, approved, reviewer_label, re
         db.execute("""UPDATE lab_result_catalog_links SET status=?,reviewer_label=?,
             reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'""",
             (status,reviewer,link_id))
-        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
-            VALUES(?,?,?,?,?,?)""",(new_id(),org_id,"lab_result_catalog_link",link_id,status,(reason or "").strip() or None))
+        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason,actor_user_id)
+            VALUES(?,?,?,?,?,?,current_actor_id())""",(new_id(),org_id,"lab_result_catalog_link",link_id,status,(reason or "").strip() or None))
 
 
 def list_lab_result_catalog_links(org_id, result_id=None):
@@ -865,8 +865,8 @@ def create_lab_result_normalization(org_id, result_id, catalog_link_id,
           VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
           (rid,org_id,result_id,catalog_link_id,conversion_rule_id,rule_version,
            row["original_value_text"],row["original_unit_text"],str(normalized),target_unit,reason))
-        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
-          VALUES(?,?,?,?,?,?)""",(new_id(),org_id,"lab_result_normalization",rid,"proposed",reason))
+        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason,actor_user_id)
+          VALUES(?,?,?,?,?,?,current_actor_id())""",(new_id(),org_id,"lab_result_normalization",rid,"proposed",reason))
     return rid
 
 
@@ -913,8 +913,8 @@ def review_lab_result_normalization(org_id, normalization_id, approved, reviewer
         db.execute("""UPDATE lab_result_normalizations SET status=?,reviewer_label=?,
           reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'""",
           (status,reviewer,normalization_id))
-        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
-          VALUES(?,?,?,?,?,?)""",(new_id(),org_id,"lab_result_normalization",normalization_id,status,(reason or "").strip() or None))
+        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason,actor_user_id)
+          VALUES(?,?,?,?,?,?,current_actor_id())""",(new_id(),org_id,"lab_result_normalization",normalization_id,status,(reason or "").strip() or None))
 
 
 def list_lab_result_normalizations(org_id, result_id=None):
