@@ -344,3 +344,50 @@ Ao retomar:
 5. Validar referências para milho safrinha no Vale do Araguaia antes de ativar qualquer cálculo.
 6. Implementar motor determinístico versionado, com rastreabilidade de entradas, regras, fontes e revisão profissional.
 7. Depois: staging de importação, autenticação, autorização, LGPD, criptografia e hardening operacional.
+
+
+---
+
+## 14. Atualização de continuidade — 24/12/2026 (retificação e migração v6)
+
+Esta seção prevalece sobre descrições anteriores deste registro quando houver divergência de estado técnico.
+
+### Estado confirmado
+- Branch: `laboratorio-mvp`.
+- HEAD consultado antes dos commits de teste/documentação: `6def10166d55c61ad7640e38a61dc758d76fc1f7`.
+- CI do commit `6def101...`: **success**, 39 testes executados; inclui os testes de retificação documental.
+- PR #3 permanece aberto como rascunho, de `laboratorio-mvp` para `hardening-mvp`; sem merge.
+- `main` permanece intacta.
+- Commits subsequentes desta sessão:
+  - `17bb9af` — teste de migração v5 → v6 e backfill da linhagem dos resultados.
+  - `2ab2477` — README alinhado ao estado real de implementação.
+- CI dos commits acima foi disparado e ainda precisa ser confirmado. Não declarar esses commits validados até consultar o resultado.
+- O commit `92a6916` corrigiu o gatilho de imutabilidade: permite somente a transição controlada de versão vigente para substituída, preservando todos os demais campos; CI desse commit falhou antes da correção da chave de armazenamento.
+- O commit `6def101` também corrigiu a expressão regular da chave de documento em `read_report_revision_document`. O CI desse commit passou.
+
+### Retificação documental — comportamento implementado
+- `report_revisions` registra versões do laudo.
+- Uma versão vigente por laudo, garantida por índice único parcial.
+- Versões antigas não podem ser editadas ou excluídas; apenas a transição de vigente para substituída é permitida sob comparação de todos os campos.
+- A versão inicial migrada pode receber metadados do documento uma única vez, quando o documento ainda não existia.
+- `lab_results.report_revision_id` mantém a versão documental à qual o resultado foi transcrito.
+- Tipos: `official_correction` e `administrative_correction`; o sistema registra a classificação informada, mas não verifica autenticidade institucional do documento ou identidade do autor.
+- Documento original e versões são armazenados fora do SQLite/repositório, com UUID, assinatura de formato, limite de 20 MB e SHA-256 calculado no backend.
+- Leitura de documento por versão é restrita ao identificador da organização.
+- A retificação documental não reinterpreta resultados, não invalida automaticamente avaliações e não significa aprovação agronômica.
+
+### Próxima validação obrigatória
+1. Confirmar CI do HEAD atual, incluindo o novo teste v5 → v6 com backfill de resultados.
+2. Corrigir qualquer falha antes de ampliar o fluxo.
+3. Executar revisão focada de transações concorrentes, rollback de arquivos e integridade entre versões e resultados.
+4. Testar o Streamlit em modo headless/smoke test e compilar os módulos.
+5. Atualizar este registro com o HEAD e CI efetivamente confirmados.
+
+### Próxima etapa de produto
+Consolidar a especificação técnica prevalente v2 e a matriz de decisões antes de implementar funções agronômicas. O próximo núcleo deve modelar, sem ativar doses:
+- identidade de parâmetro e unidade normalizada separadas do texto original;
+- matriz, método analítico, unidade e profundidade com compatibilidade explícita;
+- regra de interpretação versionada, fonte, cultura, região, vigência, entradas, saídas e responsável;
+- vínculo de avaliação/recomendação com propriedade, talhão, amostra, safra e referência;
+- estados separados de revisão laboratorial, aprovação profissional e execução.
+Não ativar tabelas de interpretação de fertilidade nem doses operacionais sem fontes verificadas e adequação regional demonstrada.
