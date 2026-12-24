@@ -449,7 +449,8 @@ class DatabaseTests(unittest.TestCase):
   import json
   from agrointel.services import (
    create_technical_source,verify_technical_source,create_catalog_item,
-   update_catalog_item_metadata,set_catalog_item_status,export_catalog_audit_history_json,
+   create_analytical_method,set_catalog_item_status,create_analytical_compatibility,
+   review_analytical_compatibility,update_catalog_item_metadata,export_catalog_audit_history_json,
   )
   source=create_technical_source("Fonte fictícia para exportação")
   verify_technical_source(source,"under_review","Revisor A","Recebimento para conferência")
@@ -460,10 +461,18 @@ class DatabaseTests(unittest.TestCase):
    "Revisor C","Correção de nome em rascunho",
   )
   set_catalog_item_status("matrices",matrix,"under_review","Revisor D","Encaminhamento para avaliação")
+  set_catalog_item_status("matrices",matrix,"approved","Revisor E","Aprovação fictícia para exportação")
+  parameter=create_catalog_item("parameters","PAR-EXPORT","Parâmetro",dimension="dimensionless")
+  unit=create_catalog_item("measurement_units","UNIT-EXPORT","1",dimension="dimensionless",unit_name="adimensional")
+  method=create_analytical_method("MET-EXPORT","Método",source)
+  for table,item in (("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
+   set_catalog_item_status(table,item,"approved","Revisor F","Aprovação fictícia para exportação")
+  compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
+  review_analytical_compatibility(compatibility,False,"Revisor G","Suspensão fictícia para exportação")
   exported=json.loads(export_catalog_audit_history_json())
   self.assertEqual(exported["format"],"agrointel-catalog-audit")
   event_types={event["event_type"] for event in exported["events"]}
-  self.assertTrue({"technical_source_review","catalog_item_metadata_edit","catalog_item_status_review"}.issubset(event_types))
+  self.assertTrue({"technical_source_review","catalog_item_metadata_edit","catalog_item_status_review","compatibility_status_review"}.issubset(event_types))
   self.assertTrue(any(event.get("before_json") for event in exported["events"]))
 
 if __name__=="__main__": unittest.main()
