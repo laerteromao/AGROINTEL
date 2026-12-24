@@ -1073,4 +1073,58 @@ CREATE TRIGGER trg_source_review_cannot_return_to_unverified
 BEFORE UPDATE OF verification_status ON technical_sources
 WHEN OLD.verification_status<>'unverified' AND NEW.verification_status='unverified'
 BEGIN SELECT RAISE(ABORT,'reviewed technical sources cannot return to unverified'); END;
+
+-- Contexto de autoria não pode ser alterado isoladamente depois do evento registrado.
+CREATE TRIGGER trg_matrix_review_context_guard
+BEFORE UPDATE OF reviewer_label,review_reason ON matrices
+WHEN OLD.status=NEW.status
+ AND NOT (NEW.reviewer_label IS NULL AND NEW.review_reason IS NULL)
+ AND NOT (OLD.code<>NEW.code OR OLD.name<>NEW.name OR COALESCE(OLD.description,'')<>COALESCE(NEW.description,''))
+BEGIN SELECT RAISE(ABORT,'review context can only accompany a status or metadata event'); END;
+CREATE TRIGGER trg_parameter_review_context_guard
+BEFORE UPDATE OF reviewer_label,review_reason ON parameters
+WHEN OLD.status=NEW.status
+ AND NOT (NEW.reviewer_label IS NULL AND NEW.review_reason IS NULL)
+ AND NOT (OLD.code<>NEW.code OR OLD.preferred_name<>NEW.preferred_name OR COALESCE(OLD.dimension,'')<>COALESCE(NEW.dimension,'') OR COALESCE(OLD.description,'')<>COALESCE(NEW.description,''))
+BEGIN SELECT RAISE(ABORT,'review context can only accompany a status or metadata event'); END;
+CREATE TRIGGER trg_unit_review_context_guard
+BEFORE UPDATE OF reviewer_label,review_reason ON measurement_units
+WHEN OLD.status=NEW.status
+ AND NOT (NEW.reviewer_label IS NULL AND NEW.review_reason IS NULL)
+ AND NOT (OLD.code<>NEW.code OR OLD.symbol<>NEW.symbol OR OLD.name<>NEW.name OR COALESCE(OLD.dimension,'')<>COALESCE(NEW.dimension,'') OR COALESCE(OLD.definition,'')<>COALESCE(NEW.definition,''))
+BEGIN SELECT RAISE(ABORT,'review context can only accompany a status or metadata event'); END;
+CREATE TRIGGER trg_method_review_context_guard
+BEFORE UPDATE OF reviewer_label,review_reason ON analytical_methods
+WHEN OLD.status=NEW.status
+ AND NOT (NEW.reviewer_label IS NULL AND NEW.review_reason IS NULL)
+ AND NOT (OLD.code<>NEW.code OR OLD.name<>NEW.name OR COALESCE(OLD.description,'')<>COALESCE(NEW.description,'') OR OLD.source_id IS NOT NEW.source_id OR COALESCE(OLD.version_label,'')<>COALESCE(NEW.version_label,'') OR COALESCE(OLD.limitations,'')<>COALESCE(NEW.limitations,''))
+BEGIN SELECT RAISE(ABORT,'review context can only accompany a status or metadata event'); END;
+CREATE TRIGGER trg_compatibility_review_context_guard
+BEFORE UPDATE OF reviewer_label,review_reason ON analytical_compatibilities
+WHEN OLD.status=NEW.status
+ AND NOT (NEW.reviewer_label IS NULL AND NEW.review_reason IS NULL)
+ AND NOT (OLD.matrix_id<>NEW.matrix_id OR OLD.parameter_id<>NEW.parameter_id OR OLD.method_id<>NEW.method_id OR OLD.input_unit_id<>NEW.input_unit_id OR OLD.normalized_unit_id IS NOT NEW.normalized_unit_id OR OLD.source_id IS NOT NEW.source_id OR COALESCE(OLD.conditions,'')<>COALESCE(NEW.conditions,'') OR COALESCE(OLD.limitations,'')<>COALESCE(NEW.limitations,'') OR COALESCE(OLD.valid_from,'')<>COALESCE(NEW.valid_from,'') OR COALESCE(OLD.valid_until,'')<>COALESCE(NEW.valid_until,''))
+BEGIN SELECT RAISE(ABORT,'review context can only accompany a status or metadata event'); END;
+CREATE TRIGGER trg_source_review_context_guard
+BEFORE UPDATE OF reviewer_label,review_reason ON technical_sources
+WHEN OLD.verification_status=NEW.verification_status
+ AND NOT (NEW.reviewer_label IS NULL AND NEW.review_reason IS NULL)
+BEGIN SELECT RAISE(ABORT,'source review context can only accompany a verification event'); END;
+
+-- Limpa o contexto atual após gravar o evento de mudança de estado.
+CREATE TRIGGER trg_matrix_status_clear_context
+AFTER UPDATE OF status ON matrices WHEN OLD.status<>NEW.status
+BEGIN UPDATE matrices SET reviewer_label=NULL,review_reason=NULL WHERE id=NEW.id; END;
+CREATE TRIGGER trg_parameter_status_clear_context
+AFTER UPDATE OF status ON parameters WHEN OLD.status<>NEW.status
+BEGIN UPDATE parameters SET reviewer_label=NULL,review_reason=NULL WHERE id=NEW.id; END;
+CREATE TRIGGER trg_unit_status_clear_context
+AFTER UPDATE OF status ON measurement_units WHEN OLD.status<>NEW.status
+BEGIN UPDATE measurement_units SET reviewer_label=NULL,review_reason=NULL WHERE id=NEW.id; END;
+CREATE TRIGGER trg_method_status_clear_context
+AFTER UPDATE OF status ON analytical_methods WHEN OLD.status<>NEW.status
+BEGIN UPDATE analytical_methods SET reviewer_label=NULL,review_reason=NULL WHERE id=NEW.id; END;
+CREATE TRIGGER trg_compatibility_status_clear_context
+AFTER UPDATE OF status ON analytical_compatibilities WHEN OLD.status<>NEW.status
+BEGIN UPDATE analytical_compatibilities SET reviewer_label=NULL,review_reason=NULL WHERE id=NEW.id; END;
 """
