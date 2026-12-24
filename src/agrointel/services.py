@@ -216,7 +216,7 @@ def verify_technical_source(source_id, verification_status, reviewer_label, reas
         )
         if changed.rowcount != 1:
             raise ValueError("A fonte mudou durante a revisão; recarregue o catálogo.")
-    return review_id
+    return None
 
 
 def list_technical_source_reviews(source_id):
@@ -609,8 +609,9 @@ def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
             LEFT JOIN measurement_units nu ON nu.id=ac.normalized_unit_id
             WHERE ac.id=?""",(compatibility_id,)).fetchone()
         if not row: raise ValueError("Compatibilidade analítica não encontrada.")
-        if row["status"] not in {"draft","under_review"}:
-            raise ValueError("Somente compatibilidades em rascunho ou sob revisão podem receber decisão.")
+        can_suspend_approved = row["status"]=="approved" and not approved
+        if row["status"] not in {"draft","under_review"} and not can_suspend_approved:
+            raise ValueError("Somente compatibilidades em rascunho/sob revisão podem ser decididas; uma aprovada só pode ser suspensa.")
         status="approved" if approved else "suspended"
         if approved:
             if any(row[k]!="approved" for k in
