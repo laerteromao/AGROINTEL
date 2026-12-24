@@ -188,7 +188,7 @@ A migração v11 e o código associado passaram pelo CI no commit informado. A b
 ### Implementado
 - Migração incremental v13→v14 cria `users` e `auth_events`; não reescreve registros do catálogo nem dados laboratoriais.
 - Primeira execução exige criação explícita da conta administradora, sem credencial padrão.
-- Senhas armazenadas com PBKDF2-HMAC-SHA256, salt aleatório de 16 bytes e 310.000 iterações.
+- Senhas armazenadas com PBKDF2-HMAC-SHA256, salt aleatório de 16 bytes e 600.000 iterações.
 - Política mínima: 12 caracteres, ao menos uma letra e um número; limite máximo de 256 caracteres.
 - Login genérico para conta inexistente, senha incorreta ou conta desativada; hash fictício reduz diferença temporal.
 - Cinco falhas recentes por nome de usuário em 15 minutos bloqueiam novas tentativas por esse período.
