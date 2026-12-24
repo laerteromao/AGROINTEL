@@ -1,0 +1,77 @@
+"""Testa renderização da tela de catálogo em Streamlit com banco isolado."""
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from streamlit.testing.v1 import AppTest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class StreamlitCatalogPageTests(unittest.TestCase):
+    def test_catalog_page_renders_versioning_audit_and_export_controls(self):
+        with tempfile.TemporaryDirectory(prefix="agrointel-app-test-") as data_dir:
+            with patch.dict(os.environ, {"AGROINTEL_DATA_DIR": data_dir}):
+                import sys
+                sys.path.insert(0, str(ROOT / "src"))
+                from agrointel import database
+                from agrointel.services import (
+                    ensure_default_organization, create_technical_source,
+                    verify_technical_source, create_catalog_item,
+                    create_analytical_method, set_catalog_item_status,
+                    create_analytical_compatibility, review_analytical_compatibility,
+                )
+
+                database.initialize_database()
+                ensure_default_organization()
+                source = create_technical_source("Fonte fictícia para teste de interface")
+                verify_technical_source(
+                    source, "verified", "Revisor teste",
+                    "Fonte sintética criada exclusivamente para teste automatizado",
+                )
+                matrix = create_catalog_item("matrices", "UI-MAT", "Matriz fictícia")
+                parameter = create_catalog_item(
+                    "parameters", "UI-PAR", "Parâmetro fictício",
+                    dimension="dimensionless",
+                )
+                unit = create_catalog_item(
+                    "measurement_units", "UI-UNIT", "1",
+                    dimension="dimensionless", unit_name="adimensional",
+                )
+                method = create_analytical_method("UI-MET", "Método fictício", source)
+                for table, item in (
+                    ("matrices", matrix), ("parameters", parameter),
+                    ("measurement_units", unit), ("analytical_methods", method),
+                ):
+                    set_catalog_item_status(
+                        table, item, "approved", "Revisor teste",
+                        "Aprovação sintética para renderização da interface",
+                    )
+                compatibility = create_analytical_compatibility(
+                    matrix, parameter, method, unit, source_id=source,
+                    conditions="Condição fictícia de teste",
+                )
+                review_analytical_compatibility(
+                    compatibility, True, "Revisor teste",
+                    "Compatibilidade sintética criada somente para teste",
+                )
+
+                app = AppTest.from_file(str(ROOT / "app_novo.py"), default_timeout=30)
+                app.run()
+                self.assertEqual(len(app.exception), 0, str(app.exception))
+                app.sidebar.radio[0].set_value("Catálogo técnico").run()
+                self.assertEqual(len(app.exception), 0, str(app.exception))
+                self.assertTrue(any(
+                    "Exportar trilha de auditoria" in str(button.label)
+                    for button in app.get("download_button")
+                ))
+                self.assertTrue(any(
+                    "Criar nova versão" in str(button.label)
+                    for button in app.get("button")
+                ))
+
+
+if __name__ == "__main__":
+    unittest.main()
