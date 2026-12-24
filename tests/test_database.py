@@ -161,3 +161,6 @@ if __name__=="__main__": unittest.main()
    set_catalog_item_status(table,item,"approved")
   with self.assertRaises(ValueError):
    review_analytical_compatibility(compatibility,True,"Revisor teste")
+
+
+if __name__=="__main__": unittest.main()
