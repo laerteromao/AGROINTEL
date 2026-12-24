@@ -1169,4 +1169,5 @@ SCHEMA_V15 = """
 -- Contas criadas pelo administrador devem trocar a senha inicial antes de usar o sistema.
 ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0
  CHECK(must_change_password IN (0,1));
+UPDATE users SET must_change_password=1 WHERE role<>'administrator';
 """
