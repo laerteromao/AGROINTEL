@@ -27,3 +27,28 @@ class DatabaseTests(unittest.TestCase):
  def test_integrity(self):
   r=integrity_report(); self.assertEqual(r["integrity"],"ok"); self.assertEqual(r["foreign_key_violations"],[])
 if __name__=="__main__": unittest.main()
+
+ def test_lab_flow_preserves_original_values(self):
+  from agrointel.services import create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_lab_results,list_reports
+  sample=create_sample(self.org,"AM-LAB-01")
+  lab=create_laboratory(self.org,"Laboratório fictício")
+  report=create_report(self.org,"LAUDO-001",lab,document_filename="laudo-teste.pdf",document_sha256="a"*64)
+  link_report_sample(self.org,report,sample,"PONTO 01")
+  result=add_lab_result(self.org,report,sample,"Fósforo (P)","12,5","mg/dm³")
+  review_report_sample(self.org,report,sample,True)
+  review_lab_result(self.org,result,"accepted")
+  close_report_review(self.org,report,True,"Conferência fictícia")
+  row=list_lab_results(self.org,report)[0]
+  self.assertEqual(row["original_value_text"],"12,5")
+  self.assertEqual(row["original_unit_text"],"mg/dm³")
+  self.assertIsNone(row["normalized_value"])
+  self.assertEqual(list_reports(self.org)[0]["status"],"accepted")
+ def test_cannot_close_report_with_pending_review(self):
+  from agrointel.services import create_report,close_report_review
+  report=create_report(self.org,"LAUDO-PENDENTE")
+  with self.assertRaises(ValueError): close_report_review(self.org,report,True)
+ def test_lab_result_requires_link(self):
+  from agrointel.services import create_report,add_lab_result
+  sample=create_sample(self.org,"AM-SEM-VINCULO")
+  report=create_report(self.org,"LAUDO-SEM-VINCULO")
+  with self.assertRaises(ValueError): add_lab_result(self.org,report,sample,"pH","5,2")

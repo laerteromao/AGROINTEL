@@ -57,3 +57,105 @@ def active_properties(org_id):
     with transaction() as db: return db.execute("SELECT id,name FROM properties WHERE organization_id=? AND status='active' ORDER BY name",(org_id,)).fetchall()
 def active_fields(org_id):
     with transaction() as db: return db.execute("SELECT id,code,name FROM fields WHERE organization_id=? AND status='active' ORDER BY code",(org_id,)).fetchall()
+
+
+# Fluxo laboratorial manual. Os valores são preservados literalmente.
+def create_laboratory(org_id, name):
+    name=(name or "").strip()
+    if not name: raise ValueError("Informe o nome do laboratório.")
+    rid=new_id()
+    with transaction() as db:
+        db.execute("INSERT INTO laboratories(id,organization_id,name) VALUES(?,?,?)",(rid,org_id,name))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"laboratory",rid,"created"))
+    return rid
+
+def create_report(org_id, report_code, laboratory_id=None, issued_at=None, document_filename=None, document_sha256=None, document_mime_type=None, notes=""):
+    code=(report_code or "").strip()
+    if not code: raise ValueError("Informe a identificação do laudo.")
+    if document_sha256 and (len(document_sha256)!=64 or any(c not in "0123456789abcdefABCDEF" for c in document_sha256)):
+        raise ValueError("O SHA-256 deve conter exatamente 64 caracteres hexadecimais.")
+    rid=new_id()
+    with transaction() as db:
+        if laboratory_id and not db.execute("SELECT 1 FROM laboratories WHERE id=? AND organization_id=? AND status='active'",(laboratory_id,org_id)).fetchone():
+            raise ValueError("Laboratório inválido para a organização ativa.")
+        db.execute("""INSERT INTO reports(id,organization_id,laboratory_id,report_code,issued_at,document_filename,document_sha256,document_mime_type,notes)
+                      VALUES(?,?,?,?,?,?,?,?,?)""",(rid,org_id,laboratory_id,code,issued_at,document_filename,document_sha256.lower() if document_sha256 else None,document_mime_type,notes or None))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"report",rid,"created"))
+    return rid
+
+def link_report_sample(org_id, report_id, sample_id, laboratory_sample_label):
+    label=(laboratory_sample_label or "").strip()
+    if not label: raise ValueError("Informe o código da amostra conforme aparece no laudo.")
+    with transaction() as db:
+        if not db.execute("SELECT 1 FROM reports WHERE id=? AND organization_id=? AND status='pending_review'",(report_id,org_id)).fetchone():
+            raise ValueError("Laudo inexistente, de outra organização ou já encerrado.")
+        if not db.execute("SELECT 1 FROM samples WHERE id=? AND organization_id=?",(sample_id,org_id)).fetchone():
+            raise ValueError("Amostra interna inválida para a organização ativa.")
+        db.execute("INSERT INTO report_samples(report_id,sample_id,laboratory_sample_label,link_status) VALUES(?,?,?,'pending')",(report_id,sample_id,label))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"report_sample",report_id,"sample_linked"))
+
+def add_lab_result(org_id, report_id, sample_id, original_parameter_label, original_value_text, original_unit_text=None, notes=""):
+    parameter=(original_parameter_label or "").strip(); value=(original_value_text or "").strip()
+    if not parameter or not value: raise ValueError("Informe o parâmetro e o valor exatamente como apresentados no laudo.")
+    rid=new_id()
+    with transaction() as db:
+        report=db.execute("SELECT status FROM reports WHERE id=? AND organization_id=?",(report_id,org_id)).fetchone()
+        if not report or report["status"]!="pending_review": raise ValueError("Somente laudos em conferência podem receber resultados.")
+        link=db.execute("SELECT link_status FROM report_samples WHERE report_id=? AND sample_id=?",(report_id,sample_id)).fetchone()
+        if not link or link["link_status"]=="rejected": raise ValueError("Associe e confira a amostra ao laudo antes de registrar resultados.")
+        db.execute("""INSERT INTO lab_results(id,report_id,sample_id,original_parameter_label,original_value_text,original_unit_text,notes)
+                      VALUES(?,?,?,?,?,?,?)""",(rid,report_id,sample_id,parameter,value,(original_unit_text or "").strip() or None,notes or None))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"lab_result",rid,"transcribed"))
+    return rid
+
+def review_report_sample(org_id, report_id, sample_id, accepted):
+    status="confirmed" if accepted else "rejected"
+    with transaction() as db:
+        if not db.execute("SELECT 1 FROM reports WHERE id=? AND organization_id=? AND status='pending_review'",(report_id,org_id)).fetchone(): raise ValueError("Laudo não está disponível para conferência.")
+        cur=db.execute("UPDATE report_samples SET link_status=? WHERE report_id=? AND sample_id=?",(status,report_id,sample_id))
+        if cur.rowcount!=1: raise ValueError("Vínculo laudo-amostra não encontrado.")
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"report_sample",report_id,"link_"+status))
+
+def review_lab_result(org_id, result_id, quality_status, notes=""):
+    allowed={"accepted","accepted_with_warning","restricted","rejected_for_use"}
+    if quality_status not in allowed: raise ValueError("Estado de conferência inválido.")
+    with transaction() as db:
+        row=db.execute("""SELECT r.id FROM lab_results lr JOIN reports r ON r.id=lr.report_id
+                          WHERE lr.id=? AND r.organization_id=? AND r.status='pending_review'""",(result_id,org_id)).fetchone()
+        if not row: raise ValueError("Resultado não encontrado ou laudo já encerrado.")
+        db.execute("UPDATE lab_results SET quality_status=?,notes=COALESCE(?,notes) WHERE id=?",(quality_status,notes.strip() or None,result_id))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason) VALUES(?,?,?,?,?,?)",(new_id(),org_id,"lab_result",result_id,"reviewed",notes.strip() or None))
+
+def close_report_review(org_id, report_id, accepted, review_notes=""):
+    with transaction() as db:
+        report=db.execute("SELECT status FROM reports WHERE id=? AND organization_id=?",(report_id,org_id)).fetchone()
+        if not report or report["status"]!="pending_review": raise ValueError("Laudo não está pendente de conferência.")
+        pending_links=db.execute("SELECT COUNT(*) FROM report_samples WHERE report_id=? AND link_status='pending'",(report_id,)).fetchone()[0]
+        pending_results=db.execute("SELECT COUNT(*) FROM lab_results WHERE report_id=? AND quality_status='unreviewed'",(report_id,)).fetchone()[0]
+        if pending_links or pending_results: raise ValueError("Conclua a conferência de todos os vínculos e resultados antes de encerrar o laudo.")
+        if accepted and not db.execute("SELECT 1 FROM report_samples WHERE report_id=? AND link_status='confirmed' LIMIT 1",(report_id,)).fetchone():
+            raise ValueError("Um laudo aceito precisa ter ao menos uma amostra confirmada.")
+        status="accepted" if accepted else "rejected"
+        db.execute("UPDATE reports SET status=?,reviewed_at=CURRENT_TIMESTAMP,review_notes=? WHERE id=?",(status,review_notes.strip() or None,report_id))
+        db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason) VALUES(?,?,?,?,?,?)",(new_id(),org_id,"report",report_id,status,review_notes.strip() or None))
+
+def list_laboratories(org_id):
+    with transaction() as db: return db.execute("SELECT * FROM laboratories WHERE organization_id=? ORDER BY name",(org_id,)).fetchall()
+
+def list_reports(org_id):
+    with transaction() as db:
+        return db.execute("""SELECT r.*,l.name AS laboratory_name,COUNT(DISTINCT rs.sample_id) AS linked_samples,COUNT(DISTINCT lr.id) AS result_count
+                             FROM reports r LEFT JOIN laboratories l ON l.id=r.laboratory_id
+                             LEFT JOIN report_samples rs ON rs.report_id=r.id LEFT JOIN lab_results lr ON lr.report_id=r.id
+                             WHERE r.organization_id=? GROUP BY r.id ORDER BY r.received_at DESC""",(org_id,)).fetchall()
+
+def list_report_samples(org_id, report_id):
+    with transaction() as db:
+        return db.execute("""SELECT rs.*,s.sample_code,s.depth_top_cm,s.depth_bottom_cm FROM report_samples rs
+                             JOIN reports r ON r.id=rs.report_id JOIN samples s ON s.id=rs.sample_id
+                             WHERE r.organization_id=? AND rs.report_id=? ORDER BY s.sample_code""",(org_id,report_id)).fetchall()
+
+def list_lab_results(org_id, report_id):
+    with transaction() as db:
+        return db.execute("""SELECT lr.* FROM lab_results lr JOIN reports r ON r.id=lr.report_id
+                             WHERE r.organization_id=? AND lr.report_id=? ORDER BY lr.created_at,lr.id""",(org_id,report_id)).fetchall()

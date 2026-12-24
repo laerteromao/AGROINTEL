@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -38,14 +38,10 @@ def initialize_database():
         if version > SCHEMA_VERSION:
             raise RuntimeError("A versão do banco é superior à suportada pelo aplicativo.")
         if version < 1:
-            # executescript() faz commit implícito antes de executar o script.
-            # A transação explícita no próprio script torna o DDL + user_version atômicos.
-            try:
-                db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA_V1 + "\nPRAGMA user_version=1;\nCOMMIT;")
-            except Exception:
-                if db.in_transaction:
-                    db.rollback()
-                raise
+            _run_migration(db, SCHEMA_V1, 1)
+            version = 1
+        if version < 2:
+            _run_migration(db, SCHEMA_V2, 2)
     return path
 
 SCHEMA_V1 = """
@@ -67,6 +63,24 @@ CREATE INDEX idx_samples_org ON samples(organization_id);
 CREATE INDEX idx_reports_org ON reports(organization_id);
 CREATE INDEX idx_results_report ON lab_results(report_id);
 CREATE INDEX idx_results_sample ON lab_results(sample_id);
+"""
+
+def _run_migration(db, script, target_version):
+    try:
+        db.executescript("BEGIN IMMEDIATE;\n" + script + f"\nPRAGMA user_version={int(target_version)};\nCOMMIT;")
+    except Exception:
+        if db.in_transaction: db.rollback()
+        raise
+
+SCHEMA_V2 = """
+ALTER TABLE reports ADD COLUMN document_filename TEXT;
+ALTER TABLE reports ADD COLUMN document_sha256 TEXT;
+ALTER TABLE reports ADD COLUMN document_mime_type TEXT;
+ALTER TABLE reports ADD COLUMN reviewed_at TEXT;
+ALTER TABLE reports ADD COLUMN review_notes TEXT;
+CREATE INDEX idx_reports_status ON reports(status);
+CREATE INDEX idx_report_samples_status ON report_samples(link_status);
+CREATE INDEX idx_results_quality ON lab_results(quality_status);
 """
 
 def integrity_report():

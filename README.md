@@ -7,6 +7,8 @@
 - SQLite separado em data/agrointel_mvp.db (configurável por AGROINTEL_DATA_DIR).
 - Migração inicial por PRAGMA user_version; FK em todas as conexões; restrições e índices.
 - Cadastros de propriedades, talhões e amostras; amostras multi-talhão.
+- Fluxo laboratorial manual inicial: laboratórios, laudos, vínculo de amostras, transcrição literal e revisão humana.
+- Migração de esquema v2; preservação de valores/unidades originais sem normalização automática.
 - Preservação de valores ausentes; validações básicas; auditoria de criação.
 - Verificação de integridade e backup por API SQLite.
 - Testes automatizados iniciais.

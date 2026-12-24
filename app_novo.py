@@ -5,13 +5,13 @@ ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/"src"))
 import streamlit as st
 from agrointel.database import initialize_database,integrity_report
-from agrointel.services import ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields
+from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results)
 st.set_page_config(page_title="AGROINTEL Soil",page_icon="🌱",layout="wide")
 DB=initialize_database(); ORG=ensure_default_organization()
 st.title("AGROINTEL Soil")
 st.caption("Gestão técnica de propriedades, talhões e amostras de solo")
 st.warning("Versão inicial de desenvolvimento. Não utilizar com dados reais nem emitir recomendações agronômicas.")
-page=st.sidebar.radio("Navegação",["Painel","Propriedades","Talhões","Amostras","Integridade do banco"])
+page=st.sidebar.radio("Navegação",["Painel","Propriedades","Talhões","Amostras","Laudos laboratoriais","Integridade do banco"])
 if page=="Painel":
     p,f,s=list_properties(ORG),list_fields(ORG),list_samples(ORG)
     a,b,c=st.columns(3); a.metric("Propriedades",len(p)); b.metric("Talhões",len(f)); c.metric("Amostras",len(s))
@@ -43,6 +43,76 @@ elif page=="Amostras":
             except Exception as e: st.error(str(e))
     st.caption("Profundidades desconhecidas permanecem nulas. Vínculo territorial não comprova representatividade.")
     st.dataframe([dict(x) for x in list_samples(ORG)],use_container_width=True,hide_index=True)
+elif page=="Laudos laboratoriais":
+    st.subheader("Laboratórios")
+    with st.form("laboratory",clear_on_submit=True):
+        lab_name=st.text_input("Nome do laboratório")
+        if st.form_submit_button("Cadastrar laboratório"):
+            try: create_laboratory(ORG,lab_name); st.success("Laboratório cadastrado.")
+            except Exception as e: st.error(str(e))
+    labs=list_laboratories(ORG); lab_map={"Não informado":None}
+    lab_map.update({x["name"]:x["id"] for x in labs})
+    st.divider(); st.subheader("Registrar laudo")
+    with st.form("report",clear_on_submit=True):
+        code=st.text_input("Identificação do laudo*"); lab_choice=st.selectbox("Laboratório",list(lab_map))
+        issued=st.text_input("Data de emissão (texto original, opcional)")
+        filename=st.text_input("Nome do arquivo original (não faz upload)")
+        sha=st.text_input("SHA-256 do arquivo (opcional)"); notes=st.text_area("Observações")
+        if st.form_submit_button("Registrar laudo"):
+            try: create_report(ORG,code,lab_map[lab_choice],issued or None,filename or None,sha or None,None,notes); st.success("Laudo registrado como pendente de conferência.")
+            except Exception as e: st.error(str(e))
+    reports=list_reports(ORG)
+    if reports:
+        labels={f"{r['report_code']} · {r['status']}":r["id"] for r in reports}
+        selected=st.selectbox("Laudo para trabalhar",list(labels)); rid=labels[selected]
+        st.caption("Transcrição manual. O documento original não é armazenado nesta versão. Nenhum valor é convertido ou interpretado.")
+        samples=list_samples(ORG); sample_map={s["sample_code"]:s["id"] for s in samples}
+        with st.form("report_link",clear_on_submit=True):
+            sample_label=st.text_input("Código da amostra no laudo")
+            internal=st.selectbox("Amostra interna",list(sample_map) if sample_map else ["Nenhuma amostra cadastrada"])
+            if st.form_submit_button("Vincular amostra"):
+                try:
+                    if not sample_map: raise ValueError("Cadastre uma amostra primeiro.")
+                    link_report_sample(ORG,rid,sample_map[internal],sample_label); st.success("Vínculo criado como pendente.")
+                except Exception as e: st.error(str(e))
+        linked=list_report_samples(ORG,rid)
+        for item in linked:
+            st.write(f"{item['laboratory_sample_label']} → {item['sample_code']} · {item['link_status']}")
+            if item["link_status"]=="pending":
+                c1,c2=st.columns(2)
+                if c1.button("Confirmar vínculo",key="confirm_"+item["sample_id"]):
+                    try: review_report_sample(ORG,rid,item["sample_id"],True); st.rerun()
+                    except Exception as e: st.error(str(e))
+                if c2.button("Rejeitar vínculo",key="reject_"+item["sample_id"]):
+                    try: review_report_sample(ORG,rid,item["sample_id"],False); st.rerun()
+                    except Exception as e: st.error(str(e))
+        current=next(r for r in reports if r["id"]==rid)
+        if current["status"]=="pending_review":
+            st.markdown("**Transcrever resultado exatamente como no laudo**")
+            confirmed=[x for x in linked if x["link_status"]=="confirmed"]
+            confirmed_map={x["sample_code"]:x["sample_id"] for x in confirmed}
+            if confirmed_map:
+                with st.form("lab_result",clear_on_submit=True):
+                    internal_sample=st.selectbox("Amostra confirmada",list(confirmed_map))
+                    parameter=st.text_input("Parâmetro (rótulo original)"); value=st.text_input("Valor original (não converter)")
+                    unit=st.text_input("Unidade original"); result_notes=st.text_area("Observações da transcrição")
+                    if st.form_submit_button("Adicionar resultado"):
+                        try: add_lab_result(ORG,rid,confirmed_map[internal_sample],parameter,value,unit,result_notes); st.success("Resultado transcrito como não conferido.")
+                        except Exception as e: st.error(str(e))
+            for item in list_lab_results(ORG,rid):
+                st.write(f"{item['original_parameter_label']}: {item['original_value_text']} {item['original_unit_text'] or ''} · {item['quality_status']}")
+                if item["quality_status"]=="unreviewed":
+                    choice=st.selectbox("Conferência",["accepted","accepted_with_warning","restricted","rejected_for_use"],key="quality_"+item["id"])
+                    if st.button("Salvar conferência",key="save_quality_"+item["id"]):
+                        try: review_lab_result(ORG,item["id"],choice); st.rerun()
+                        except Exception as e: st.error(str(e))
+            if st.button("Encerrar laudo como aceito",key="accept_report_"+rid):
+                try: close_report_review(ORG,rid,True); st.success("Laudo aceito para registro.")
+                except Exception as e: st.error(str(e))
+            if st.button("Encerrar laudo como rejeitado",key="reject_report_"+rid):
+                try: close_report_review(ORG,rid,False); st.success("Laudo rejeitado.")
+                except Exception as e: st.error(str(e))
+    st.dataframe([dict(x) for x in reports],use_container_width=True,hide_index=True)
 else:
     report=integrity_report(); st.json(report)
     if report["integrity"]=="ok" and not report["foreign_key_violations"]: st.success("Verificações estruturais básicas aprovadas.")

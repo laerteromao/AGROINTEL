@@ -1,6 +1,6 @@
 # AGROINTEL Soil — plano técnico e critérios de maturidade
 
-**Versão:** 0.1 · **Estado:** núcleo técnico inicial, não produção.
+**Versão:** 0.2 · **Estado:** fluxo laboratorial manual inicial, não produção.
 
 ## Decisões
 1. Python, Streamlit e SQLite em monólito modular local.
@@ -13,10 +13,13 @@
 8. Motor de cálculo e recomendação permanecem desabilitados.
 
 ## Escopo implementado
-Cadastros/listagens de propriedades, talhões e amostras; vínculo multi-talhão; validação de campos, áreas e profundidades; eventos básicos de auditoria; integridade SQLite; função de backup; testes iniciais.
+Cadastros/listagens de propriedades, talhões e amostras; vínculo multi-talhão; validação de campos, áreas e profundidades; eventos básicos de auditoria; integridade SQLite; função de backup; migração v2; cadastro de laboratórios e laudos; associação explícita entre rótulo laboratorial e amostra interna; transcrição manual dos resultados preservando texto e unidade originais; revisão humana de vínculos/resultados e encerramento do laudo; testes iniciais.
 
 ## Lacunas conhecidas
-- A interface ainda não cobre laudos, resultados ou importação.
+- A interface não armazena o arquivo original; registra apenas nome, tipo informado e hash opcional. Armazenamento seguro do documento ainda precisa ser implementado.
+- Importação PDF/OCR/planilhas não está implementada.
+- A revisão manual não identifica profissional autenticado; autenticação e atribuição formal permanecem pendentes.
+- O catálogo de parâmetros, matrizes, métodos e unidades ainda não existe; campos normalizados permanecem nulos.
 - A consistência entre organização das FKs relacionadas precisa de reforço no banco/serviços.
 - Migração inicial agora executa DDL e atualização de versão em transação explícita; ainda faltam testes de upgrade entre versões e recuperação de falhas em ambiente real.
 - Auditoria não possui snapshots completos nem trilha inviolável.
@@ -30,7 +33,7 @@ Cadastros/listagens de propriedades, talhões e amostras; vínculo multi-talhão
 Autenticação/autorização; isolamento organizacional; política LGPD/retenção; armazenamento seguro; backup externo e restauração testada; auditoria de alterações; migrações robustas; revisão de segurança.
 
 ### P1 — fluxo laboratorial
-Documento original e hash; versões/retificação; staging de importação; revisão humana; vínculo rótulo laboratorial-amostra física; catálogo compatível de matriz/parâmetro/método/unidade.
+Armazenamento seguro do documento original e hash verificável; versões/retificação; staging de importação; revisão humana com autoria autenticada; vínculo rótulo laboratorial-amostra física; catálogo compatível de matriz/parâmetro/método/unidade.
 
 ### P2 — cálculo agronômico
 Fórmulas versionadas e documentadas; fonte, escopo e condições; validação de método/unidade/profundidade/cultura/região; testes com valores conferidos; reprodução histórica; aprovação profissional; bloqueio por insuficiência de dados.
