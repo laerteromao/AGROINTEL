@@ -25,7 +25,7 @@ O backup operacional precisa incluir o banco e toda a pasta documents/ no mesmo 
 
 - O reconhecimento por assinatura inicial reduz erros simples, mas não substitui análise antivírus, parser robusto ou validação completa do formato.
 - Não há criptografia em repouso, autenticação, autorização por perfil ou controle multiusuário.
-- Não há visualização/download na interface ainda; o serviço de leitura existe.
+- A interface permite baixar o documento original pelo laudo, respeitando o escopo da organização local.
 - Não há exclusão/retificação de documento; substituição deve aguardar fluxo versionado.
 - Não usar documentos reais ou dados de produtores nesta fase.
 - Não colocar data/, banco local ou documentos em GitHub.
