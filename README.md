@@ -6,7 +6,7 @@
 
 - Interface Streamlit modular em `app_novo.py`.
 - SQLite separado em `data/agrointel_mvp.db`, configurável por `AGROINTEL_DATA_DIR`.
-- Migrações versionadas do schema v1 a v14, chaves estrangeiras, restrições e índices.
+- Migrações versionadas do schema v1 a v15, chaves estrangeiras, restrições e índices.
 - Cadastros de propriedades, talhões e amostras; amostras multi-talhão.
 - Fluxo laboratorial manual: laboratórios, laudos, vínculo de amostras, transcrição literal e revisão humana.
 - Upload local de documentos PDF/PNG/JPEG, hash SHA-256, armazenamento privado e download.
