@@ -282,3 +282,15 @@ A migração v9 acrescenta `unit_conversion_rules` e `lab_result_normalizations`
 - Não há validação científica de fatores de conversão cadastrados; fonte e dimensão são controles necessários, mas não suficientes.
 - Não preencher automaticamente campos legados `normalized_value` e `normalized_unit`.
 - Não ativar interpretação de fertilidade, cálculo de corretivos/adubação ou recomendações.
+
+
+## 14. Auditoria de verificação de fontes técnicas — implementação v10
+
+A migração v10 cria `technical_source_reviews`, histórico separado e append-only para decisões de verificação de fontes.
+
+- Cada alteração de estado (`under_review`, `verified`, `rejected`) exige revisor declarado e justificativa não vazia.
+- O estado corrente permanece em `technical_sources`; cada decisão fica registrada com identificador, estado, revisor, justificativa e data.
+- Registros de revisão não podem ser atualizados nem excluídos por comandos SQL comuns, protegidos por triggers.
+- O rótulo de revisor é declaração textual; não equivale a autenticação ou identidade verificada.
+- A interface ainda não possui tela própria de gestão/revisão do catálogo técnico.
+- A verificação documental de uma fonte não comprova, sozinha, validade agronômica regional ou adequação de uma regra de conversão.
