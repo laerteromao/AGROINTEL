@@ -11,13 +11,13 @@
 - Upload local de documentos originais PDF/PNG/JPEG, hash SHA-256, armazenamento privado e download.
 - Backup/restauração ZIP de banco + documentos com manifesto, verificação de integridade e hashes.
 - Histórico de versões de laudos (schema v6), preservação de documentos, classificação de retificação oficial/correção administrativa e vínculo dos resultados à versão.
-- Migrações versionadas de esquema v1 a v6; preservação de valores/unidades originais sem normalização automática.
+- Migrações versionadas de esquema v1 a v9; preservação de valores/unidades originais e normalização decimal separada, versionada e sujeita a revisão humana.
 - Preservação de valores ausentes; validações básicas; auditoria de criação.
 - Verificação de integridade e backup por API SQLite.
 - Testes automatizados iniciais.
 
 ## Ainda não implementado
-Autenticação e autorização; isolamento multi-organização completo; importação automatizada de laudos (PDF/OCR/Excel); catálogo validado de matriz/parâmetro/método/unidade; motor de cálculo; referências regionais aprovadas; diagnósticos; recomendações; operações; criptografia em repouso; LGPD operacional e validação de restauração em ambiente operacional. A retificação documental manual já está implementada, mas não equivale à validação da autenticidade do documento.
+Autenticação e autorização; isolamento multi-organização completo; importação automatizada de laudos (PDF/OCR/Excel); regras de conversão e referências regionais ainda não validadas em escopo agronômico; motor de cálculo; referências regionais aprovadas; diagnósticos; recomendações; operações; criptografia em repouso; LGPD operacional e validação de restauração em ambiente operacional. A retificação documental manual já está implementada, mas não equivale à validação da autenticidade do documento.
 
 ## Instalação (Windows)
 ```powershell
@@ -45,3 +45,13 @@ Não disponibilize em rede pública. Não insira dados reais nesta versão. Ante
 - Resultados laboratoriais podem receber proposta explícita de associação a uma compatibilidade aprovada, versionada e vigente.
 - A proposta exige revisão humana e não altera o texto, valor ou unidade originais.
 - Normalização, interpretação agronômica e recomendações permanecem desabilitadas.
+
+
+### Normalização controlada (schema v9)
+- Regras de conversão declarativas usam fator e deslocamento decimais; nenhum `eval` ou código executável.
+- Aprovação da regra exige fonte verificada, unidades existentes, mesma dimensão e vigência.
+- Normalização só parte de resultado aceito, laudo aceito e associação de catálogo aprovada.
+- Valor original é copiado para o registro de normalização e nunca sobrescrito.
+- Normalização começa pendente e exige revisão humana; histórico e auditoria são preservados.
+- Nesta primeira fatia, a interface ainda não expõe cadastro/seleção de regras de conversão; uso operacional permanece desabilitado.
+- Não interpretar fertilidade nem gerar recomendação agronômica.
