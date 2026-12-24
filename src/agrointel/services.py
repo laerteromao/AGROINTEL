@@ -209,11 +209,14 @@ def verify_technical_source(source_id, verification_status, reviewer_label, reas
         if not row: raise ValueError("Fonte técnica não encontrada.")
         if row["verification_status"]==verification_status:
             raise ValueError("A fonte já está nesse estado; registre uma nova revisão somente quando houver nova avaliação.")
-        db.execute("UPDATE technical_sources SET verification_status=? WHERE id=?",
-                   (verification_status,source_id))
-        db.execute("""INSERT INTO technical_source_reviews(
-          id,source_id,verification_status,reviewer_label,reason)
-          VALUES(?,?,?,?,?)""",(review_id,source_id,verification_status,reviewer,reason))
+        changed=db.execute(
+            """UPDATE technical_sources
+               SET verification_status=?,reviewer_label=?,review_reason=?
+               WHERE id=? AND verification_status=?""",
+            (verification_status,reviewer,reason,source_id,row["verification_status"]),
+        )
+        if changed.rowcount != 1:
+            raise ValueError("A fonte mudou durante a revisão; recarregue o catálogo.")
     return review_id
 
 
