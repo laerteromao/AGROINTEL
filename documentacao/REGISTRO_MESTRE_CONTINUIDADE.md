@@ -858,3 +858,40 @@ PR #4 permanece draft, sem merge. Nenhuma branch protegida foi alterada. Nenhum 
 - Branch de trabalho: catalogo-auditoria-mvp; nenhuma alteração foi aplicada às duas branches preservadas.
 
 **Conclusão da etapa:** versionamento v12, auditoria de metadados/fontes v13, dependências, exportação JSON e interface de sucessão estão implementados e cobertos por CI. A validação científica regional, a autenticação e o uso operacional continuam fora do escopo desta etapa.
+
+
+---
+
+## 30. Autenticação local, perfis e segurança de execução — schema v14
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`
+
+### Implementação
+- Migração v13→v14: tabelas `users` e `auth_events`, índice de conta administradora única e triggers de imutabilidade/proteção do último administrador.
+- Novo módulo `src/agrointel/auth.py`: PBKDF2-HMAC-SHA256 com salt aleatório, 310.000 iterações, validação de senha, login, bloqueio de tentativas, troca de senha, criação/desativação de contas e consulta de eventos.
+- Primeira execução exige criação de administrador; sem senha padrão.
+- Sessão da interface expira após 30 minutos sem atividade observada.
+- Perfis: administrador, responsável técnico, consultor, auxiliar de campo e operador de dados.
+- Navegação condicionada ao perfil; aprovações de laudos/resultados, catálogo e retificações restritas ao administrador/responsável técnico.
+- Página de gestão de contas e eventos de segurança disponível apenas ao administrador.
+- Configuração `.streamlit/config.toml` limita a escuta a `127.0.0.1`, mantém CORS/XSRF e desativa arquivos estáticos.
+- `SECURITY.md` e `documentacao/SEGURANCA_LOCAL_V1.md` adicionados.
+- Workflow separado de auditoria de dependências e guarda para exceção temporária de CVE no Pillow.
+
+### Testes e ajustes decorrentes do CI
+- Testes novos cobrem hash, login, bloqueio, criação/desativação, autorização de contas, proteção do último administrador, troca de senha, imutabilidade e migração v13→v14.
+- AppTest cobre login e restrição de navegação para auxiliar de campo.
+- Testes de migração anteriores foram atualizados para a versão final 14.
+- Teste de backup/restauração agora espera schema v14.
+- O CI inicial revelou expectativas antigas de schema v13 e um advisory transitivo do Pillow; as expectativas foram corrigidas e a exceção de dependência foi isolada com guarda automática.
+
+### Limitações de segurança
+- A autorização ainda é aplicada na camada Streamlit; os serviços não recebem identidade autenticada em cada chamada.
+- Eventos operacionais e rótulos de revisor não estão vinculados criptograficamente ao usuário autenticado.
+- Sem MFA, recuperação de administrador, criptografia em repouso ou isolamento multi-organização.
+- Usuários com acesso ao computador/SQLite podem contornar controles de interface; uso apenas local.
+- A exceção Pillow é temporária e não significa ausência de vulnerabilidades.
+
+### Validação
+- **Pendente:** CI do HEAD atualizado após correções e documentação. Não considerar schema v14/autenticação aprovado até execução verde de testes, smoke test, backup/restauração e guarda de dependências.
