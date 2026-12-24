@@ -36,7 +36,7 @@ A OWASP recomenda Argon2id como opção preferencial e 600.000 iterações para 
 | Auxiliar de campo | Painel, propriedades, talhões e amostras |
 | Operador de dados | Painel, amostras e registro/transcrição de laudos; sem aprovação ou retificação |
 
-A permissão é aplicada na camada da interface Streamlit. Os serviços de domínio ainda não recebem um principal autenticado em cada chamada, e os eventos operacionais existentes não estão criptograficamente vinculados à conta que executou a ação. Portanto, os rótulos de revisor nos registros técnicos continuam sendo declarações textuais e não assinaturas digitais.
+A permissão de navegação é aplicada na camada da interface Streamlit. Os eventos operacionais agora registram a chave estrangeira da conta autenticada no momento da transação e são append-only; registros anteriores à migração v16 permanecem sem autoria inferida. Isso melhora a rastreabilidade, mas não é assinatura digital nem prova criptográfica contra alguém com acesso ao SQLite. Os rótulos de revisor continuam sendo campos descritivos, não assinaturas digitais.
 
 ## Limitações importantes
 
@@ -88,3 +88,14 @@ O workflow aplica uma exceção estreita e temporária, não uma aprovação da 
 - Extração de backup é feita em blocos de 1 MiB, sem carregar cada documento inteiro na memória; limite total permanece 2 GiB.
 - Documentos no ZIP devem usar as chaves UUID internas e extensões PDF/PNG/JPEG esperadas; caminhos aninhados, traversal e compressões não permitidas são rejeitados.
 - A interface aceita upload de backup até 20 MB e também caminho local completo para restaurar pacotes maiores até o limite do serviço.
+
+
+## Migração v16 — autoria autenticada da auditoria operacional
+
+- A tabela `audit_events` recebe `actor_user_id`, chave estrangeira para `users.id`.
+- A interface define o ator autenticado no contexto da sessão; cada transação SQLite registra a função `current_actor_id()`.
+- Os eventos de criação/alteração de propriedades, talhões, amostras, laboratórios, laudos, resultados, associações, normalizações e documentos passam a guardar o ID da conta.
+- Trigger rejeita eventos atribuídos a contas inexistentes ou desativadas.
+- Triggers impedem UPDATE e DELETE da auditoria operacional.
+- Eventos anteriores à migração ficam com `actor_user_id=NULL`; nenhuma autoria retroativa é presumida.
+- A rastreabilidade é por conta e chave estrangeira, não por assinatura digital; acesso direto ao computador/banco continua fora da fronteira de proteção local.
