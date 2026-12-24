@@ -895,3 +895,20 @@ PR #4 permanece draft, sem merge. Nenhuma branch protegida foi alterada. Nenhum 
 
 ### Validação
 - **Pendente:** CI do HEAD atualizado após correções e documentação. Não considerar schema v14/autenticação aprovado até execução verde de testes, smoke test, backup/restauração e guarda de dependências.
+
+
+---
+
+## 31. Troca obrigatória de senha inicial — schema v15
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`
+
+- Migração v14→v15 adiciona `users.must_change_password`.
+- Contas criadas pelo administrador começam com troca obrigatória; primeiro login não libera navegação antes de senha pessoal.
+- A nova senha deve ser diferente da senha inicial e seguir a política de 12 caracteres, letras e números.
+- A conta administradora inicial escolhe sua senha na primeira configuração.
+- `list_users` mostra se a troca está pendente.
+- Testes de migração para bancos v13/v14, teste do sinalizador em conta nova e AppTest do fluxo de troca foram adicionados.
+- PBKDF2-HMAC-SHA256 elevado para 600.000 iterações, seguindo a recomendação OWASP para PBKDF2-HMAC-SHA256; hashes armazenam algoritmo, custo e salt para permitir evolução futura.
+- Testes/CI do HEAD com schema v15 ainda precisam concluir antes de declarar esta etapa validada.
