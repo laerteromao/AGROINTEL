@@ -621,3 +621,31 @@ Estados legados `approved`, `suspended` e `obsolete` de matrizes, parâmetros, u
 3. Executar smoke test Streamlit e teste completo de backup/restauração com schema v11.
 4. Revisar segurança de transições concorrentes e cenários de bypass direto no banco.
 5. Somente depois iniciar validação científica regional; manter recomendações desabilitadas.
+
+
+---
+
+## 22. Smoke test automatizado da interface Streamlit
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`  
+**Base funcional:** schema v11  
+**Commits desta etapa:** `b5e2cea5b180b12eb9ed143dfa8e0f79bc3a2d3e` (script de smoke test) e `ac8e212f1fa1694d13b2d06fdc5f0677b3c578e7` (workflow CI).
+
+### Implementação
+- Criado `tests/smoke_streamlit.py`, que inicia a aplicação Streamlit em processo separado e em modo headless.
+- O teste utiliza diretório temporário exclusivo via `AGROINTEL_DATA_DIR`, evitando acessar ou alterar banco de usuário.
+- Verifica o endpoint de saúde interno do Streamlit e a resposta HTTP da página principal.
+- Encerra o processo ao final, inclusive em caso de falha ou timeout.
+- O workflow `.github/workflows/tests.yml` agora executa o smoke test após compilação e testes unitários.
+
+### Escopo e limites
+- O smoke test comprova inicialização e resposta HTTP; não comprova interação visual completa, usabilidade, autenticação ou correção agronômica.
+- A suíte `tests/test_backup_service.py` já cobre criação de backup, restauração de banco/documento, integridade e rejeição de pacote corrompido. Esses testes são automatizados; ainda não foi realizado ensaio operacional manual fora do CI.
+- O CI desta alteração precisa concluir com sucesso antes de considerar o smoke test validado.
+
+### Próxima etapa técnica
+1. Confirmar o resultado do CI do commit `ac8e212f1fa1694d13b2d06fdc5f0677b3c578e7`; corrigir eventual falha do smoke test.
+2. Especificar e implementar versionamento formal do catálogo com relação explícita de substituição, sem reaproveitar ou sobrescrever IDs referenciados por resultados laboratoriais.
+3. Criar trilha auditável de edições de metadados em rascunho e testar concorrência/transições.
+4. Manter recomendações agronômicas e cadastro de dados reais bloqueados até validação científica regional independente.
