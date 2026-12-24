@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from agrointel.database import initialize_database, transaction, set_current_actor
 from agrointel.auth import create_initial_admin
-from agrointel.services import ensure_default_organization, create_property, create_report, create_sample
+from agrointel.services import ensure_default_organization, create_property, create_report, create_sample, list_operational_audit_events
 from agrointel.document_storage import attach_report_document
 
 
@@ -46,6 +46,8 @@ class ActorAuditTests(unittest.TestCase):
         self.assertIn(("report", "created"), events)
         self.assertIn(("report", "document_attached"), events)
         self.assertTrue(all(row["actor_user_id"] == self.admin_id for row in rows))
+        visible = list_operational_audit_events(self.org, 100)
+        self.assertTrue(any(x["actor_user_id"] == self.admin_id and x["action"] == "document_attached" for x in visible))
 
     def test_unattributed_legacy_style_events_remain_nullable(self):
         set_current_actor(None)
