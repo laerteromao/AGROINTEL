@@ -158,7 +158,7 @@ class DatabaseTests(unittest.TestCase):
    review_analytical_compatibility(compatibility,True,"Revisor teste","Compatibilidade e critérios técnicos conferidos")
   for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
    set_catalog_item_status(table,item,"approved","Revisor teste","Metadados e evidência conferidos")
-  review_analytical_compatibility(compatibility,True,"Revisor teste")
+  review_analytical_compatibility(compatibility,True,"Revisor teste","Compatibilidade técnica conferida no teste")
   with transaction() as db:
    self.assertEqual(db.execute("SELECT status FROM analytical_compatibilities WHERE id=?",(compatibility,)).fetchone()[0],"approved")
 
@@ -173,9 +173,9 @@ class DatabaseTests(unittest.TestCase):
   method=create_analytical_method("MET-D","Método",source)
   compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
   for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
-   set_catalog_item_status(table,item,"approved")
+   set_catalog_item_status(table,item,"approved","Revisor teste","Item técnico fictício revisado")
   with self.assertRaises(ValueError):
-   review_analytical_compatibility(compatibility,True,"Revisor teste")
+   review_analytical_compatibility(compatibility,True,"Revisor teste","Compatibilidade técnica conferida no teste")
 
  def _accepted_lab_result_for_catalog_test(self):
   from agrointel.services import (create_report,link_report_sample,review_report_sample,
@@ -200,7 +200,7 @@ class DatabaseTests(unittest.TestCase):
   unit=create_catalog_item("measurement_units","UNIT-LINK","1",dimension="dimensionless",unit_name="adimensional")
   method=create_analytical_method("MET-LINK","Método fictício",source)
   for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
-   set_catalog_item_status(table,item,"approved")
+   set_catalog_item_status(table,item,"approved","Revisor teste","Item técnico fictício revisado")
   compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
   review_analytical_compatibility(compatibility,True,"Revisor catálogo","Associação técnica revisada para cenário fictício")
   return compatibility
