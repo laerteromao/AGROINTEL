@@ -936,4 +936,26 @@ BEGIN SELECT RAISE(ABORT,'new method roots must start at version 1'); END;
 CREATE TRIGGER trg_compatibility_root_version_valid
 BEFORE INSERT ON analytical_compatibilities WHEN NEW.supersedes_id IS NULL AND NEW.version_number<>1
 BEGIN SELECT RAISE(ABORT,'new compatibility roots must start at version 1'); END;
+
+-- Um item já aprovado/suspenso/obsoleto não pode voltar a rascunho para contornar o versionamento.
+CREATE TRIGGER trg_matrix_no_reopen_as_draft
+BEFORE UPDATE OF status ON matrices
+WHEN OLD.status IN ('approved','suspended','obsolete') AND NEW.status='draft'
+BEGIN SELECT RAISE(ABORT,'reviewed catalog items cannot be reopened as draft'); END;
+CREATE TRIGGER trg_parameter_no_reopen_as_draft
+BEFORE UPDATE OF status ON parameters
+WHEN OLD.status IN ('approved','suspended','obsolete') AND NEW.status='draft'
+BEGIN SELECT RAISE(ABORT,'reviewed catalog items cannot be reopened as draft'); END;
+CREATE TRIGGER trg_unit_no_reopen_as_draft
+BEFORE UPDATE OF status ON measurement_units
+WHEN OLD.status IN ('approved','suspended','obsolete') AND NEW.status='draft'
+BEGIN SELECT RAISE(ABORT,'reviewed catalog items cannot be reopened as draft'); END;
+CREATE TRIGGER trg_method_no_reopen_as_draft
+BEFORE UPDATE OF status ON analytical_methods
+WHEN OLD.status IN ('approved','suspended','obsolete') AND NEW.status='draft'
+BEGIN SELECT RAISE(ABORT,'reviewed catalog items cannot be reopened as draft'); END;
+CREATE TRIGGER trg_compatibility_no_reopen_as_draft
+BEFORE UPDATE OF status ON analytical_compatibilities
+WHEN OLD.status IN ('approved','suspended','obsolete') AND NEW.status='draft'
+BEGIN SELECT RAISE(ABORT,'reviewed compatibilities cannot be reopened as draft'); END;
 """
