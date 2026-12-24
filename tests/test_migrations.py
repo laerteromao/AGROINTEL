@@ -170,6 +170,33 @@ class MigrationTests(unittest.TestCase):
             names = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             self.assertIn("technical_source_reviews", names)
 
+
+    def test_v10_legacy_approvals_are_reopened_with_explicit_migration_history(self):
+        self.make_database_at(10)
+        with sqlite3.connect(self.path) as db:
+            db.execute("INSERT INTO technical_sources(id,title,verification_status) VALUES('src','Fonte legada','verified')")
+            db.execute("INSERT INTO matrices(id,code,name,status) VALUES('m','M-LEG','Matriz legada','approved')")
+            db.execute("INSERT INTO parameters(id,code,preferred_name,status) VALUES('p','P-LEG','Parâmetro legado','approved')")
+            db.execute("INSERT INTO measurement_units(id,code,symbol,name,status) VALUES('u','U-LEG','u','Unidade legada','approved')")
+            db.execute("INSERT INTO analytical_methods(id,code,name,source_id,status) VALUES('met','MET-LEG','Método legado','src','approved')")
+            db.execute("""INSERT INTO analytical_compatibilities(
+                id,matrix_id,parameter_id,method_id,input_unit_id,source_id,status
+            ) VALUES('comp','m','p','met','u','src','approved')""")
+        report = self.upgrade()
+        self.assertEqual(report["schema_version"], 11)
+        self.assertEqual(report["integrity"], "ok")
+        with sqlite3.connect(self.path) as db:
+            self.assertEqual(db.execute("SELECT status FROM matrices WHERE id='m'").fetchone()[0], "under_review")
+            self.assertEqual(db.execute("SELECT status FROM analytical_compatibilities WHERE id='comp'").fetchone()[0], "under_review")
+            item_review = db.execute("""SELECT reviewer_label,reason FROM catalog_item_reviews
+                WHERE entity_type='matrices' AND entity_id='m'""").fetchone()
+            compatibility_review = db.execute("""SELECT reviewer_label,reason FROM analytical_compatibility_reviews
+                WHERE compatibility_id='comp'""").fetchone()
+            self.assertEqual(item_review[0], "migração schema v11")
+            self.assertIn("Estado legado migrado", item_review[1])
+            self.assertEqual(compatibility_review[0], "migração schema v11")
+            self.assertIn("Estado legado migrado", compatibility_review[1])
+
     def test_failed_migration_rolls_back_ddl_and_version(self):
         db = sqlite3.connect(self.path)
         try:
