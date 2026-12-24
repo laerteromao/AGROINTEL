@@ -249,8 +249,6 @@ class DatabaseTests(unittest.TestCase):
   review_report_sample(self.org,report,sample,True)
   result=add_lab_result(self.org,report,sample,"pH","5,4","1")
   compatibility=self._approved_compatibility_for_catalog_test()
-  replacement_matrix=create_catalog_item("matrices","MAT-SUCCESSOR","Matriz sucessora")
-  set_catalog_item_status("matrices",replacement_matrix,"approved","Revisor matriz","Matriz sucessora aprovada para teste")
   with self.assertRaises(ValueError):
    create_lab_result_catalog_link(self.org,result,compatibility,"Teste pendente")
   accepted=self._accepted_lab_result_for_catalog_test()
@@ -370,10 +368,12 @@ class DatabaseTests(unittest.TestCase):
   from agrointel.services import (
    create_lab_result_catalog_link,review_lab_result_catalog_link,
    create_analytical_compatibility_version,list_analytical_compatibility_versions,
-   list_lab_result_catalog_links,
+   list_lab_result_catalog_links,create_catalog_item,set_catalog_item_status,
   )
   result=self._accepted_lab_result_for_catalog_test()
   compatibility=self._approved_compatibility_for_catalog_test()
+  replacement_matrix=create_catalog_item("matrices","MAT-SUCCESSOR","Matriz sucessora")
+  set_catalog_item_status("matrices",replacement_matrix,"approved","Revisor matriz","Matriz sucessora aprovada para teste")
   link=create_lab_result_catalog_link(self.org,result,compatibility,"Vínculo à versão original para teste")
   review_lab_result_catalog_link(self.org,link,True,"Revisor vínculo","Associação conferida no teste")
   with self.assertRaises(Exception):
