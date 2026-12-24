@@ -260,3 +260,45 @@ Ao retomar:
 7. Nunca usar este registro como substituto de validação no código.
 
 **Próximo passo imediato já definido:** auditoria de migração v1/v2/v3 para v4, testes de rollback e cobertura das triggers de integridade; depois revisar os serviços e a UI laboratorial.
+
+---
+
+## 14. Marco técnico — documentos originais e backup completo (24/12/2026)
+
+**Branch:** laboratorio-mvp  
+**HEAD consultado antes desta atualização:** 02d3f45e67bc02f5de416be3fb14dd18d5933745  
+**PR:** #3, rascunho, de laboratorio-mvp para hardening-mvp. Não mesclado.
+
+### Entregas
+
+- Migração SQLite v5: metadados document_storage_key e document_size_bytes.
+- Serviço de armazenamento de documentos: PDF/PNG/JPEG, limite 20 MiB, assinatura inicial, SHA-256 calculado no backend, chave UUID, escrita atômica e prevenção de sobrescrita.
+- Interface Streamlit para anexar e baixar documento original.
+- Serviço backup_service: snapshot SQLite pela API de backup SQLite + documentos originais em ZIP; manifesto com versão do formato/schema, tamanho e SHA-256.
+- Restauração: validação de caminhos e conteúdo, conferência de hashes, integrity_check, foreign_key_check e versão de schema; preparação em diretório temporário e tentativa de rollback na troca do banco/pasta de documentos.
+- Interface de backup e restauração com confirmação explícita para a operação destrutiva.
+- Documentação operacional em documentacao/ARMAZENAMENTO_DOCUMENTOS_LAUDOS.md.
+
+### Testes e CI
+
+- 35 testes executados com sucesso no commit 18945f6ed506c4a8cc6486ac175c6ab1b9166222.
+- GitHub Actions run 51639577741: completed / success.
+- Inclui backup com banco e documento, restauração conjunta, rejeição de pacote corrompido/ausente e upgrades v1, v2, v3 e v4 até schema v5.
+- Execução do commit 02d3f45e67bc02f5de416be3fb14dd18d5933745 (atualização documental e PR) estava em andamento na última consulta; verificar antes de assumir como aprovada.
+- Não há validação com dados reais, instalação em máquina de usuário ou teste de recuperação após falha física.
+
+### Limitações operacionais
+
+- Backup ZIP não é criptografado; armazenar em mídia externa protegida.
+- Fechar outras instâncias do aplicativo antes de restaurar.
+- Fazer backup do estado atual antes de restauração; a operação substitui banco e pasta documents/reports.
+- Não há criptografia em repouso, autenticação, antivírus, retificação/versionamento de laudos ou OCR.
+- Não usar dados reais de produtores ainda.
+
+### Próximas tarefas
+
+1. Verificar CI do HEAD mais recente.
+2. Implementar versionamento/retificação formal de laudo, preservando versões e documentos originais e sinalizando resultados dependentes para revisão.
+3. Criar staging de importação com revisão humana e trilha de correções.
+4. Consolidar arquitetura prevalente e catálogo de matriz/parâmetro/método/unidade/profundidade/fontes antes de cálculos e interpretação.
+5. Só depois construir motor agronômico determinístico e auditável.
