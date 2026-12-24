@@ -179,3 +179,37 @@ A migração v11 e o código associado passaram pelo CI no commit informado. A b
 - A trilha registra a declaração e o conteúdo antes/depois; não é assinatura digital nem log externo inviolável contra administrador com acesso ao arquivo do banco.
 - Dados agronômicos reais e recomendações continuam bloqueados.
 - O CI exato do HEAD final desta sequência deve concluir com sucesso antes de considerar v12/v13 validados.
+
+
+---
+
+## 9. Autenticação local e autorização inicial — schema v14
+
+### Implementado
+- Migração incremental v13→v14 cria `users` e `auth_events`; não reescreve registros do catálogo nem dados laboratoriais.
+- Primeira execução exige criação explícita da conta administradora, sem credencial padrão.
+- Senhas armazenadas com PBKDF2-HMAC-SHA256, salt aleatório de 16 bytes e 310.000 iterações.
+- Política mínima: 12 caracteres, ao menos uma letra e um número; limite máximo de 256 caracteres.
+- Login genérico para conta inexistente, senha incorreta ou conta desativada; hash fictício reduz diferença temporal.
+- Cinco falhas recentes por nome de usuário em 15 minutos bloqueiam novas tentativas por esse período.
+- Sessão da interface expira após 30 minutos sem atividade observada.
+- Administrador pode criar perfis não administradores, desativar e reativar contas e consultar eventos recentes.
+- O banco impede desativar/rebaixar o último administrador ativo e limita a uma única conta administradora ativa.
+- Histórico append-only de criação, login bem-sucedido, falhas, logout, criação de contas e troca de senha.
+- Perfis e navegação por papel: administrador, responsável técnico, consultor, auxiliar de campo e operador de dados.
+- Aprovação/revisão de laudos, resultados, associações ao catálogo e retificações documentais fica restrita ao administrador/responsável técnico na interface.
+- Configuração Streamlit em `.streamlit/config.toml` limita escuta a `127.0.0.1`, mantém CORS/XSRF habilitados e desativa arquivos estáticos.
+- Auditoria automatizada de dependências via `pip-audit` adicionada em workflow separado.
+
+### Limitações
+- A autorização está na camada da interface; os serviços de domínio ainda não recebem principal autenticado em cada chamada.
+- Eventos operacionais e rótulos de revisor não estão vinculados criptograficamente ao ID da conta. O nome de revisor continua autodeclarado.
+- Sem MFA, SSO, recuperação automatizada do administrador, criptografia em repouso ou isolamento multi-organização completo.
+- Um usuário com acesso ao computador e aos arquivos SQLite/documentos pode contornar a interface. O uso permanece estritamente local.
+- A conta administradora inicial é única; não há fluxo de promoção ou recuperação de outro administrador pela interface.
+- O bloqueio por nome de usuário pode ser abusado para provocar indisponibilidade temporária da conta.
+
+### Testes adicionados
+- Hash PBKDF2, autenticação correta/incorreta, bloqueio após cinco falhas, criação e desativação de contas, restrição ao administrador, proteção do último administrador, troca de senha, log append-only e migração v13→v14.
+- AppTest valida login e restrição de páginas para auxiliar de campo.
+- O CI deve ser executado no HEAD após estas alterações antes de considerar a etapa aprovada.
