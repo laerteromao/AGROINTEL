@@ -63,6 +63,10 @@ python tests/smoke_backup_restore.py
 
 O banco legado `agrointel.db` não é aberto nem alterado por este aplicativo. Para escolher outro diretório de dados, defina `AGROINTEL_DATA_DIR` antes de executar.
 
+## Segurança local
+
+Consulte [SEGURANCA_LOCAL_V1.md](documentacao/SEGURANCA_LOCAL_V1.md) para o modelo de ameaça, perfis, limites e procedimentos. A configuração de rede local fica em `.streamlit/config.toml`.
+
 ## Arquitetura
 
 `app_novo.py` (interface) → `src/agrointel/services.py` (regras de aplicação) → `src/agrointel/database.py` (persistência) → SQLite.
