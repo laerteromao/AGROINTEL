@@ -416,3 +416,46 @@ Não ativar tabelas de interpretação de fertilidade nem doses operacionais sem
 - Commits da fatia: `5c93308` (migração/schema), `ede89b2` (primeiros testes) e `415d69d` (ajuste das expectativas de versão).
 - No momento do registro, os workflows dos commits `5c93308`, `ede89b2` e `415d69d` ainda estavam em execução. Não declarar a migração v7 validada até confirmar CI do HEAD `415d69d`.
 - Antes de ampliar a fatia, corrigir qualquer falha; depois adicionar serviços de catálogo com validação de referências e testes de estados, integridade referencial e isolamento.
+
+
+---
+
+## 16. Associação revisada de resultados ao catálogo — 24/12/2026
+
+### Estado implementado
+- Schema v8 acrescenta `lab_result_catalog_links`, que relaciona um resultado laboratorial a uma compatibilidade analítica aprovada e versionada.
+- A migração v8 preserva os resultados e documentos existentes; o teste específico de upgrade v7 → v8 foi incluído.
+- A proposta só pode ser criada para resultado com qualidade `accepted` ou `accepted_with_warning`, pertencente a laudo `accepted`.
+- A compatibilidade precisa estar aprovada e dentro da vigência na proposta e na revisão.
+- A associação guarda `compatibility_id` e `compatibility_version`; a aprovação revalida estado e versão.
+- A revisão exige `reviewer_label`; a proposta registra justificativa e eventos de auditoria.
+- A tabela tem escopo organizacional e gatilhos de integridade para impedir associação cruzada entre organizações.
+- Um índice parcial impede mais de uma associação pendente/aprovada simultânea por resultado; propostas rejeitadas podem ser substituídas.
+- Serviços disponíveis: `create_lab_result_catalog_link`, `review_lab_result_catalog_link`, `list_lab_result_catalog_links`.
+- Interface Streamlit recebeu seção para propor associação e revisar/aprovar/rejeitar vínculos após o laudo ser aceito.
+- Documentação v2 e README descrevem o comportamento e as limitações.
+- Corrigido bug na listagem de associações: argumentos SQL eram passados como tupla aninhada.
+
+### Validação automatizada
+- Commit `6d85519692c31dbb1745317c3bda87a5a728b715`: CI **success**, 49 testes executados. Inclui migração v7 → v8 e testes do fluxo de associação.
+- Commit `734e77dcc5606d729d52d65d46bc1b0771358508`: CI **success**, 49 testes executados; inclui correção da consulta de listagem.
+- Commit `617b5a75ac3f97f2b54238161fd4f2574b8f3fdf`: interface atualizada; CI ainda precisa ser consultado antes de declarar o HEAD integralmente aprovado.
+- Falhas intermediárias foram corrigidas; não confundir os runs falhos anteriores com o estado final dos commits acima.
+
+### Limitações e cautelas
+- A associação é uma decisão humana explícita; o sistema ainda não compara semanticamente o rótulo original com o parâmetro/unidade do catálogo.
+- A aprovação do vínculo não converte unidades nem escreve `normalized_value` ou `normalized_unit`.
+- `verify_technical_source` ainda precisa de melhoria: o parâmetro `reviewer_label` não é persistido em uma trilha própria. Não afirmar autoria rastreável da verificação de fonte até corrigir isso.
+- Não há autenticação de usuário; rótulos de revisor são declarações textuais, não identidade verificada.
+- O catálogo ainda não contém referências agronômicas regionais aprovadas.
+- Nenhuma interpretação de fertilidade, cálculo de corretivos/adubação ou recomendação operacional foi habilitada.
+- Não usar dados reais; PR #3 permanece draft e sem merge; `main` intacta.
+
+### Próxima sequência
+1. Confirmar CI da alteração de interface no commit `617b5a75`; corrigir eventual falha.
+2. Fazer smoke test headless do Streamlit e validar os caminhos de associação na interface.
+3. Melhorar trilha de revisão das fontes técnicas e imutabilidade/versionamento dos itens de catálogo.
+4. Definir a entidade de normalização separada, vinculada a resultado original, compatibilidade e revisão humana; não sobrescrever dados transcritos.
+5. Definir regras dimensionais de conversão de unidades, incluindo impossibilidade de converter quando dimensão/condição não forem equivalentes.
+6. Testar concorrência, integridade de versões, isolamento organizacional, backup e restauração.
+7. Só depois estudar interpretação agronômica e referências adequadas ao Vale do Araguaia; manter recomendações desativadas até validação técnica.
