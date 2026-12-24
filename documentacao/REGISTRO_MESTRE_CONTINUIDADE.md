@@ -459,3 +459,39 @@ Não ativar tabelas de interpretação de fertilidade nem doses operacionais sem
 5. Definir regras dimensionais de conversão de unidades, incluindo impossibilidade de converter quando dimensão/condição não forem equivalentes.
 6. Testar concorrência, integridade de versões, isolamento organizacional, backup e restauração.
 7. Só depois estudar interpretação agronômica e referências adequadas ao Vale do Araguaia; manter recomendações desativadas até validação técnica.
+
+
+---
+
+## 17. Normalização laboratorial controlada — schema v9
+
+### Implementação
+- Schema v9 cria `unit_conversion_rules` e `lab_result_normalizations`.
+- Regras de conversão guardam unidades de origem/destino, fator decimal, deslocamento decimal, fonte, versão, vigência, justificativa, revisor e estado.
+- Não há `eval`, fórmula arbitrária ou execução de código armazenado.
+- A aprovação exige fonte técnica verificada, unidades existentes e dimensões iguais.
+- Normalização exige resultado e laudo aceitos, associação de catálogo aprovada e versão compatível.
+- O valor original e a unidade original são copiados literalmente para o registro de normalização; a tabela `lab_results` não é sobrescrita.
+- A normalização decimal fica pendente e exige revisão humana.
+- Formatos numéricos ambíguos, como `1.234,5`, são bloqueados para revisão manual em vez de inferir separadores.
+- Índice parcial impede mais de uma normalização pendente/aprovada por resultado.
+- Testes adicionados para migração v8 → v9, preservação do original, aprovação e rejeição de formato numérico ambíguo.
+
+### CI confirmado
+- HEAD da branch no momento da validação: `8f3de245c5ecf1699f8adafaaaff16e4bbad3b14`.
+- Run `51649975435`: **success**, 52 testes executados.
+- Run `51649954498`: **success**, incluindo atualização das expectativas de schema e backup.
+- PR #3 continua draft e sem merge; `main` permanece intacta.
+
+### Limitações
+- Os serviços de backend estão implementados, mas a interface Streamlit ainda não expõe cadastro/aprovação de regras nem proposta/revisão de normalizações.
+- A validação dimensional e de fonte não demonstra por si só que um fator de conversão é cientificamente apropriado; cada regra ainda exige revisão técnica da fonte e convenção.
+- Não foram ativadas tabelas de interpretação de fertilidade, cálculos de corretivos/adubação ou recomendações.
+- Não usar dados reais.
+
+### Próxima sequência
+1. Integrar à interface a revisão de fontes técnicas, regras de conversão e normalizações.
+2. Completar auditoria da autoria declarada na verificação das fontes.
+3. Adicionar testes negativos de regra vencida, fonte não verificada, conversão dimensional incompatível e revisão após alteração da evidência.
+4. Realizar smoke test Streamlit e testes de backup/restauração no schema v9.
+5. Só então iniciar pesquisa e validação agronômica regional, sem ativar doses operacionais.
