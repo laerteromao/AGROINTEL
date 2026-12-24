@@ -1,5 +1,6 @@
 """Serviços e validações centrais do MVP."""
 from uuid import uuid4
+import json
 from decimal import Decimal, InvalidOperation
 import re
 from .database import transaction
@@ -628,6 +629,33 @@ def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
             (status,reviewer,reason,reviewed_at,compatibility_id,row["status"]))
         if changed.rowcount != 1:
             raise ValueError("A compatibilidade mudou durante a revisão; recarregue o catálogo.")
+
+
+
+def export_catalog_audit_history_json():
+    """Exporta todas as trilhas do catálogo em JSON legível, sem alterar registros."""
+    sources = (
+        ("technical_source_reviews", "technical_source_review"),
+        ("catalog_item_reviews", "catalog_item_status_review"),
+        ("analytical_compatibility_reviews", "compatibility_status_review"),
+        ("catalog_item_metadata_reviews", "catalog_item_metadata_edit"),
+    )
+    events = []
+    with transaction() as db:
+        for table, event_type in sources:
+            rows = db.execute(
+                f"SELECT * FROM {table} ORDER BY created_at,id"
+            ).fetchall()
+            for row in rows:
+                event = dict(row)
+                event["event_type"] = event_type
+                events.append(event)
+    events.sort(key=lambda event: (event.get("created_at") or "", event.get("id") or ""))
+    return json.dumps(
+        {"format": "agrointel-catalog-audit", "format_version": 1, "events": events},
+        ensure_ascii=False,
+        indent=2,
+    )
 
 
 def list_technical_catalog():
