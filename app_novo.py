@@ -368,14 +368,31 @@ elif page=="Catálogo técnico":
                     source_choice=st.selectbox(f"{version_label}: versão de origem",list(version_options))
                     successor_code=st.text_input("Novo código único")
                     successor_label=st.text_input("Novo nome/símbolo")
+                    successor_dimension=""
+                    successor_description=""
+                    successor_full_name=""
+                    successor_definition=""
+                    if version_table=="matrices":
+                        successor_description=st.text_area("Descrição atualizada (opcional)")
+                    elif version_table=="parameters":
+                        successor_dimension=st.text_input("Dimensão atualizada (opcional)")
+                        successor_description=st.text_area("Descrição atualizada (opcional)")
+                    else:
+                        successor_full_name=st.text_input("Nome completo atualizado (opcional)")
+                        successor_dimension=st.text_input("Dimensão atualizada (opcional)")
+                        successor_definition=st.text_area("Definição atualizada (opcional)")
                     successor_reviewer=st.text_input("Revisor responsável pela sucessão")
                     successor_reason=st.text_area("Justificativa da nova versão")
                     if st.form_submit_button("Criar sucessora como rascunho"):
                         try:
+                            changes={label_field:successor_label} if successor_label.strip() else {}
+                            if successor_dimension.strip(): changes["dimension"]=successor_dimension.strip()
+                            if successor_description.strip(): changes["description"]=successor_description.strip()
+                            if successor_full_name.strip(): changes["name"]=successor_full_name.strip()
+                            if successor_definition.strip(): changes["definition"]=successor_definition.strip()
                             create_catalog_item_version(
                                 version_table,version_options[source_choice],successor_code,
-                                successor_reviewer,successor_reason,
-                                changes={label_field:successor_label} if successor_label.strip() else {},
+                                successor_reviewer,successor_reason,changes=changes,
                             )
                             st.success("Nova versão criada como rascunho; a versão anterior foi preservada e marcada como obsoleta.")
                             st.rerun()
