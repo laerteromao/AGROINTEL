@@ -107,56 +107,56 @@ class DatabaseTests(unittest.TestCase):
   with self.assertRaises(ValueError):
    add_lab_result(self.org,report,sample,"pH","5,2")
 
-def test_catalog_items_start_as_draft_and_source_unverified(self):
-  from agrointel.services import create_technical_source,create_catalog_item,list_technical_catalog
-  source=create_technical_source("Fonte técnica fictícia")
-  matrix=create_catalog_item("matrices","SOIL","Solo")
-  parameter=create_catalog_item("parameters","PH","pH",dimension="dimensionless")
-  unit=create_catalog_item("measurement_units","UN","1",dimension="dimensionless",unit_name="adimensional")
-  catalog=list_technical_catalog()
-  self.assertEqual(catalog["sources"][0]["verification_status"],"unverified")
-  self.assertTrue(all(row["status"]=="draft" for key in ("matrices","parameters","units") for row in catalog[key]))
-  self.assertIsNotNone(source); self.assertIsNotNone(matrix); self.assertIsNotNone(parameter); self.assertIsNotNone(unit)
+  def test_catalog_items_start_as_draft_and_source_unverified(self):
+   from agrointel.services import create_technical_source,create_catalog_item,list_technical_catalog
+   source=create_technical_source("Fonte técnica fictícia")
+   matrix=create_catalog_item("matrices","SOIL","Solo")
+   parameter=create_catalog_item("parameters","PH","pH",dimension="dimensionless")
+   unit=create_catalog_item("measurement_units","UN","1",dimension="dimensionless",unit_name="adimensional")
+   catalog=list_technical_catalog()
+   self.assertEqual(catalog["sources"][0]["verification_status"],"unverified")
+   self.assertTrue(all(row["status"]=="draft" for key in ("matrices","parameters","units") for row in catalog[key]))
+   self.assertIsNotNone(source); self.assertIsNotNone(matrix); self.assertIsNotNone(parameter); self.assertIsNotNone(unit)
 
   def test_method_cannot_be_approved_without_verified_source(self):
-  from agrointel.services import create_technical_source,create_analytical_method,set_catalog_item_status
-  source=create_technical_source("Fonte pendente")
-  method=create_analytical_method("M-01","Método fictício",source)
-  with self.assertRaises(ValueError):
-   set_catalog_item_status("analytical_methods",method,"approved")
+   from agrointel.services import create_technical_source,create_analytical_method,set_catalog_item_status
+   source=create_technical_source("Fonte pendente")
+   method=create_analytical_method("M-01","Método fictício",source)
+   with self.assertRaises(ValueError):
+    set_catalog_item_status("analytical_methods",method,"approved")
 
   def test_compatibility_requires_approved_items_and_verified_source(self):
-  from agrointel.services import (create_technical_source,verify_technical_source,
-   create_catalog_item,create_analytical_method,set_catalog_item_status,
-   create_analytical_compatibility,review_analytical_compatibility)
-  source=create_technical_source("Referência fictícia")
-  verify_technical_source(source,"verified")
-  matrix=create_catalog_item("matrices","MAT-01","Matriz")
-  parameter=create_catalog_item("parameters","PAR-01","Parâmetro",dimension="mass_concentration")
-  unit=create_catalog_item("measurement_units","UNIT-01","mg/L",dimension="mass_concentration",unit_name="miligrama por litro")
-  method=create_analytical_method("MET-01","Método de ensaio",source)
-  compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
-  with self.assertRaises(ValueError):
+   from agrointel.services import (create_technical_source,verify_technical_source,
+    create_catalog_item,create_analytical_method,set_catalog_item_status,
+    create_analytical_compatibility,review_analytical_compatibility)
+   source=create_technical_source("Referência fictícia")
+   verify_technical_source(source,"verified")
+   matrix=create_catalog_item("matrices","MAT-01","Matriz")
+   parameter=create_catalog_item("parameters","PAR-01","Parâmetro",dimension="mass_concentration")
+   unit=create_catalog_item("measurement_units","UNIT-01","mg/L",dimension="mass_concentration",unit_name="miligrama por litro")
+   method=create_analytical_method("MET-01","Método de ensaio",source)
+   compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
+   with self.assertRaises(ValueError):
+    review_analytical_compatibility(compatibility,True,"Revisor teste")
+   for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
+    set_catalog_item_status(table,item,"approved")
    review_analytical_compatibility(compatibility,True,"Revisor teste")
-  for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
-   set_catalog_item_status(table,item,"approved")
-  review_analytical_compatibility(compatibility,True,"Revisor teste")
-  with transaction() as db:
-   self.assertEqual(db.execute("SELECT status FROM analytical_compatibilities WHERE id=?",(compatibility,)).fetchone()[0],"approved")
+   with transaction() as db:
+    self.assertEqual(db.execute("SELECT status FROM analytical_compatibilities WHERE id=?",(compatibility,)).fetchone()[0],"approved")
 
- def test_compatibility_blocks_dimension_mismatch(self):
-  from agrointel.services import (create_technical_source,verify_technical_source,
-   create_catalog_item,create_analytical_method,set_catalog_item_status,
-   create_analytical_compatibility,review_analytical_compatibility)
-  source=create_technical_source("Referência de teste"); verify_technical_source(source,"verified")
-  matrix=create_catalog_item("matrices","MAT-D","Matriz")
-  parameter=create_catalog_item("parameters","PAR-D","Parâmetro",dimension="mass_concentration")
-  unit=create_catalog_item("measurement_units","UNIT-D","pH",dimension="dimensionless",unit_name="unidade de pH")
-  method=create_analytical_method("MET-D","Método",source)
-  compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
-  for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
-   set_catalog_item_status(table,item,"approved")
-  with self.assertRaises(ValueError):
-   review_analytical_compatibility(compatibility,True,"Revisor teste")
+  def test_compatibility_blocks_dimension_mismatch(self):
+   from agrointel.services import (create_technical_source,verify_technical_source,
+    create_catalog_item,create_analytical_method,set_catalog_item_status,
+    create_analytical_compatibility,review_analytical_compatibility)
+   source=create_technical_source("Referência de teste"); verify_technical_source(source,"verified")
+   matrix=create_catalog_item("matrices","MAT-D","Matriz")
+   parameter=create_catalog_item("parameters","PAR-D","Parâmetro",dimension="mass_concentration")
+   unit=create_catalog_item("measurement_units","UNIT-D","pH",dimension="dimensionless",unit_name="unidade de pH")
+   method=create_analytical_method("MET-D","Método",source)
+   compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
+   for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
+    set_catalog_item_status(table,item,"approved")
+   with self.assertRaises(ValueError):
+    review_analytical_compatibility(compatibility,True,"Revisor teste")
 
 if __name__=="__main__": unittest.main()
