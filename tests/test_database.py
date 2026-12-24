@@ -165,6 +165,10 @@ class DatabaseTests(unittest.TestCase):
    self.assertEqual(db.execute("SELECT status FROM analytical_compatibilities WHERE id=?",(compatibility,)).fetchone()[0],"approved")
   with self.assertRaises(ValueError):
    review_analytical_compatibility(compatibility,True,"Outro revisor","Tentativa de sobrescrever decisão final")
+  with self.assertRaises(Exception):
+   set_catalog_item_status("matrices",matrix,"suspended","Revisor teste","Tentativa de suspender matriz em uso")
+  review_analytical_compatibility(compatibility,False,"Revisor teste","Suspensão da compatibilidade para liberar a matriz")
+  set_catalog_item_status("matrices",matrix,"suspended","Revisor teste","Matriz suspensa após suspender dependência")
 
  def test_compatibility_blocks_dimension_mismatch(self):
   from agrointel.services import (create_technical_source,verify_technical_source,
@@ -474,5 +478,19 @@ class DatabaseTests(unittest.TestCase):
   event_types={event["event_type"] for event in exported["events"]}
   self.assertTrue({"technical_source_review","catalog_item_metadata_edit","catalog_item_status_review","compatibility_status_review"}.issubset(event_types))
   self.assertTrue(any(event.get("before_json") for event in exported["events"]))
+
+ def test_verified_source_cannot_be_downgraded_while_approved_method_depends_on_it(self):
+  from agrointel.services import (
+   create_technical_source,verify_technical_source,create_analytical_method,
+   set_catalog_item_status,
+  )
+  source=create_technical_source("Fonte fictícia com dependência")
+  verify_technical_source(source,"verified","Revisor A","Fonte conferida para teste")
+  method=create_analytical_method("MET-SOURCE-DEPEND","Método fictício",source)
+  set_catalog_item_status("analytical_methods",method,"approved","Revisor B","Método aprovado para teste")
+  with self.assertRaises(Exception):
+   verify_technical_source(source,"under_review","Revisor C","Tentativa de invalidar fonte em uso")
+  set_catalog_item_status("analytical_methods",method,"suspended","Revisor D","Suspensão do método dependente")
+  verify_technical_source(source,"under_review","Revisor E","Fonte retirada de uso após suspensão")
 
 if __name__=="__main__": unittest.main()
