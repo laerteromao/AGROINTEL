@@ -32,6 +32,10 @@ class MigrationTests(unittest.TestCase):
             database._run_migration(db, database.SCHEMA_V5, 5)
         if version >= 6:
             database._run_migration(db, database.SCHEMA_V6, 6)
+        if version >= 7:
+            database._run_migration(db, database.SCHEMA_V7, 7)
+        if version >= 8:
+            database._run_migration(db, database.SCHEMA_V8, 8)
         db.close()
 
     def upgrade(self):
@@ -134,7 +138,7 @@ class MigrationTests(unittest.TestCase):
             db.rollback()
 
     def test_v7_database_upgrades_to_v8_result_catalog_links(self):
-        self._create_database_at_version(7)
+        self.make_database_at(7)
         initialize_database()
         with transaction() as db:
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 8)
