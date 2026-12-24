@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -78,6 +78,9 @@ def initialize_database():
             version = 13
         if version < 14:
             _run_migration(db, SCHEMA_V14, 14)
+            version = 14
+        if version < 15:
+            _run_migration(db, SCHEMA_V15, 15)
     return path
 
 SCHEMA_V1 = """
@@ -1159,4 +1162,11 @@ WHEN OLD.status='active' AND OLD.role='administrator'
  AND (NEW.status<>'active' OR NEW.role<>'administrator')
  AND (SELECT COUNT(*) FROM users WHERE status='active' AND role='administrator')<=1
 BEGIN SELECT RAISE(ABORT,'cannot disable or demote the last active administrator'); END;
+"""
+
+
+SCHEMA_V15 = """
+-- Contas criadas pelo administrador devem trocar a senha inicial antes de usar o sistema.
+ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0
+ CHECK(must_change_password IN (0,1));
 """
