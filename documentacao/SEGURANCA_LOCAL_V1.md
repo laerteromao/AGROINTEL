@@ -15,6 +15,7 @@
 1. Primeira execução exige criação de uma conta administradora; não existe senha padrão.
 2. Senhas são armazenadas com PBKDF2-HMAC-SHA256, salt aleatório de 16 bytes e 600.000 iterações.
 3. Senha mínima de 12 caracteres, com letras e números.
+4. PBKDF2-HMAC-SHA256 usa 600.000 iterações conforme a recomendação publicada pela OWASP; Argon2id é a opção preferencial da OWASP quando a aplicação puder adotar e calibrar essa dependência. O custo deve ser medido no computador de execução.
 4. Login genérico para usuário inexistente, senha incorreta ou conta desativada; hash fictício é usado para reduzir diferença temporal.
 5. Cinco falhas recentes por nome de usuário em 15 minutos provocam bloqueio temporário de novas tentativas.
 6. Sessão da interface expira após 30 minutos sem atividade observada em um rerun.
