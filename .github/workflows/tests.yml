@@ -16,3 +16,5 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m py_compile app_novo.py src/agrointel/*.py
       - run: python -m unittest discover -s tests -v
+      - name: Smoke test headless do Streamlit
+        run: python tests/smoke_streamlit.py
