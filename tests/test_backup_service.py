@@ -63,7 +63,7 @@ class FullBackupTests(unittest.TestCase):
         archive_path = Path(self.tmp.name) / "nested.zip"
         manifest = {
             "format_version": 1,
-            "schema_version": 15,
+            "schema_version": 16,
             "files": {
                 "database.sqlite3": {"sha256": "0" * 64, "size": 1},
                 "documents/subdir/evil.pdf": {"sha256": "0" * 64, "size": 1},
@@ -81,7 +81,7 @@ class FullBackupTests(unittest.TestCase):
         archive_path = Path(self.tmp.name) / "unsupported.zip"
         manifest = {
             "format_version": 1,
-            "schema_version": 15,
+            "schema_version": 16,
             "files": {
                 "database.sqlite3": {"sha256": "0" * 64, "size": 1},
             },
