@@ -456,20 +456,24 @@ def review_unit_conversion_rule(rule_id, approved, reviewer_label):
     if not reviewer: raise ValueError("Identifique o revisor da regra.")
     with transaction() as db:
         row=db.execute("""SELECT cr.*,su.dimension AS source_dimension,tu.dimension AS target_dimension,
+          su.status AS source_unit_status,tu.status AS target_unit_status,
           ts.verification_status FROM unit_conversion_rules cr
           JOIN measurement_units su ON su.id=cr.source_unit_id
           JOIN measurement_units tu ON tu.id=cr.target_unit_id
           JOIN technical_sources ts ON ts.id=cr.source_id WHERE cr.id=?""",(rule_id,)).fetchone()
         if not row: raise ValueError("Regra de conversão não encontrada.")
+        if row["status"]!="draft":
+            raise ValueError("A regra já foi revisada; crie uma nova versão em vez de sobrescrevê-la.")
         if approved and (row["verification_status"]!="verified" or
+                         row["source_unit_status"]!="approved" or row["target_unit_status"]!="approved" or
                          row["source_dimension"]!=row["target_dimension"]):
-            raise ValueError("Aprovação exige fonte verificada e dimensões idênticas.")
+            raise ValueError("Aprovação exige fonte verificada, unidades aprovadas e dimensões idênticas.")
         today=db.execute("SELECT date('now')").fetchone()[0]
         if approved and ((row["valid_from"] and row["valid_from"]>today) or
                          (row["valid_until"] and row["valid_until"]<today)):
             raise ValueError("A regra não está vigente.")
         db.execute("""UPDATE unit_conversion_rules SET status=?,reviewer_label=?,
-          reviewed_at=CURRENT_TIMESTAMP WHERE id=?""",
+          reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='draft'""",
           ("approved" if approved else "rejected",reviewer,rule_id))
 
 
@@ -539,21 +543,40 @@ def review_lab_result_normalization(org_id, normalization_id, approved, reviewer
     if not reviewer: raise ValueError("Identifique o revisor da normalização.")
     with transaction() as db:
         row=db.execute("""SELECT n.*,lr.quality_status,r.status AS report_status,
-          l.status AS link_status,ac.version_number AS compatibility_version
+          l.status AS link_status,l.compatibility_version AS linked_compatibility_version,
+          ac.version_number AS compatibility_version,
+          cr.status AS conversion_status,cr.version_number AS current_conversion_version,
+          cr.valid_from AS conversion_valid_from,cr.valid_until AS conversion_valid_until,
+          ts.verification_status AS conversion_source_status,
+          su.dimension AS conversion_source_dimension,tu.dimension AS conversion_target_dimension,
+          su.status AS conversion_source_unit_status,tu.status AS conversion_target_unit_status
           FROM lab_result_normalizations n JOIN lab_results lr ON lr.id=n.lab_result_id
           JOIN reports r ON r.id=lr.report_id
           JOIN lab_result_catalog_links l ON l.id=n.catalog_link_id
           JOIN analytical_compatibilities ac ON ac.id=l.compatibility_id
+          LEFT JOIN unit_conversion_rules cr ON cr.id=n.conversion_rule_id
+          LEFT JOIN technical_sources ts ON ts.id=cr.source_id
+          LEFT JOIN measurement_units su ON su.id=cr.source_unit_id
+          LEFT JOIN measurement_units tu ON tu.id=cr.target_unit_id
           WHERE n.id=? AND n.organization_id=? AND r.organization_id=?""",
           (normalization_id,org_id,org_id)).fetchone()
         if not row or row["status"]!="pending_review":
             raise ValueError("Normalização pendente não encontrada.")
         if approved and (row["link_status"]!="approved" or
-            row["compatibility_version"]!=db.execute(
-              "SELECT compatibility_version FROM lab_result_catalog_links WHERE id=?",
-              (row["catalog_link_id"],)).fetchone()[0] or
+            row["compatibility_version"]!=row["linked_compatibility_version"] or
             row["report_status"]!="accepted" or row["quality_status"] not in {"accepted","accepted_with_warning"}):
             raise ValueError("A evidência laboratorial ou associação deixou de estar válida.")
+        if approved and row["conversion_rule_id"]:
+            today=db.execute("SELECT date('now')").fetchone()[0]
+            if (row["conversion_status"]!="approved" or
+                row["current_conversion_version"]!=row["conversion_rule_version"] or
+                row["conversion_source_status"]!="verified" or
+                row["conversion_source_unit_status"]!="approved" or
+                row["conversion_target_unit_status"]!="approved" or
+                row["conversion_source_dimension"]!=row["conversion_target_dimension"] or
+                (row["conversion_valid_from"] and row["conversion_valid_from"]>today) or
+                (row["conversion_valid_until"] and row["conversion_valid_until"]<today)):
+                raise ValueError("A regra de conversão foi alterada, perdeu aprovação ou está fora da vigência; revise a normalização.")
         status="approved" if approved else "rejected"
         db.execute("""UPDATE lab_result_normalizations SET status=?,reviewer_label=?,
           reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'""",
