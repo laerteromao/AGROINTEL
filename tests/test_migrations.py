@@ -237,6 +237,8 @@ class MigrationTests(unittest.TestCase):
             self.assertIn("trg_compatibility_root_version_valid", triggers)
             self.assertIn("trg_compatibility_no_reopen_as_draft", triggers)
             self.assertIn("trg_compatibility_obsolete_terminal", triggers)
+            self.assertIn("trg_source_status_preserves_approved_dependencies", triggers)
+            self.assertIn("trg_matrix_status_preserves_approved_compatibilities", triggers)
 
 
 
