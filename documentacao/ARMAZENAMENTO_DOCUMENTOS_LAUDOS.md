@@ -19,12 +19,14 @@ O serviço agrointel.document_storage:
 
 Por padrão, os documentos ficam em data/documents/reports/ ao lado do banco local. Se AGROINTEL_DATA_DIR estiver definido, banco e documentos ficam sob esse diretório.
 
-O backup operacional precisa incluir o banco e toda a pasta documents/ no mesmo conjunto de cópia. A função existente backup_database copia apenas SQLite; portanto, ainda não é backup completo do AGROINTEL. Restauração conjunta e verificação de hash ainda precisam ser implementadas e testadas.
+O serviço agrointel.backup_service cria um pacote ZIP contendo snapshot SQLite via API de backup do próprio SQLite e todos os documentos originais. O manifesto registra versão do formato/schema, tamanho e SHA-256 de cada arquivo. A restauração valida caminhos, conteúdo, hashes, integrity_check, foreign_key_check e versão do schema antes de substituir o banco e a pasta documents/reports. Em caso de falha durante a troca, tenta restaurar os arquivos anteriores. A operação exige que outras instâncias do aplicativo estejam fechadas.
 
 ## Limitações e cautelas
 
 - O reconhecimento por assinatura inicial reduz erros simples, mas não substitui análise antivírus, parser robusto ou validação completa do formato.
 - Não há criptografia em repouso, autenticação, autorização por perfil ou controle multiusuário.
+- O backup ZIP não é criptografado; deve ser guardado em local externo com acesso restrito.
+- A restauração é uma operação destrutiva e deve ser precedida por backup do estado atual.
 - A interface permite baixar o documento original pelo laudo, respeitando o escopo da organização local.
 - Não há exclusão/retificação de documento; substituição deve aguardar fluxo versionado.
 - Não usar documentos reais ou dados de produtores nesta fase.
@@ -32,4 +34,4 @@ O backup operacional precisa incluir o banco e toda a pasta documents/ no mesmo 
 
 ## Testes adicionados
 
-Cobertura automatizada para PDF fictício, hash calculado no backend, leitura, nome com tentativa de path traversal, assinatura inválida, tamanho excedido, prevenção de sobrescrita e escopo por organização. Testes ainda precisam ser confirmados em execução CI após esta alteração.
+Cobertura automatizada para PDF fictício, hash calculado no backend, leitura, nome com tentativa de path traversal, assinatura inválida, tamanho excedido, prevenção de sobrescrita e escopo por organização. Testes de backup/restauração incluem criação do pacote, restauração do banco e do documento, rejeição de pacote corrompido e arquivo inexistente. A suíte completa do commit atual ainda aguarda conclusão do CI.
