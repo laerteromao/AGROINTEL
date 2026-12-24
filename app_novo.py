@@ -46,7 +46,7 @@ if session_user:
         session_user=current_user
 if not session_user:
     st.subheader("Acesso ao AGROINTEL Soil")
-    with st.form("login_form",clear_on_submit=False):
+    with st.form("login_form",clear_on_submit=True):
         login_username=st.text_input("Usuário",key="login_username")
         login_password=st.text_input("Senha",type="password",key="login_password")
         if st.form_submit_button("Entrar",key="login_submit"):
@@ -92,6 +92,9 @@ PAGE_ACCESS={
  "data_entry":["Painel","Amostras","Laudos laboratoriais"],
 }
 page=st.sidebar.radio("Navegação",PAGE_ACCESS[ROLE])
+if page not in PAGE_ACCESS[ROLE]:
+    st.error("Seu perfil não possui permissão para acessar esta página.")
+    st.stop()
 if page=="Painel":
     p,f,s=list_properties(ORG),list_fields(ORG),list_samples(ORG)
     a,b,c=st.columns(3); a.metric("Propriedades",len(p)); b.metric("Talhões",len(f)); c.metric("Amostras",len(s))
@@ -767,7 +770,7 @@ elif page=="Catálogo técnico":
                         st.success("Revisão da compatibilidade registrada."); st.rerun()
                     except Exception as e: st.error(str(e))
 
-elif page=="Usuários e acesso":
+elif page=="Usuários e acesso" and ROLE=="administrator":
     st.subheader("Gestão de usuários e perfis")
     st.warning("Contas administradoras adicionais não podem ser criadas pela interface. Guarde a senha do administrador inicial em local seguro.")
     with st.form("create_user_form",clear_on_submit=True):
