@@ -310,6 +310,11 @@ elif page=="Catálogo técnico":
                             set_catalog_item_status(review_table,options[selected],next_status,reviewer_item,reason_item)
                             st.success("Revisão registrada no histórico imutável."); st.rerun()
                         except Exception as e: st.error(str(e))
+            for reviewed_item in review_rows:
+                item_history=list_catalog_item_reviews(review_table,reviewed_item["id"])
+                if item_history:
+                    with st.expander(f"Histórico {review_label.lower()}: {reviewed_item['code']}"):
+                        st.dataframe([dict(x) for x in item_history],use_container_width=True,hide_index=True)
 
     with tab_methods:
         st.markdown("**Cadastrar método analítico**")
