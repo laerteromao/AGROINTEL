@@ -436,7 +436,7 @@ elif page=="Catálogo técnico":
                 with st.form(f"review_{review_table}"):
                     selected=st.selectbox(f"{review_label}: item para revisar",list(options))
                     next_status=st.selectbox("Decisão",["under_review","approved","suspended","obsolete"])
-                    reviewer_item=st.text_input("Revisor responsável")
+                    reviewer_item=reviewer_input("Revisor autenticado")
                     reason_item=st.text_area("Justificativa obrigatória")
                     if st.form_submit_button("Registrar revisão do item"):
                         try:
@@ -781,7 +781,7 @@ elif page=="Catálogo técnico":
             comp_map={f"v{x['version_number']} · {x['id'][:8]} · {x['status']}":x["id"] for x in reviewable}
             with st.form("compatibility_review"):
                 comp=st.selectbox("Compatibilidade para revisar",list(comp_map))
-                reviewer=st.text_input("Revisor responsável")
+                reviewer=reviewer_input("Revisor autenticado")
                 approve=st.radio("Decisão",["Aprovar","Suspender"],horizontal=True)
                 compatibility_reason=st.text_area("Justificativa obrigatória")
                 if st.form_submit_button("Registrar revisão"):
