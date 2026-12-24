@@ -60,5 +60,39 @@ class ReportDocumentStorageTests(unittest.TestCase):
             read_report_document("other-org", self.report)
 
 
+    def test_official_correction_preserves_original_and_advances_current_version(self):
+        original=b"%PDF-1.7\\noriginal"
+        corrected=b"%PDF-1.7\\nretificado"
+        attach_report_document(self.org,self.report,"original.pdf",original)
+        first=attach_report_revision(self.org,self.report,"retificado.pdf",corrected,"official_correction","Retificação emitida pelo laboratório","RT fictício")
+        self.assertEqual(first["version_number"],2)
+        self.assertEqual(read_report_revision_document(self.org,first["revision_id"]),corrected)
+        with database.transaction() as db:
+            rows=db.execute("SELECT version_number,is_current,revision_kind FROM report_revisions WHERE report_id=? ORDER BY version_number",(self.report,)).fetchall()
+            self.assertEqual([(r["version_number"],r["is_current"]) for r in rows],[(1,0),(2,1)])
+            self.assertEqual(rows[0]["revision_kind"],"original")
+        self.assertEqual(read_report_document(self.org,self.report),corrected)
+        self.assertEqual(len(list((Path(self.tmp.name)/"documents"/"reports").glob("*.pdf"))),2)
+
+    def test_revision_requires_reason_and_valid_document(self):
+        with self.assertRaises(ValueError):
+            attach_report_revision(self.org,self.report,"retificado.pdf",b"%PDF-1.7\\nx","official_correction"," ")
+        with self.assertRaises(ValueError):
+            attach_report_revision(self.org,self.report,"retificado.pdf",b"invalid","official_correction","Motivo")
+        with database.transaction() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM report_revisions WHERE report_id=?",(self.report,)).fetchone()[0],1)
+
+    def test_administrative_correction_is_not_official_retification(self):
+        result=attach_report_revision(self.org,self.report,"ajuste.pdf",b"%PDF-1.7\\nmanual","administrative_correction","Correção de metadado")
+        with database.transaction() as db:
+            row=db.execute("SELECT revision_kind FROM report_revisions WHERE id=?",(result["revision_id"],)).fetchone()
+        self.assertEqual(row["revision_kind"],"administrative_correction")
+
+    def test_revision_document_is_scoped_to_organization(self):
+        result=attach_report_revision(self.org,self.report,"retificado.pdf",b"%PDF-1.7\\nx","official_correction","Motivo")
+        with self.assertRaises(FileNotFoundError):
+            read_report_revision_document("other-org",result["revision_id"])
+
+
 if __name__ == "__main__":
     unittest.main()
