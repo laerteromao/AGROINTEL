@@ -9,7 +9,7 @@ import streamlit as st
 from agrointel.database import initialize_database,integrity_report
 from agrointel.document_storage import attach_report_document,read_report_document,attach_report_revision,read_report_revision_document
 from agrointel.backup_service import create_full_backup,restore_full_backup
-from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,list_catalog_item_reviews,list_analytical_compatibility_reviews,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility)
+from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,list_catalog_item_reviews,list_analytical_compatibility_reviews,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility,create_catalog_item_version,create_analytical_compatibility_version,list_catalog_item_versions,list_analytical_compatibility_versions)
 st.set_page_config(page_title="AGROINTEL Soil",page_icon="🌱",layout="wide")
 DB=initialize_database(); ORG=ensure_default_organization()
 st.title("AGROINTEL Soil")
@@ -316,6 +316,41 @@ elif page=="Catálogo técnico":
                     with st.expander(f"Histórico {review_label.lower()}: {reviewed_item['code']}"):
                         st.dataframe([dict(x) for x in item_history],use_container_width=True,hide_index=True)
 
+
+        st.markdown("**Criar nova versão de item aprovado/suspenso**")
+        version_tables={
+            "Matrizes":("matrices",catalog["matrices"],"name"),
+            "Parâmetros":("parameters",catalog["parameters"],"preferred_name"),
+            "Unidades":("measurement_units",catalog["units"],"symbol"),
+        }
+        for version_label,(version_table,version_rows,label_field) in version_tables.items():
+            version_candidates=[x for x in version_rows if x["status"] in {"approved","suspended"}]
+            if version_candidates:
+                version_options={f"{x['code']} · v{x['version_number']} · {x['status']}":x["id"] for x in version_candidates}
+                with st.form(f"create_version_{version_table}",clear_on_submit=True):
+                    source_choice=st.selectbox(f"{version_label}: versão de origem",list(version_options))
+                    successor_code=st.text_input("Novo código único")
+                    successor_label=st.text_input("Novo nome/símbolo")
+                    successor_reviewer=st.text_input("Revisor responsável pela sucessão")
+                    successor_reason=st.text_area("Justificativa da nova versão")
+                    if st.form_submit_button("Criar sucessora como rascunho"):
+                        try:
+                            create_catalog_item_version(
+                                version_table,version_options[source_choice],successor_code,
+                                successor_reviewer,successor_reason,
+                                changes={label_field:successor_label} if successor_label.strip() else {},
+                            )
+                            st.success("Nova versão criada como rascunho; a versão anterior foi preservada e marcada como obsoleta.")
+                            st.rerun()
+                        except Exception as e: st.error(str(e))
+        for reviewed_item in catalog["matrices"] + catalog["parameters"] + catalog["units"]:
+            lineage_table=("matrices" if reviewed_item in catalog["matrices"] else
+                           "parameters" if reviewed_item in catalog["parameters"] else "measurement_units")
+            lineage=list_catalog_item_versions(lineage_table,reviewed_item["id"])
+            if len(lineage)>1:
+                with st.expander(f"Linhagem de versões: {reviewed_item['code']}"):
+                    st.dataframe([dict(x) for x in lineage],use_container_width=True,hide_index=True)
+
     with tab_methods:
         st.markdown("**Cadastrar método analítico**")
         verified_sources=[x for x in catalog["sources"] if x["verification_status"]=="verified"]
@@ -353,6 +388,32 @@ elif page=="Catálogo técnico":
                         set_catalog_item_status("analytical_methods",method_options[selected_method],method_status,method_reviewer,method_reason)
                         st.success("Revisão do método registrada no histórico imutável."); st.rerun()
                     except Exception as e: st.error(str(e))
+
+
+        method_version_candidates=[x for x in catalog["methods"] if x["status"] in {"approved","suspended"}]
+        if method_version_candidates:
+            method_version_options={f"{x['code']} · v{x['version_number']} · {x['status']}":x["id"] for x in method_version_candidates}
+            with st.form("create_version_analytical_methods",clear_on_submit=True):
+                source_method=st.selectbox("Método de origem",list(method_version_options))
+                successor_code=st.text_input("Novo código do método")
+                successor_name=st.text_input("Novo nome do método")
+                successor_reviewer=st.text_input("Revisor da nova versão do método")
+                successor_reason=st.text_area("Justificativa da nova versão do método")
+                if st.form_submit_button("Criar nova versão do método"):
+                    try:
+                        create_catalog_item_version(
+                            "analytical_methods",method_version_options[source_method],
+                            successor_code,successor_reviewer,successor_reason,
+                            changes={"name":successor_name} if successor_name.strip() else {},
+                        )
+                        st.success("Nova versão do método criada como rascunho.")
+                        st.rerun()
+                    except Exception as e: st.error(str(e))
+        for method_row in catalog["methods"]:
+            lineage=list_catalog_item_versions("analytical_methods",method_row["id"])
+            if len(lineage)>1:
+                with st.expander(f"Linhagem do método: {method_row['code']}"):
+                    st.dataframe([dict(x) for x in lineage],use_container_width=True,hide_index=True)
 
     with tab_compat:
         st.markdown("**Cadastrar compatibilidade analítica**")
@@ -392,6 +453,34 @@ elif page=="Catálogo técnico":
             history_map={f"{x['id'][:8]} · v{x['version_number']} · {x['status']}":x["id"] for x in reviewed_compatibilities}
             history_choice=st.selectbox("Histórico da compatibilidade",list(history_map))
             st.dataframe([dict(x) for x in list_analytical_compatibility_reviews(history_map[history_choice])],use_container_width=True,hide_index=True)
+
+        compatibility_version_candidates=[x for x in catalog["compatibilities"] if x["status"] in {"approved","suspended"}]
+        if compatibility_version_candidates:
+            compatibility_version_options={f"v{x['version_number']} · {x['id'][:8]} · {x['status']}":x["id"] for x in compatibility_version_candidates}
+            with st.form("create_compatibility_successor",clear_on_submit=True):
+                source_compatibility=st.selectbox("Compatibilidade de origem",list(compatibility_version_options))
+                successor_conditions=st.text_area("Condições revisadas (opcional)")
+                successor_limitations=st.text_area("Limitações revisadas (opcional)")
+                successor_reviewer=st.text_input("Revisor responsável pela nova versão")
+                successor_reason=st.text_area("Justificativa da nova versão")
+                if st.form_submit_button("Criar sucessora da compatibilidade"):
+                    try:
+                        changes={}
+                        if successor_conditions.strip(): changes["conditions"]=successor_conditions
+                        if successor_limitations.strip(): changes["limitations"]=successor_limitations
+                        create_analytical_compatibility_version(
+                            compatibility_version_options[source_compatibility],
+                            successor_reviewer,successor_reason,changes,
+                        )
+                        st.success("Nova versão criada como rascunho; vínculos laboratoriais anteriores continuam ligados à versão original.")
+                        st.rerun()
+                    except Exception as e: st.error(str(e))
+        for compatibility_row in catalog["compatibilities"]:
+            lineage=list_analytical_compatibility_versions(compatibility_row["id"])
+            if len(lineage)>1:
+                with st.expander(f"Linhagem da compatibilidade: {compatibility_row['id'][:8]}"):
+                    st.dataframe([dict(x) for x in lineage],use_container_width=True,hide_index=True)
+
         reviewable=[x for x in catalog["compatibilities"] if x["status"] in {"draft","under_review"}]
         if reviewable:
             comp_map={f"v{x['version_number']} · {x['id'][:8]} · {x['status']}":x["id"] for x in reviewable}
