@@ -117,7 +117,7 @@ class AuthenticationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             create_user(self.admin_id, "fraco.01", "Conta fraca", "curta1", "data_entry")
 
-    def test_migrates_schema_v13_to_v15(self):
+    def test_migrates_schema_v13_to_v16(self):
         import sqlite3
         from pathlib import Path
         from agrointel.database import initialize_database
@@ -130,7 +130,7 @@ class AuthenticationTests(unittest.TestCase):
                 initialize_database()
                 from agrointel.database import transaction
                 with transaction() as db:
-                    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 15)
+                    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 16)
                     names = {row[0] for row in db.execute(
                         "SELECT name FROM sqlite_master WHERE type='table'"
                     )}
