@@ -187,10 +187,15 @@ class DatabaseTests(unittest.TestCase):
    review_analytical_compatibility(compatibility,True,"Outro revisor","Tentativa de sobrescrever decisão final")
   with self.assertRaises(Exception):
    set_catalog_item_status("matrices",matrix,"suspended","Revisor teste","Tentativa de suspender matriz em uso")
+  for table,item in (("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
+   with self.assertRaises(Exception):
+    set_catalog_item_status(table,item,"suspended","Revisor teste","Tentativa de suspender item em uso")
   review_analytical_compatibility(compatibility,False,"Revisor teste","Suspensão da compatibilidade para liberar a matriz")
   with self.assertRaises(ValueError):
    review_analytical_compatibility(compatibility,True,"Revisor teste","Tentativa de reaprovar sem nova versão")
   set_catalog_item_status("matrices",matrix,"suspended","Revisor teste","Matriz suspensa após suspender dependência")
+  for table,item in (("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
+   set_catalog_item_status(table,item,"suspended","Revisor teste","Item suspenso após dependência")
 
  def test_compatibility_blocks_dimension_mismatch(self):
   from agrointel.services import (create_technical_source,verify_technical_source,
