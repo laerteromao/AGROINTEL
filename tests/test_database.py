@@ -66,23 +66,22 @@ class DatabaseTests(unittest.TestCase):
   prop=create_property(self.org,"Fazenda A"); field=create_field(self.org,prop,"T01")
   other_prop=create_property(other_org,"Fazenda B"); other_field=create_field(other_org,other_prop,"T01")
   sample=create_sample(self.org,"AM-V4",field_ids=[field])
-  with transaction() as db:
-   with self.assertRaises(Exception):
-    db.execute("UPDATE sample_territory_links SET field_id=? WHERE sample_id=?",(other_field,sample))
-   lab=create_laboratory(self.org,"Lab V4")
-   report=create_report(self.org,"LAUDO-V4",lab)
-   link_report_sample(self.org,report,sample,"PONTO V4")
-   review_report_sample(self.org,report,sample,True)
-   add_lab_result(self.org,report,sample,"pH","5,4")
-   with self.assertRaises(Exception):
-    db.execute("UPDATE report_samples SET link_status='rejected' WHERE report_id=? AND sample_id=?",(report,sample))
-   with self.assertRaises(Exception):
-    db.execute("DELETE FROM report_samples WHERE report_id=? AND sample_id=?",(report,sample))
-   with self.assertRaises(Exception):
-    db.execute("UPDATE lab_results SET sample_id=NULL WHERE report_id=?",(report,))
-   other_sample_id=create_sample(other_org,"AM-OUTRA-ORG")
-   with self.assertRaises(Exception):
-    db.execute("UPDATE report_samples SET sample_id=? WHERE report_id=?",(other_sample_id,report))
+  with self.assertRaises(Exception):
+   with transaction() as db: db.execute("UPDATE sample_territory_links SET field_id=? WHERE sample_id=?",(other_field,sample))
+  other_sample_id=create_sample(other_org,"AM-OUTRA-ORG")
+  lab=create_laboratory(self.org,"Lab V4")
+  report=create_report(self.org,"LAUDO-V4",lab)
+  link_report_sample(self.org,report,sample,"PONTO V4")
+  review_report_sample(self.org,report,sample,True)
+  add_lab_result(self.org,report,sample,"pH","5,4")
+  with self.assertRaises(Exception):
+   with transaction() as db: db.execute("UPDATE report_samples SET link_status='rejected' WHERE report_id=? AND sample_id=?",(report,sample))
+  with self.assertRaises(Exception):
+   with transaction() as db: db.execute("DELETE FROM report_samples WHERE report_id=? AND sample_id=?",(report,sample))
+  with self.assertRaises(Exception):
+   with transaction() as db: db.execute("UPDATE lab_results SET sample_id=NULL WHERE report_id=?",(report,))
+  with self.assertRaises(Exception):
+   with transaction() as db: db.execute("UPDATE report_samples SET sample_id=? WHERE report_id=?",(other_sample_id,report))
  def test_schema_version_four(self):
   with transaction() as db:
    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],4)
