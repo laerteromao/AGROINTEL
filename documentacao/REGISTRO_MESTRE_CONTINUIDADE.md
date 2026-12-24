@@ -406,3 +406,13 @@ Não ativar tabelas de interpretação de fertilidade nem doses operacionais sem
 - CI do commit `1c003d4`: sucesso. CI do commit `195ca30`: sucesso. O commit `17bb9af` também passou com 40 testes.
 - Commit da especificação v2: `a76cd1f`. A validação de CI deste novo commit deve ser confirmada antes de declarar o documento verificado por pipeline.
 - Próxima ação: validar CI da v2 e iniciar a Fatia A com migração pequena, testes de integridade e catálogo inicial restrito a itens cuja definição técnica possa ser documentada. Não popular limites de fertilidade sem fonte verificável.
+
+
+### Fatia A — primeira migração do catálogo (em validação)
+- Iniciada migração SQLite v7 com tabelas `technical_sources`, `matrices`, `parameters`, `measurement_units`, `analytical_methods` e `analytical_compatibilities`.
+- O catálogo não recebe itens pré-aprovados nem tabelas de fertilidade. Todos os novos registros começam em estado `draft` ou fonte `unverified`.
+- Compatibilidade liga matriz, parâmetro, método, unidade de entrada, unidade normalizada opcional e fonte; possui versão, vigência, condições, limitações e revisor.
+- Foram adicionados testes de migração desde bancos v1–v6 até v7 e de unicidade do código de matriz.
+- Commits da fatia: `5c93308` (migração/schema), `ede89b2` (primeiros testes) e `415d69d` (ajuste das expectativas de versão).
+- No momento do registro, os workflows dos commits `5c93308`, `ede89b2` e `415d69d` ainda estavam em execução. Não declarar a migração v7 validada até confirmar CI do HEAD `415d69d`.
+- Antes de ampliar a fatia, corrigir qualquer falha; depois adicionar serviços de catálogo com validação de referências e testes de estados, integridade referencial e isolamento.
