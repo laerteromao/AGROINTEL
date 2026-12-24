@@ -14,6 +14,7 @@
 - Backup/restauração ZIP de banco e documentos com manifesto, verificação de integridade e hashes.
 - Catálogo técnico controlado: fontes, matrizes, parâmetros, unidades, métodos e compatibilidades.
 - Histórico append-only de revisões de fontes, itens do catálogo e compatibilidades, com snapshots, revisor declarado e justificativa.
+- Eventos operacionais registram a conta autenticada por chave estrangeira e são imutáveis; registros históricos permanecem sem autoria inferida.
 - Versionamento formal de matrizes, parâmetros, unidades, métodos e compatibilidades por relação de sucessão; versões antigas permanecem referenciáveis.
 - Edição de metadados restrita a rascunhos, com snapshots antes/depois e bloqueio de alterações diretas sem justificativa.
 - Exportação JSON consolidada das trilhas de auditoria do catálogo para conferência externa.
@@ -31,7 +32,7 @@
 
 ## Ainda não implementado ou não validado
 
-- Vinculação criptograficamente verificável do usuário autenticado a cada evento de auditoria agronômica; os rótulos de revisor ainda são declarados em texto.
+- Assinatura digital/criptográfica dos eventos de auditoria; a autoria operacional é vinculada por ID de conta, não por assinatura digital.
 - MFA, recuperação segura de conta administradora e revisão independente do modelo de permissões.
 - Isolamento multi-organização completo e proteção operacional de dados pessoais.
 - Criptografia em repouso, antivírus e controles operacionais de segurança.
@@ -92,5 +93,5 @@ O aplicativo está configurado para uso local em `127.0.0.1`; não altere essa c
 - Regras de conversão declarativas usam fator e deslocamento decimais; nenhum `eval` ou código executável é armazenado.
 - A normalização só parte de resultado aceito, laudo aceito e associação de catálogo aprovada; permanece sujeita a revisão humana.
 - O histórico de revisões é append-only. A relação de sucessão identifica versões substitutas sem reescrever registros antigos.
-- O rótulo de revisor é autodeclarado, não autenticação nem assinatura digital.
+- O rótulo de revisor é descritivo e não é assinatura digital; a autoria do evento operacional é registrada separadamente pelo ID da conta autenticada.
 - Não interpretar fertilidade nem gerar recomendação agronômica.
