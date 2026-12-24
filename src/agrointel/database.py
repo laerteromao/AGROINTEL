@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -75,6 +75,9 @@ def initialize_database():
             version = 12
         if version < 13:
             _run_migration(db, SCHEMA_V13, 13)
+            version = 13
+        if version < 14:
+            _run_migration(db, SCHEMA_V14, 14)
     return path
 
 SCHEMA_V1 = """
@@ -1112,4 +1115,46 @@ WHEN OLD.verification_status=NEW.verification_status
 BEGIN SELECT RAISE(ABORT,'source review context can only accompany a verification event'); END;
 
 -- Limpa o contexto atual após gravar o evento de mudança de estado.
+"""
+
+
+SCHEMA_V14 = """
+-- Contas locais e eventos de segurança. Não habilita acesso remoto nem multi-organização.
+CREATE TABLE users(
+ id TEXT PRIMARY KEY,
+ username TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK(length(trim(username)) BETWEEN 3 AND 40),
+ display_name TEXT NOT NULL CHECK(length(trim(display_name)) BETWEEN 1 AND 100),
+ password_hash TEXT NOT NULL,
+ role TEXT NOT NULL CHECK(role IN ('administrator','responsible_technician','consultant','field_assistant','data_entry')),
+ status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','disabled')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ last_login_at TEXT
+);
+CREATE INDEX idx_users_status_role ON users(status,role);
+CREATE TABLE auth_events(
+ id TEXT PRIMARY KEY,
+ user_id TEXT REFERENCES users(id) ON DELETE RESTRICT,
+ username_key TEXT NOT NULL,
+ event_type TEXT NOT NULL CHECK(event_type IN (
+  'first_admin_created','user_created','user_disabled','user_enabled',
+  'login_success','login_failed','logout','password_changed'
+ )),
+ details TEXT,
+ occurred_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_auth_events_login_attempts ON auth_events(username_key,event_type,occurred_at);
+CREATE INDEX idx_auth_events_user ON auth_events(user_id,occurred_at);
+CREATE TRIGGER trg_auth_events_no_update
+BEFORE UPDATE ON auth_events
+BEGIN SELECT RAISE(ABORT,'authentication history is immutable'); END;
+CREATE TRIGGER trg_auth_events_no_delete
+BEFORE DELETE ON auth_events
+BEGIN SELECT RAISE(ABORT,'authentication history is immutable'); END;
+CREATE TRIGGER trg_users_last_admin_guard
+BEFORE UPDATE OF status,role ON users
+WHEN OLD.status='active' AND OLD.role='administrator'
+ AND (NEW.status<>'active' OR NEW.role<>'administrator')
+ AND (SELECT COUNT(*) FROM users WHERE status='active' AND role='administrator')<=1
+BEGIN SELECT RAISE(ABORT,'cannot disable or demote the last active administrator'); END;
 """
