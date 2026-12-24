@@ -145,6 +145,22 @@ def close_report_review(org_id, report_id, accepted, review_notes=""):
         db.execute("UPDATE reports SET status=?,reviewed_at=CURRENT_TIMESTAMP,review_notes=? WHERE id=?",(status,review_notes.strip() or None,report_id))
         db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason,actor_user_id) VALUES(?,?,?,?,?,?,current_actor_id())",(new_id(),org_id,"report",report_id,status,review_notes.strip() or None))
 
+def list_operational_audit_events(org_id, limit=200):
+    if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1 or limit > 1000:
+        raise ValueError("O limite deve estar entre 1 e 1000 eventos.")
+    with transaction() as db:
+        return db.execute(
+            """SELECT e.id,e.entity_type,e.entity_id,e.action,e.reason,e.occurred_at,
+                      e.actor_user_id,u.username AS actor_username,
+                      u.display_name AS actor_display_name
+               FROM audit_events e
+               LEFT JOIN users u ON u.id=e.actor_user_id
+               WHERE e.organization_id=?
+               ORDER BY e.occurred_at DESC,e.id DESC LIMIT ?""",
+            (org_id,limit),
+        ).fetchall()
+
+
 def list_laboratories(org_id):
     with transaction() as db: return db.execute("SELECT * FROM laboratories WHERE organization_id=? ORDER BY name",(org_id,)).fetchall()
 
