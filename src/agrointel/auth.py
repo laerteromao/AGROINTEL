@@ -44,6 +44,9 @@ def _hash_password(password):
     return "pbkdf2_sha256$" + str(PBKDF2_ITERATIONS) + "$" + salt.hex() + "$" + digest.hex()
 
 
+_DUMMY_HASH = _hash_password("DummyAccountPassword2026")
+
+
 def _verify_password(password, encoded):
     try:
         algorithm, rounds, salt_hex, digest_hex = encoded.split("$", 3)
@@ -109,8 +112,7 @@ def authenticate(username, password):
         row = db.execute(
             "SELECT * FROM users WHERE username=? COLLATE NOCASE", (username_key,)
         ).fetchone()
-        dummy_hash = _hash_password("DummyAccountPassword2026")
-        valid = _verify_password(password or "", row["password_hash"] if row else dummy_hash)
+        valid = _verify_password(password or "", row["password_hash"] if row else _DUMMY_HASH)
         if not row or not valid or row["status"] != "active":
             _event(db, row["id"] if row else None, username_key, "login_failed", "Credenciais inválidas ou conta inativa.")
             return None, "Usuário ou senha inválidos, ou conta desativada."
