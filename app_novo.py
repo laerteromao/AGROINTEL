@@ -451,25 +451,45 @@ elif page=="Catálogo técnico":
                     except Exception as e: st.error(str(e))
 
 
+
         method_version_candidates=[x for x in catalog["methods"] if x["status"] in {"approved","suspended"}]
+        method_verified_source_map={f"{x['title']} · {x['id'][:8]}":x["id"] for x in catalog["sources"] if x["verification_status"]=="verified"}
         if method_version_candidates:
             method_version_options={f"{x['code']} · v{x['version_number']} · {x['status']}":x["id"] for x in method_version_candidates}
-            with st.form("create_version_analytical_methods",clear_on_submit=True):
-                source_method=st.selectbox("Método de origem",list(method_version_options))
-                successor_code=st.text_input("Novo código do método")
-                successor_name=st.text_input("Novo nome do método")
-                successor_reviewer=st.text_input("Revisor da nova versão do método")
-                successor_reason=st.text_area("Justificativa da nova versão do método")
-                if st.form_submit_button("Criar nova versão do método"):
-                    try:
-                        create_catalog_item_version(
-                            "analytical_methods",method_version_options[source_method],
-                            successor_code,successor_reviewer,successor_reason,
-                            changes={"name":successor_name} if successor_name.strip() else {},
-                        )
-                        st.success("Nova versão do método criada como rascunho.")
-                        st.rerun()
-                    except Exception as e: st.error(str(e))
+            source_method_choice=st.selectbox("Método de origem para nova versão",list(method_version_options),key="method_successor_source")
+            source_method_id=method_version_options[source_method_choice]
+            source_method_row=next(x for x in method_version_candidates if x["id"]==source_method_id)
+            if method_verified_source_map:
+                source_values=list(method_verified_source_map.values())
+                with st.form("create_version_analytical_methods",clear_on_submit=True):
+                    successor_code=st.text_input("Novo código do método")
+                    successor_name=st.text_input("Novo nome do método")
+                    successor_source=st.selectbox(
+                        "Fonte verificada da nova versão",list(method_verified_source_map),
+                        index=source_values.index(source_method_row["source_id"]) if source_method_row["source_id"] in source_values else 0,
+                    )
+                    successor_version_label=st.text_input("Versão/edição atualizada (opcional)")
+                    successor_description=st.text_area("Descrição atualizada (opcional)")
+                    successor_limitations=st.text_area("Limitações atualizadas (opcional)")
+                    successor_reviewer=st.text_input("Revisor da nova versão do método")
+                    successor_reason=st.text_area("Justificativa da nova versão do método")
+                    if st.form_submit_button("Criar nova versão do método"):
+                        try:
+                            changes={"source_id":method_verified_source_map[successor_source]}
+                            if successor_name.strip(): changes["name"]=successor_name.strip()
+                            if successor_version_label.strip(): changes["version_label"]=successor_version_label.strip()
+                            if successor_description.strip(): changes["description"]=successor_description.strip()
+                            if successor_limitations.strip(): changes["limitations"]=successor_limitations.strip()
+                            if changes["source_id"]==source_method_row["source_id"]: changes.pop("source_id")
+                            create_catalog_item_version(
+                                "analytical_methods",source_method_id,successor_code,
+                                successor_reviewer,successor_reason,changes=changes,
+                            )
+                            st.success("Nova versão do método criada como rascunho.")
+                            st.rerun()
+                        except Exception as e: st.error(str(e))
+            else:
+                st.info("Verifique uma nova fonte técnica antes de criar a sucessora do método.")
         for method_row in catalog["methods"]:
             lineage=list_catalog_item_versions("analytical_methods",method_row["id"])
             if len(lineage)>1:
