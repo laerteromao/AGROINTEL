@@ -8,7 +8,7 @@ ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/"src"))
 import streamlit as st
 from agrointel.database import initialize_database,integrity_report
-from agrointel.auth import (ROLES,auth_status,create_initial_admin,authenticate,get_user,list_users,create_user,set_user_status,change_password,record_logout)
+from agrointel.auth import (ROLES,auth_status,create_initial_admin,authenticate,get_user,list_users,list_auth_events,create_user,set_user_status,change_password,record_logout)
 from agrointel.document_storage import attach_report_document,read_report_document,attach_report_revision,read_report_revision_document
 from agrointel.backup_service import create_full_backup,restore_full_backup
 from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,list_catalog_item_reviews,list_analytical_compatibility_reviews,list_catalog_item_metadata_reviews,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility,create_catalog_item_version,create_analytical_compatibility_version,list_catalog_item_versions,list_analytical_compatibility_versions,update_catalog_item_metadata,update_analytical_compatibility_metadata,export_catalog_audit_history_json)
@@ -777,10 +777,15 @@ elif page=="Usuários e acesso":
         new_user_password_confirm=st.text_input("Confirme a senha inicial",type="password")
         if st.form_submit_button("Criar conta"):
             try:
+                if new_user_password != new_user_password_confirm:
+                    raise ValueError("As senhas não coincidem.")
                 create_user(USER["id"],new_username,new_display_name,new_user_password,new_role[0])
                 st.success("Conta criada. Compartilhe a senha inicial por canal seguro e oriente a troca no primeiro acesso.")
                 st.rerun()
             except Exception as e: st.error(str(e))
+    st.divider()
+    st.subheader("Eventos recentes de segurança")
+    st.dataframe([dict(x) for x in list_auth_events(100)],width="stretch",hide_index=True)
     st.divider()
     for account in list_users():
         with st.container(border=True):
