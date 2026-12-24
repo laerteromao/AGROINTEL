@@ -310,9 +310,17 @@ class DatabaseTests(unittest.TestCase):
   self.assertEqual(versions[0]["status"],"obsolete")
   self.assertEqual(versions[1]["status"],"draft")
   self.assertEqual(versions[1]["version_number"],2)
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE analytical_compatibilities SET status='under_review',reviewer_label='Revisor',review_reason='Reativar' WHERE id=?",(compatibility,))
   self.assertEqual(versions[1]["supersedes_id"],original)
   self.assertEqual(versions[0]["name"],"Matriz versão inicial")
   self.assertEqual(versions[1]["name"],"Matriz versão seguinte")
+  with self.assertRaises(ValueError):
+   set_catalog_item_status("matrices",original,"under_review","Revisor","Tentativa de reativar versão obsoleta")
+  with self.assertRaises(Exception):
+   with transaction() as db:
+    db.execute("UPDATE matrices SET status='under_review',reviewer_label='Revisor',review_reason='Reativar' WHERE id=?",(original,))
   with self.assertRaises(ValueError):
    create_catalog_item_version("matrices",original,"MAT-V3","Revisor C","Tentativa de sucessora duplicada")
   with self.assertRaises(Exception):
