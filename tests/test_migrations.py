@@ -239,6 +239,8 @@ class MigrationTests(unittest.TestCase):
             self.assertIn("trg_compatibility_obsolete_terminal", triggers)
             self.assertIn("trg_source_status_preserves_approved_dependencies", triggers)
             self.assertIn("trg_matrix_status_preserves_approved_compatibilities", triggers)
+            self.assertIn("trg_source_status_requires_review_context", triggers)
+            self.assertIn("trg_source_metadata_locked_after_review", triggers)
 
 
 
@@ -253,6 +255,8 @@ class MigrationTests(unittest.TestCase):
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )}
             self.assertIn("catalog_item_metadata_reviews", names)
+            source_review_columns = {row[1] for row in db.execute("PRAGMA table_info(technical_source_reviews)")}
+            self.assertIn("snapshot_json", source_review_columns)
             triggers = {row[0] for row in db.execute(
                 "SELECT name FROM sqlite_master WHERE type='trigger'"
             )}
