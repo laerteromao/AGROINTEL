@@ -65,6 +65,8 @@ O banco legado `agrointel.db` não é aberto nem alterado por este aplicativo. P
 
 ## Segurança local
 
+A auditoria de dependências é executada por workflow separado. Há uma exceção temporária e monitorada para um advisory do Pillow sem correção PyPI disponível na data desta revisão; consulte [SEGURANCA_LOCAL_V1.md](documentacao/SEGURANCA_LOCAL_V1.md).
+
 Consulte [SEGURANCA_LOCAL_V1.md](documentacao/SEGURANCA_LOCAL_V1.md) para o modelo de ameaça, perfis, limites e procedimentos. A configuração de rede local fica em `.streamlit/config.toml`.
 
 ## Arquitetura
