@@ -61,3 +61,10 @@ A permissão é aplicada na camada da interface Streamlit. Os serviços de domí
 - AppTest verifica login e que o perfil de auxiliar de campo não recebe acesso ao catálogo, backup ou gestão de contas.
 - Smoke test headless e backup/restauração permanecem no CI.
 - O workflow de auditoria de dependências executa `pip-audit` sobre `requirements.txt`.
+
+
+## Exceção temporária de dependência — 24/12/2026
+
+A auditoria identificou `CVE-2026-137940` em Pillow 13.0.0. O advisory público descreve uma condição de negação de serviço no ImageMath e a base de dados consultada não lista versão PyPI corrigida disponível no momento. A aplicação não utiliza ImageMath e o formulário atual não aceita TIFF, mas a dependência transitiva permanece instalada; isso não elimina o risco. Referências: https://github.com/advisories/GHSA-rr9w-vmjp-9cg9 e https://advisories.gitlab.com/pypi/pillow/CVE-2026-137940/.
+
+O workflow aplica uma exceção estreita e temporária, não uma aprovação da vulnerabilidade. A exceção só passa se o único achado for esse CVE, no Pillow 13.0.0, sem versão corrigida listada. O script `scripts/check_dependency_audit.py` falha se o pacote/versão mudar, se surgir correção, se o advisory desaparecer ou se qualquer outro achado aparecer. Quando a correção for publicada, a exceção deve ser removida e o `pip-audit` estrito reativado.
