@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from .database import transaction
 
-PBKDF2_ITERATIONS = 310_000
+PBKDF2_ITERATIONS = 600_000
 ROLES = {
     "administrator": "Administrador",
     "responsible_technician": "Responsável técnico",
