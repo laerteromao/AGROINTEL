@@ -573,3 +573,51 @@ Desenvolver migração v11 em branch isolada, com:
 
 ### Limites
 Auditoria estática; não foram executados testes locais ou smoke test Streamlit nesta etapa. Não houve validação agronômica. Nenhum item real foi aprovado e nenhuma recomendação foi habilitada. A branch nova contém somente documentação de auditoria até este registro.
+
+
+---
+
+## 21. Auditoria append-only do catálogo técnico — schema v11
+
+**Data:** 24/12/2026  
+**Branch:** `catalogo-auditoria-mvp`  
+**Base preservada:** `laboratorio-mvp` em `a07f7a5307ac30d0c0081db84c6f5380e767b805`  
+**Commit funcional validado:** `fce4f1f34c566a1196ced20727814a38725ad065`  
+**CI:** run `51655853435`, sucesso; compilação sintática e 55 testes aprovados.  
+**Relatório detalhado:** `documentacao/AUDITORIA_CATALOGO_SCHEMA_V10.md`.
+
+### Implementação
+- Schema incrementado para v11.
+- Criadas trilhas append-only `catalog_item_reviews` e `analytical_compatibility_reviews`.
+- Revisões registram estado anterior/novo, versão, revisor declarado, justificativa, data e snapshot JSON.
+- Triggers SQLite exigem revisor e justificativa em transições de estado e impedem UPDATE/DELETE dos históricos.
+- Triggers bloqueiam alteração de metadados de itens/compatibilidades já aprovados, suspensos ou obsoletos.
+- Aprovação de métodos exige fonte verificada também no banco.
+- Aprovação de compatibilidades exige itens relacionados aprovados, fonte verificada, dimensões compatíveis e unidade normalizada aprovada quando informada.
+- Serviços de domínio exigem revisor e justificativa; consultas de histórico foram adicionadas.
+- Interface de catálogo permite revisar itens e consultar históricos de itens e compatibilidades.
+- Workflow CI agora compila os módulos Python antes de executar a suíte.
+
+### Migração v10→v11
+Estados legados `approved`, `suspended` e `obsolete` de matrizes, parâmetros, unidades, métodos e compatibilidades foram reabertos como `under_review`. A migração registra evento atribuído explicitamente a `migração schema v11`, explicando que não havia trilha completa para sustentar a aprovação anterior. Isso evita inventar autoria humana ou manter aprovação sem evidência auditável. Teste dedicado verifica esse comportamento.
+
+### Testes e validação
+- CI run `51655853435`: sucesso.
+- `python -m py_compile app_novo.py src/agrointel/*.py`: sucesso.
+- `python -m unittest discover -s tests -v`: 55 testes, todos aprovados.
+- Cobertura adicionada: exigência de justificativa, bloqueio de bypass direto, histórico imutável, bloqueio de metadados aprovados e migração v10→v11.
+- Não foi executado smoke test manual da UI nem teste operacional de backup/restauração fora da suíte automatizada.
+
+### Limitações e salvaguardas
+- Identificação do revisor permanece textual e não autenticada.
+- Existe campo `version_number`, mas o fluxo formal de criação/encadeamento de novas versões de itens ainda precisa ser desenvolvido. Metadados aprovados estão bloqueados; nova versão requer novo registro, sem relação formal de substituição nesta etapa.
+- Edições de metadados enquanto em rascunho ainda não possuem trilha individual.
+- Nenhum dado real ou item agronômico foi cadastrado/aprovado; cálculos, interpretações e recomendações permanecem bloqueados.
+- `main`, `laboratorio-mvp` e PR #3 não foram alterados/mesclados por esta etapa.
+
+### Próxima etapa
+1. Implementar fluxo formal de nova versão com relação explícita de substituição e preservação de vínculos históricos.
+2. Criar trilha auditável para edições de metadados em rascunho e revisar os controles de autoria.
+3. Executar smoke test Streamlit e teste completo de backup/restauração com schema v11.
+4. Revisar segurança de transições concorrentes e cenários de bypass direto no banco.
+5. Somente depois iniciar validação científica regional; manter recomendações desabilitadas.
