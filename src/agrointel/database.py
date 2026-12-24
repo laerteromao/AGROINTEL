@@ -1068,4 +1068,9 @@ BEGIN
  SELECT CASE WHEN OLD.verification_status<>'unverified' OR NEW.verification_status<>'unverified'
   THEN RAISE(ABORT,'source metadata is immutable after review begins; create a new source record') END;
 END;
+
+CREATE TRIGGER trg_source_review_cannot_return_to_unverified
+BEFORE UPDATE OF verification_status ON technical_sources
+WHEN OLD.verification_status<>'unverified' AND NEW.verification_status='unverified'
+BEGIN SELECT RAISE(ABORT,'reviewed technical sources cannot return to unverified'); END;
 """
