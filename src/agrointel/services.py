@@ -170,3 +170,170 @@ def list_report_revisions(org_id, report_id):
                              FROM report_revisions rr JOIN reports r ON r.id=rr.report_id
                              WHERE rr.organization_id=? AND rr.report_id=?
                              ORDER BY rr.version_number DESC""",(org_id,report_id)).fetchall()
+
+
+# Catálogo técnico: registros começam em rascunho e não são usados
+# operacionalmente até aprovação explícita e rastreável.
+def create_technical_source(title, institution=None, authors=None, edition=None,
+                            publication_year=None, identifier=None, url=None,
+                            locator=None, accessed_at=None, notes=None):
+    title=(title or "").strip()
+    if not title: raise ValueError("Informe o título da fonte técnica.")
+    if publication_year is not None and not 1000 <= int(publication_year) <= 2200:
+        raise ValueError("Ano de publicação inválido.")
+    rid=new_id()
+    with transaction() as db:
+        db.execute("""INSERT INTO technical_sources(
+            id,title,institution,authors,edition,publication_year,identifier,url,
+            locator,accessed_at,notes,verification_status)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,'unverified')""",
+            (rid,title,institution,authors,edition,publication_year,identifier,url,
+             locator,accessed_at,notes))
+    return rid
+
+
+def verify_technical_source(source_id, verification_status, reviewer_label=None):
+    allowed={"under_review","verified","rejected"}
+    if verification_status not in allowed:
+        raise ValueError("Estado de verificação da fonte inválido.")
+    with transaction() as db:
+        row=db.execute("SELECT id FROM technical_sources WHERE id=?",(source_id,)).fetchone()
+        if not row: raise ValueError("Fonte técnica não encontrada.")
+        db.execute("UPDATE technical_sources SET verification_status=? WHERE id=?",
+                   (verification_status,source_id))
+        # A trilha de auditoria global ainda não possui entidade própria para catálogo;
+        # a revisão fica registrada nos metadados de compatibilidade quando aplicável.
+
+
+def create_catalog_item(table, code, name, dimension=None, description=None):
+    definitions={
+        "matrices":("name","description"),
+        "parameters":("preferred_name","description"),
+        "measurement_units":("symbol","name","dimension","definition"),
+    }
+    if table not in definitions: raise ValueError("Tipo de item de catálogo inválido.")
+    code=(code or "").strip(); name=(name or "").strip()
+    if not code or not name: raise ValueError("Código e nome/símbolo são obrigatórios.")
+    rid=new_id()
+    with transaction() as db:
+        if table=="matrices":
+            db.execute("INSERT INTO matrices(id,code,name,description,status) VALUES(?,?,?,?, 'draft')",
+                       (rid,code,name,description))
+        elif table=="parameters":
+            db.execute("INSERT INTO parameters(id,code,preferred_name,dimension,description,status) VALUES(?,?,?,?,?,'draft')",
+                       (rid,code,name,dimension,description))
+        else:
+            db.execute("INSERT INTO measurement_units(id,code,symbol,name,dimension,definition,status) VALUES(?,?,?,?,?,?, 'draft')",
+                       (rid,code,name,description,dimension,None))
+    return rid
+
+
+def create_analytical_method(code, name, source_id, description=None,
+                             version_label=None, limitations=None):
+    code=(code or "").strip(); name=(name or "").strip()
+    if not code or not name: raise ValueError("Código e nome do método são obrigatórios.")
+    rid=new_id()
+    with transaction() as db:
+        source=db.execute("SELECT verification_status FROM technical_sources WHERE id=?",(source_id,)).fetchone()
+        if not source: raise ValueError("Fonte técnica não encontrada.")
+        db.execute("""INSERT INTO analytical_methods(
+            id,code,name,description,source_id,version_label,limitations,status)
+            VALUES(?,?,?,?,?,?,?,'draft')""",
+            (rid,code,name,description,source_id,version_label,limitations))
+    return rid
+
+
+def set_catalog_item_status(table, item_id, status):
+    if table not in {"matrices","parameters","measurement_units","analytical_methods"}:
+        raise ValueError("Tipo de item de catálogo inválido.")
+    if status not in {"under_review","approved","suspended","obsolete"}:
+        raise ValueError("Estado de catálogo inválido.")
+    with transaction() as db:
+        row=db.execute(f"SELECT * FROM {table} WHERE id=?",(item_id,)).fetchone()
+        if not row: raise ValueError("Item de catálogo não encontrado.")
+        if status=="approved" and table=="analytical_methods":
+            source=db.execute("SELECT verification_status FROM technical_sources WHERE id=?",(row["source_id"],)).fetchone()
+            if not source or source["verification_status"]!="verified":
+                raise ValueError("Método exige fonte técnica verificada.")
+        db.execute(f"UPDATE {table} SET status=? WHERE id=?",(status,item_id))
+
+
+def create_analytical_compatibility(matrix_id, parameter_id, method_id,
+                                    input_unit_id, normalized_unit_id=None,
+                                    source_id=None, conditions=None, limitations=None,
+                                    version_number=1, valid_from=None, valid_until=None):
+    if int(version_number)<1: raise ValueError("A versão deve ser maior que zero.")
+    if valid_from and valid_until and valid_until<valid_from:
+        raise ValueError("A vigência final não pode anteceder a inicial.")
+    rid=new_id()
+    with transaction() as db:
+        matrix=db.execute("SELECT status FROM matrices WHERE id=?",(matrix_id,)).fetchone()
+        parameter=db.execute("SELECT status,dimension FROM parameters WHERE id=?",(parameter_id,)).fetchone()
+        method=db.execute("SELECT status,source_id FROM analytical_methods WHERE id=?",(method_id,)).fetchone()
+        input_unit=db.execute("SELECT status,dimension FROM measurement_units WHERE id=?",(input_unit_id,)).fetchone()
+        if not all((matrix,parameter,method,input_unit)):
+            raise ValueError("Matriz, parâmetro, método e unidade de entrada devem existir.")
+        if normalized_unit_id:
+            normalized=db.execute("SELECT status,dimension FROM measurement_units WHERE id=?",(normalized_unit_id,)).fetchone()
+            if not normalized: raise ValueError("Unidade normalizada não encontrada.")
+        else:
+            normalized=None
+        if source_id and not db.execute("SELECT 1 FROM technical_sources WHERE id=?",(source_id,)).fetchone():
+            raise ValueError("Fonte técnica da compatibilidade não encontrada.")
+        db.execute("""INSERT INTO analytical_compatibilities(
+            id,matrix_id,parameter_id,method_id,input_unit_id,normalized_unit_id,
+            source_id,conditions,limitations,version_number,valid_from,valid_until,status)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'draft')""",
+            (rid,matrix_id,parameter_id,method_id,input_unit_id,normalized_unit_id,
+             source_id,conditions,limitations,int(version_number),valid_from,valid_until))
+    return rid
+
+
+def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
+                                    reviewed_at=None):
+    reviewer=(reviewer_label or "").strip()
+    if not reviewer: raise ValueError("Identifique o revisor da compatibilidade.")
+    with transaction() as db:
+        row=db.execute("""SELECT ac.*,m.status AS matrix_status,p.status AS parameter_status,
+            p.dimension AS parameter_dimension,am.status AS method_status,am.source_id AS method_source_id,
+            iu.status AS input_status,iu.dimension AS input_dimension,
+            nu.status AS normalized_status,nu.dimension AS normalized_dimension
+            FROM analytical_compatibilities ac
+            JOIN matrices m ON m.id=ac.matrix_id
+            JOIN parameters p ON p.id=ac.parameter_id
+            JOIN analytical_methods am ON am.id=ac.method_id
+            JOIN measurement_units iu ON iu.id=ac.input_unit_id
+            LEFT JOIN measurement_units nu ON nu.id=ac.normalized_unit_id
+            WHERE ac.id=?""",(compatibility_id,)).fetchone()
+        if not row: raise ValueError("Compatibilidade analítica não encontrada.")
+        status="approved" if approved else "rejected"
+        if approved:
+            if any(row[k]!="approved" for k in
+                   ("matrix_status","parameter_status","method_status","input_status")):
+                raise ValueError("Todos os itens relacionados precisam estar aprovados.")
+            source_id=row["source_id"] or row["method_source_id"]
+            source=db.execute("SELECT verification_status FROM technical_sources WHERE id=?",(source_id,)).fetchone() if source_id else None
+            if not source or source["verification_status"]!="verified":
+                raise ValueError("Compatibilidade exige fonte técnica verificada.")
+            if row["parameter_dimension"] and row["input_dimension"] and row["parameter_dimension"]!=row["input_dimension"]:
+                raise ValueError("A dimensão da unidade de entrada não corresponde ao parâmetro.")
+            if row["normalized_unit_id"]:
+                if row["normalized_status"]!="approved":
+                    raise ValueError("A unidade normalizada precisa estar aprovada.")
+                if row["input_dimension"] and row["normalized_dimension"] and row["input_dimension"]!=row["normalized_dimension"]:
+                    raise ValueError("Unidades de dimensões diferentes não podem ser associadas.")
+        db.execute("""UPDATE analytical_compatibilities
+            SET status=?,reviewer_label=?,reviewed_at=COALESCE(?,CURRENT_TIMESTAMP)
+            WHERE id=?""",(status,reviewer,reviewed_at,compatibility_id))
+
+
+def list_technical_catalog():
+    with transaction() as db:
+        return {
+            "sources":db.execute("SELECT * FROM technical_sources ORDER BY title").fetchall(),
+            "matrices":db.execute("SELECT * FROM matrices ORDER BY code").fetchall(),
+            "parameters":db.execute("SELECT * FROM parameters ORDER BY code").fetchall(),
+            "units":db.execute("SELECT * FROM measurement_units ORDER BY code").fetchall(),
+            "methods":db.execute("SELECT * FROM analytical_methods ORDER BY code").fetchall(),
+            "compatibilities":db.execute("SELECT * FROM analytical_compatibilities ORDER BY created_at DESC").fetchall(),
+        }
