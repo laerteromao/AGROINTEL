@@ -9,7 +9,7 @@ import streamlit as st
 from agrointel.database import initialize_database,integrity_report
 from agrointel.document_storage import attach_report_document,read_report_document,attach_report_revision,read_report_revision_document
 from agrointel.backup_service import create_full_backup,restore_full_backup
-from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog)
+from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations)
 st.set_page_config(page_title="AGROINTEL Soil",page_icon="🌱",layout="wide")
 DB=initialize_database(); ORG=ensure_default_organization()
 st.title("AGROINTEL Soil")
@@ -184,6 +184,38 @@ elif page=="Laudos laboratoriais":
                                     review_lab_result_catalog_link(ORG,link["id"],decision=="Aprovar associação",reviewer,review_reason)
                                     st.success("Revisão registrada."); st.rerun()
                                 except Exception as e: st.error(str(e))
+                # Normalização controlada: nesta interface só é proposta sem conversão.
+                # Conversões entre unidades dependem de regra própria aprovada e ainda não são expostas.
+                approved_links=[x for x in existing if x["status"]=="approved"]
+                normalizations=list_lab_result_normalizations(ORG,result["id"])
+                for norm in normalizations:
+                    st.write(f"Normalização: {norm['normalized_value_decimal']} {norm['normalized_unit_symbol']} · {norm['status']} · revisor: {norm['reviewer_label'] or 'pendente'}")
+                    st.caption(f"Valor/unidade originais preservados: {norm['original_value_text']} {norm['original_unit_text'] or ''} · {norm['reason']}")
+                    if norm["status"]=="pending_review":
+                        with st.form(f"normalization_review_{norm['id']}"):
+                            norm_reviewer=st.text_input("Revisor da normalização",key=f"norm_reviewer_{norm['id']}")
+                            norm_reason=st.text_area("Observação da revisão",key=f"norm_reason_{norm['id']}")
+                            norm_decision=st.radio("Decisão",["Aprovar normalização","Rejeitar normalização"],horizontal=True,key=f"norm_decision_{norm['id']}")
+                            if st.form_submit_button("Registrar revisão da normalização"):
+                                try:
+                                    review_lab_result_normalization(ORG,norm["id"],norm_decision=="Aprovar normalização",norm_reviewer,norm_reason)
+                                    st.success("Revisão da normalização registrada."); st.rerun()
+                                except Exception as e: st.error(str(e))
+                active_norms=[x for x in normalizations if x["status"] in {"pending_review","approved"}]
+                if approved_links and not active_norms:
+                    with st.expander("Propor normalização do resultado"):
+                        st.caption("A proposta preserva o texto original. Nesta etapa, somente é permitida normalização numérica sem conversão de unidade.")
+                        norm_link_labels={f"Compatibilidade v{x['compatibility_version']} · {x['reason']}":x["id"] for x in approved_links}
+                        with st.form(f"normalization_create_{result['id']}"):
+                            norm_link_choice=st.selectbox("Associação aprovada",list(norm_link_labels))
+                            norm_why=st.text_area("Justificativa da normalização")
+                            if st.form_submit_button("Propor normalização"):
+                                try:
+                                    create_lab_result_normalization(ORG,result["id"],norm_link_labels[norm_link_choice],norm_why)
+                                    st.success("Normalização proposta para revisão humana."); st.rerun()
+                                except Exception as e: st.error(str(e))
+                elif not approved_links:
+                    st.caption("A normalização depende primeiro de uma associação aprovada ao catálogo.")
                 active=[x for x in existing if x["status"] in {"pending_review","approved"}]
                 if not active and approved:
                     labels={}
