@@ -643,4 +643,48 @@ BEFORE UPDATE OF matrix_id,parameter_id,method_id,input_unit_id,normalized_unit_
 ON analytical_compatibilities WHEN OLD.status IN ('approved','suspended','obsolete')
 AND (NEW.matrix_id<>OLD.matrix_id OR NEW.parameter_id<>OLD.parameter_id OR NEW.method_id<>OLD.method_id OR NEW.input_unit_id<>OLD.input_unit_id OR COALESCE(NEW.normalized_unit_id,'')<>COALESCE(OLD.normalized_unit_id,'') OR COALESCE(NEW.source_id,'')<>COALESCE(OLD.source_id,'') OR COALESCE(NEW.conditions,'')<>COALESCE(OLD.conditions,'') OR COALESCE(NEW.limitations,'')<>COALESCE(OLD.limitations,'') OR NEW.version_number<>OLD.version_number OR COALESCE(NEW.valid_from,'')<>COALESCE(OLD.valid_from,'') OR COALESCE(NEW.valid_until,'')<>COALESCE(OLD.valid_until,''))
 BEGIN SELECT RAISE(ABORT,'approved compatibility metadata is immutable; create a new version'); END;
+
+-- Metadados de auditoria não podem ser reescritos depois da decisão final.
+CREATE TRIGGER trg_catalog_review_metadata_locked_matrices
+BEFORE UPDATE OF reviewer_label,review_reason,version_number ON matrices
+WHEN OLD.status IN ('approved','suspended','obsolete') AND NEW.status=OLD.status
+AND (COALESCE(NEW.reviewer_label,'')<>COALESCE(OLD.reviewer_label,'') OR COALESCE(NEW.review_reason,'')<>COALESCE(OLD.review_reason,'') OR NEW.version_number<>OLD.version_number)
+BEGIN SELECT RAISE(ABORT,'approved catalog review metadata is immutable'); END;
+CREATE TRIGGER trg_catalog_review_metadata_locked_parameters
+BEFORE UPDATE OF reviewer_label,review_reason,version_number ON parameters
+WHEN OLD.status IN ('approved','suspended','obsolete') AND NEW.status=OLD.status
+AND (COALESCE(NEW.reviewer_label,'')<>COALESCE(OLD.reviewer_label,'') OR COALESCE(NEW.review_reason,'')<>COALESCE(OLD.review_reason,'') OR NEW.version_number<>OLD.version_number)
+BEGIN SELECT RAISE(ABORT,'approved catalog review metadata is immutable'); END;
+CREATE TRIGGER trg_catalog_review_metadata_locked_units
+BEFORE UPDATE OF reviewer_label,review_reason,version_number ON measurement_units
+WHEN OLD.status IN ('approved','suspended','obsolete') AND NEW.status=OLD.status
+AND (COALESCE(NEW.reviewer_label,'')<>COALESCE(OLD.reviewer_label,'') OR COALESCE(NEW.review_reason,'')<>COALESCE(OLD.review_reason,'') OR NEW.version_number<>OLD.version_number)
+BEGIN SELECT RAISE(ABORT,'approved catalog review metadata is immutable'); END;
+CREATE TRIGGER trg_catalog_review_metadata_locked_methods
+BEFORE UPDATE OF reviewer_label,review_reason,version_number ON analytical_methods
+WHEN OLD.status IN ('approved','suspended','obsolete') AND NEW.status=OLD.status
+AND (COALESCE(NEW.reviewer_label,'')<>COALESCE(OLD.reviewer_label,'') OR COALESCE(NEW.review_reason,'')<>COALESCE(OLD.review_reason,'') OR NEW.version_number<>OLD.version_number)
+BEGIN SELECT RAISE(ABORT,'approved catalog review metadata is immutable'); END;
+CREATE TRIGGER trg_compatibility_review_metadata_locked
+BEFORE UPDATE OF reviewer_label,review_reason,version_number ON analytical_compatibilities
+WHEN OLD.status IN ('approved','suspended','obsolete') AND NEW.status=OLD.status
+AND (COALESCE(NEW.reviewer_label,'')<>COALESCE(OLD.reviewer_label,'') OR COALESCE(NEW.review_reason,'')<>COALESCE(OLD.review_reason,'') OR NEW.version_number<>OLD.version_number)
+BEGIN SELECT RAISE(ABORT,'approved compatibility review metadata is immutable'); END;
+
+CREATE TRIGGER trg_compatibility_approval_dimensions
+BEFORE UPDATE OF status ON analytical_compatibilities WHEN NEW.status='approved' AND OLD.status<>'approved'
+AND (
+ (SELECT dimension FROM parameters WHERE id=NEW.parameter_id) IS NOT NULL AND
+ (SELECT dimension FROM measurement_units WHERE id=NEW.input_unit_id) IS NOT NULL AND
+ (SELECT dimension FROM parameters WHERE id=NEW.parameter_id)<>(SELECT dimension FROM measurement_units WHERE id=NEW.input_unit_id)
+ OR
+ (NEW.normalized_unit_id IS NOT NULL AND
+  (SELECT status FROM measurement_units WHERE id=NEW.normalized_unit_id)<>'approved')
+ OR
+ (NEW.normalized_unit_id IS NOT NULL AND
+  (SELECT dimension FROM measurement_units WHERE id=NEW.input_unit_id) IS NOT NULL AND
+  (SELECT dimension FROM measurement_units WHERE id=NEW.normalized_unit_id) IS NOT NULL AND
+  (SELECT dimension FROM measurement_units WHERE id=NEW.input_unit_id)<>(SELECT dimension FROM measurement_units WHERE id=NEW.normalized_unit_id))
+)
+BEGIN SELECT RAISE(ABORT,'compatibility approval has incompatible dimensions or unapproved normalized unit'); END;
 """
