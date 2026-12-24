@@ -53,7 +53,7 @@ class MigrationTests(unittest.TestCase):
             self.assertIn("document_storage_key", columns)
             self.assertIn("document_size_bytes", columns)
 
-    def test_v2_database_upgrades_to_v5(self):
+    def test_v2_database_upgrades_to_v6(self):
         self.make_database_at(2)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 6)
@@ -63,7 +63,7 @@ class MigrationTests(unittest.TestCase):
             )}
             self.assertIn("trg_report_sample_protect_results_delete", names)
 
-    def test_v3_database_upgrades_to_v5(self):
+    def test_v3_database_upgrades_to_v6(self):
         self.make_database_at(3)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 6)
@@ -73,7 +73,7 @@ class MigrationTests(unittest.TestCase):
             )}
             self.assertIn("trg_lab_result_sample_required_insert", names)
 
-    def test_v4_database_upgrades_to_v5(self):
+    def test_v4_database_upgrades_to_v6(self):
         self.make_database_at(4)
         report = self.upgrade()
         self.assertEqual(report["schema_version"], 6)
@@ -81,6 +81,32 @@ class MigrationTests(unittest.TestCase):
             columns = {row[1] for row in db.execute("PRAGMA table_info(reports)")}
             self.assertIn("document_storage_key", columns)
             self.assertIn("document_size_bytes", columns)
+
+
+    def test_v5_database_upgrades_to_v6_and_backfills_report_results(self):
+        self.make_database_at(5)
+        with sqlite3.connect(self.path) as db:
+            db.execute("INSERT INTO organizations(id,name) VALUES('org','Org')")
+            db.execute("INSERT INTO reports(id,organization_id,report_code) VALUES('report','org','R-1')")
+            db.execute("INSERT INTO samples(id,organization_id,sample_code) VALUES('sample','org','S-1')")
+            db.execute("INSERT INTO report_samples(report_id,sample_id,link_status) VALUES('report','sample','confirmed')")
+            db.execute("""INSERT INTO lab_results(
+                id,report_id,sample_id,original_parameter_label,original_value_text
+            ) VALUES('result','report','sample','P','12')""")
+        report = self.upgrade()
+        self.assertEqual(report["schema_version"], 6)
+        self.assertEqual(report["integrity"], "ok")
+        self.assertEqual(report["foreign_key_violations"], [])
+        with sqlite3.connect(self.path) as db:
+            revision = db.execute(
+                "SELECT id,version_number,is_current,revision_kind FROM report_revisions WHERE report_id='report'"
+            ).fetchone()
+            result_revision = db.execute(
+                "SELECT report_revision_id FROM lab_results WHERE id='result'"
+            ).fetchone()[0]
+            self.assertIsNotNone(revision)
+            self.assertEqual(revision[1:], (1, 1, "original"))
+            self.assertEqual(result_revision, revision[0])
 
     def test_failed_migration_rolls_back_ddl_and_version(self):
         db = sqlite3.connect(self.path)
