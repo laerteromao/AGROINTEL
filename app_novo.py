@@ -7,9 +7,9 @@ ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/"src"))
 import streamlit as st
 from agrointel.database import initialize_database,integrity_report
-from agrointel.document_storage import attach_report_document,read_report_document
+from agrointel.document_storage import attach_report_document,read_report_document,attach_report_revision,read_report_revision_document
 from agrointel.backup_service import create_full_backup,restore_full_backup
-from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results)
+from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions)
 st.set_page_config(page_title="AGROINTEL Soil",page_icon="🌱",layout="wide")
 DB=initialize_database(); ORG=ensure_default_organization()
 st.title("AGROINTEL Soil")
@@ -79,6 +79,36 @@ elif page=="Laudos laboratoriais":
                 st.download_button("Baixar documento original",read_report_document(ORG,rid),file_name=current["document_filename"] or "laudo-original",mime=current["document_mime_type"] or "application/octet-stream")
             except Exception as e:
                 st.error(f"Documento registrado, mas não pôde ser lido: {e}")
+        st.divider()
+        st.subheader("Histórico e retificação documental")
+        revisions=list_report_revisions(ORG,rid)
+        for revision in revisions:
+            st.write(f"**Versão {revision['version_number']}** · {revision['revision_kind']} · {revision['version_status']}")
+            st.caption(f"Motivo: {revision['reason']} · Registro: {revision['created_at']} · Autor: {revision['author_label'] or 'não identificado'}")
+            if revision["document_storage_key"]:
+                try:
+                    st.download_button(
+                        f"Baixar versão {revision['version_number']}",
+                        read_report_revision_document(ORG,revision["id"]),
+                        file_name=revision["document_filename"] or f"laudo-v{revision['version_number']}",
+                        mime=revision["document_mime_type"] or "application/octet-stream",
+                        key=f"revision_download_{revision['id']}")
+                except Exception as e:
+                    st.error(f"Documento da versão {revision['version_number']} indisponível: {e}")
+        with st.expander("Registrar nova versão / retificação"):
+            st.warning("A versão anterior será preservada. Retificação oficial e correção administrativa são classificações distintas.")
+            with st.form("report_revision",clear_on_submit=True):
+                revision_kind=st.selectbox("Natureza",["official_correction","administrative_correction"],format_func=lambda x:"Retificação oficial emitida pelo laboratório" if x=="official_correction" else "Correção administrativa/manual")
+                revision_reason=st.text_area("Motivo obrigatório")
+                revision_author=st.text_input("Autor/responsável (opcional)")
+                revision_file=st.file_uploader("Novo documento (PDF, PNG ou JPEG; até 20 MB)",type=["pdf","png","jpg","jpeg"],key="revision_document")
+                if st.form_submit_button("Registrar nova versão"):
+                    try:
+                        if revision_file is None: raise ValueError("Anexe o novo documento.")
+                        result=attach_report_revision(ORG,rid,revision_file.name,revision_file.getvalue(),revision_kind,revision_reason,revision_author)
+                        st.success(f"Versão {result['version_number']} registrada. A versão anterior foi preservada.")
+                        st.rerun()
+                    except Exception as e: st.error(f"Retificação não registrada: {e}")
         st.caption("Transcrição manual. O documento original, quando anexado, é armazenado localmente fora do banco e do repositório. Nenhum valor é convertido ou interpretado.")
         samples=list_samples(ORG); sample_map={s["sample_code"]:s["id"] for s in samples}
         with st.form("report_link",clear_on_submit=True):
