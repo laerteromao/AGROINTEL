@@ -163,6 +163,8 @@ class DatabaseTests(unittest.TestCase):
   review_analytical_compatibility(compatibility,True,"Revisor teste","Compatibilidade técnica conferida no teste")
   with transaction() as db:
    self.assertEqual(db.execute("SELECT status FROM analytical_compatibilities WHERE id=?",(compatibility,)).fetchone()[0],"approved")
+  with self.assertRaises(ValueError):
+   review_analytical_compatibility(compatibility,True,"Outro revisor","Tentativa de sobrescrever decisão final")
 
  def test_compatibility_blocks_dimension_mismatch(self):
   from agrointel.services import (create_technical_source,verify_technical_source,
