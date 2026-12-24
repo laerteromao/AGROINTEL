@@ -41,7 +41,7 @@ def _validate_password(password, username=None):
 def _hash_password(password):
     salt = secrets.token_bytes(16)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PBKDF2_ITERATIONS)
-    return f"pbkdf2_sha256\${PBKDF2_ITERATIONS}\${salt.hex()}\${digest.hex()}"
+    return "pbkdf2_sha256$" + str(PBKDF2_ITERATIONS) + "$" + salt.hex() + "$" + digest.hex()
 
 
 def _verify_password(password, encoded):
