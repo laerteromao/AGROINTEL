@@ -24,7 +24,7 @@
 - Normalização decimal separada e sujeita a revisão humana.
 - Verificação de integridade, testes automatizados, smoke test headless do Streamlit e ensaio ponta a ponta de backup/restauração no CI.
 - Autenticação local com hashes de senha PBKDF2-HMAC-SHA256, sal aleatório e 600 mil iterações.
-- Configuração inicial sem senha padrão, contas por perfil, alteração de senha, desativação de contas e histórico append-only de eventos de autenticação.
+- Configuração inicial sem senha padrão, contas por perfil, troca obrigatória da senha inicial, alteração de senha, desativação de contas e histórico append-only de eventos de autenticação.
 - Bloqueio temporário após cinco tentativas inválidas em 15 minutos e expiração da sessão após 30 minutos sem atividade.
 - Navegação e ações de revisão condicionadas ao perfil; aprovação de laudos, catálogo e retificações reservadas ao administrador/responsável técnico.
 - Streamlit configurado para escutar apenas em 127.0.0.1, com CORS e proteção XSRF habilitados e serviço de arquivos estáticos desabilitado.
