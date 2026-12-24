@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -57,6 +57,9 @@ def initialize_database():
             version = 6
         if version < 7:
             _run_migration(db, SCHEMA_V7, 7)
+            version = 7
+        if version < 8:
+            _run_migration(db, SCHEMA_V8, 8)
     return path
 
 SCHEMA_V1 = """
@@ -354,4 +357,48 @@ CREATE INDEX idx_compatibility_lookup
  ON analytical_compatibilities(matrix_id,parameter_id,method_id,input_unit_id,status);
 CREATE INDEX idx_methods_source ON analytical_methods(source_id);
 CREATE INDEX idx_compatibility_source ON analytical_compatibilities(source_id);
+"""
+
+
+SCHEMA_V8 = """
+-- Associação explícita de um resultado transcrito a uma compatibilidade aprovada.
+-- O registro guarda a versão da compatibilidade e não altera o resultado original.
+CREATE TABLE lab_result_catalog_links(
+ id TEXT PRIMARY KEY,
+ organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
+ lab_result_id TEXT NOT NULL REFERENCES lab_results(id) ON DELETE RESTRICT,
+ compatibility_id TEXT NOT NULL REFERENCES analytical_compatibilities(id) ON DELETE RESTRICT,
+ compatibility_version INTEGER NOT NULL CHECK(compatibility_version>0),
+ status TEXT NOT NULL DEFAULT 'pending_review'
+   CHECK(status IN ('pending_review','approved','rejected','superseded')),
+ reviewer_label TEXT,
+ reviewed_at TEXT,
+ reason TEXT NOT NULL CHECK(length(trim(reason))>0),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX idx_lab_result_one_active_catalog_link
+ ON lab_result_catalog_links(lab_result_id)
+ WHERE status IN ('pending_review','approved');
+CREATE INDEX idx_catalog_links_org ON lab_result_catalog_links(organization_id,lab_result_id);
+CREATE TRIGGER trg_catalog_link_scope_insert
+BEFORE INSERT ON lab_result_catalog_links
+WHEN NOT EXISTS (
+ SELECT 1 FROM lab_results lr JOIN reports r ON r.id=lr.report_id
+ WHERE lr.id=NEW.lab_result_id AND r.organization_id=NEW.organization_id
+)
+BEGIN SELECT RAISE(ABORT,'catalog link organization mismatch'); END;
+CREATE TRIGGER trg_catalog_link_scope_update
+BEFORE UPDATE OF organization_id,lab_result_id ON lab_result_catalog_links
+WHEN NOT EXISTS (
+ SELECT 1 FROM lab_results lr JOIN reports r ON r.id=lr.report_id
+ WHERE lr.id=NEW.lab_result_id AND r.organization_id=NEW.organization_id
+)
+BEGIN SELECT RAISE(ABORT,'catalog link organization mismatch'); END;
+CREATE TRIGGER trg_catalog_link_compatibility_version_insert
+BEFORE INSERT ON lab_result_catalog_links
+WHEN NOT EXISTS (
+ SELECT 1 FROM analytical_compatibilities ac
+ WHERE ac.id=NEW.compatibility_id AND ac.version_number=NEW.compatibility_version
+)
+BEGIN SELECT RAISE(ABORT,'catalog compatibility version mismatch'); END;
 """
