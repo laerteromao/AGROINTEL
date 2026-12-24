@@ -1,0 +1,244 @@
+# AGROINTEL Soil — Especificação Técnica Consolidada v2.0
+
+**Status:** documento de arquitetura e requisitos para orientar a reconstrução incremental do núcleo agronômico.  
+**Data:** 24/12/2026  
+**Base:** Arquitetura v1.1, especificação inicial v0.1, auditoria técnica independente e estado implementado na branch `laboratorio-mvp`.
+
+> Esta especificação não valida tabelas de fertilidade, fórmulas, doses ou recomendações. Ela define como tais conhecimentos deverão ser representados, verificados e executados com rastreabilidade. Não utilizar a versão atual do software com dados reais.
+
+---
+
+## 1. Decisão de prevalência e escopo
+
+Este documento passa a ser a referência consolidada para decisões futuras de arquitetura e domínio. Não apaga nem substitui historicamente os documentos v1.1 e v0.1: ambos permanecem como fontes de requisitos e decisões anteriores. Divergências devem ser registradas e resolvidas explicitamente.
+
+O MVP será construído em camadas incrementais. A primeira entrega agronômica será um **catálogo técnico controlado e um fluxo de revisão de resultados laboratoriais**, não um recomendador de adubação.
+
+### Dentro do primeiro núcleo agronômico
+- Identificação controlada de matrizes, parâmetros e unidades.
+- Registro de métodos analíticos e de suas aplicações conhecidas.
+- Preservação literal do laudo.
+- Normalização explícita e reversível, somente quando houver regra de conversão válida.
+- Compatibilidade entre matriz, parâmetro, método e unidade.
+- Registro da origem, evidência, estado de validação e vigência dos itens do catálogo.
+- Revisão humana antes de tornar um resultado elegível para processamento.
+
+### Fora desta etapa
+- Doses automáticas de corretivos ou fertilizantes.
+- Diagnósticos automáticos de fertilidade.
+- Equivalência automática entre métodos laboratoriais.
+- Conversão de profundidades por média ou extrapolação.
+- Interpretação regional sem referência validada.
+- IA tomando decisões ou preenchendo lacunas como fatos.
+
+## 2. Arquitetura e limites operacionais
+
+Tecnologias aprovadas: Python, Streamlit e SQLite; monólito modular local, com camadas de interface, serviços, repositórios e domínio. O motor determinístico deverá ser independente da interface e da eventual camada de IA.
+
+O estado atual possui cadastro básico, amostras, laudos, vínculos, transcrição literal, revisão, armazenamento documental, backup/restauração e versionamento de laudos. A branch `laboratorio-mvp` tem migrações v1–v6. O schema atual ainda não contém tabelas próprias para catálogo agronômico, normalização, regras de compatibilidade ou avaliações.
+
+O isolamento por organização possui verificações em alguns relacionamentos, mas não equivale a autenticação, autorização ou isolamento completo. A aplicação permanece inadequada para dados reais e exposição em rede.
+
+## 3. Modelo conceitual de dados laboratoriais
+
+As entidades abaixo são conceitos de domínio. A implementação deverá ser incremental, com FKs reais, restrições, migrações e testes. Não criar tabelas apenas para antecipar funcionalidades sem fluxo de uso.
+
+### 3.1 Resultado original
+Representa exatamente o que foi transcrito do laudo:
+- texto original do parâmetro;
+- texto original do valor;
+- texto original da unidade;
+- identificação literal da amostra no laudo;
+- laudo e versão documental de origem;
+- amostra interna associada após conferência;
+- documento, página ou localização de origem, quando disponível;
+- responsável e data da transcrição.
+
+O original é imutável após a revisão/fechamento. Correção deve gerar evento ou nova transcrição versionada, nunca sobrescrita silenciosa.
+
+### 3.2 Catálogo de parâmetros
+Cada parâmetro terá identidade estável e código interno, nome preferencial, sinônimos controlados, descrição, dimensão física e estado (rascunho, em revisão, aprovado, suspenso ou obsoleto). Sinônimos servem para sugerir correspondências, não para converter automaticamente rótulos ambíguos.
+
+### 3.3 Matrizes
+A matriz identifica o material analisado (por exemplo, solo). A matriz deve ser independente do parâmetro e do método. O primeiro escopo restringe-se a solo; outras matrizes só entram com requisitos próprios.
+
+### 3.4 Métodos analíticos
+Cada método deve possuir identificação, descrição, referência documental, versão/edição, laboratório ou entidade de origem quando aplicável, matriz, parâmetros aplicáveis, limitações e estado de validação. Método desconhecido deve permanecer explicitamente desconhecido. Métodos não são equivalentes por semelhança de nome.
+
+### 3.5 Unidades
+Unidade é entidade própria com símbolo, nome, dimensão, escala e convenções. Conversões só podem ocorrer dentro da mesma dimensão e quando a base química e a forma de expressão forem compatíveis. Por exemplo, converter mg/dm³ em cmolc/dm³ não é uma simples conversão dimensional universal; depende da espécie química e da regra explicitamente documentada.
+
+### 3.6 Compatibilidade analítica
+Uma associação aprovada deverá especificar, no mínimo:
+- matriz;
+- parâmetro;
+- método;
+- unidade de origem aceita;
+- unidade normalizada, se houver;
+- condições e restrições;
+- referência técnica;
+- responsável pela revisão;
+- estado, versão e vigência.
+
+Uma combinação não cadastrada não deve ser considerada inválida automaticamente: fica **não classificada / requer revisão**. O sistema não deve inferir compatibilidade por aproximação textual.
+
+## 4. Normalização e qualidade
+
+O valor original permanece preservado. Uma normalização será um registro separado com:
+- resultado de origem;
+- valor numérico normalizado, se interpretável;
+- unidade normalizada;
+- regra de conversão e versão;
+- entradas utilizadas;
+- data e responsável;
+- estado da revisão;
+- justificativa e avisos.
+
+Não usar `eval`, execução dinâmica de expressões ou fórmulas arbitrárias armazenadas em texto. Regras devem ser implementadas em funções tipadas e testadas ou em uma linguagem declarativa restrita, validada e versionada.
+
+Estados sugeridos para resultado:
+- transcrito;
+- pendente de identificação;
+- pendente de revisão;
+- aceito para processamento;
+- aceito com ressalva;
+- restrito;
+- rejeitado para uso.
+
+O estado de qualidade laboratorial não é aprovação agronômica. Um resultado aceito para processamento ainda pode não ser suficiente para uma interpretação.
+
+## 5. Profundidade, amostragem e safra
+
+A profundidade coletada deve ser preservada exatamente, incluindo unidade e condição desconhecida. A faixa de profundidade exigida por uma referência será registrada separadamente.
+
+Não converter automaticamente 0–10 cm em 0–20 cm, nem combinar camadas sem protocolo e dados que sustentem a operação. A compatibilidade entre profundidade amostrada e referência deverá ser explícita e revisada.
+
+A amostra deve manter vínculo com safra/ciclo quando conhecido, sem assumir que a data da análise define a safra. Abrangência de vários talhões ou área independente não autoriza distribuir resultados automaticamente.
+
+## 6. Referências técnicas e regras de interpretação
+
+Referência e regra são entidades distintas.
+
+### Referência
+Deve registrar autoria/instituição, título, edição/versão, ano, identificador ou URL, páginas/seções relevantes, arquivo ou evidência de consulta, data de acesso, direitos de uso e estado de verificação.
+
+### Regra
+Deve registrar:
+- objetivo agronômico e variável interpretada;
+- cultura, região e sistema de produção;
+- matriz, parâmetro, método e profundidade aplicáveis;
+- unidade e transformação permitida;
+- classes, limites e convenção de fronteiras;
+- fonte exata de cada limite;
+- versão da regra e vigência;
+- entradas e saídas;
+- pressupostos, limitações e condições de não aplicação;
+- autor técnico, revisor e aprovação;
+- testes com casos de fronteira.
+
+Faixas não documentadas, lacunas entre classes, sobreposições ou conflitos entre fontes bloqueiam a ativação da regra. Não preencher lacunas por interpolação ou palpite. Uma regra em rascunho pode ser estudada, mas não alimentar recomendações operacionais.
+
+### Aplicabilidade regional
+A referência inicial de estudo é *Cerrado: correção do solo e adubação*, Sousa e Lobato, 2ª edição, 8ª impressão, 2017. É uma fonte de partida, não autorização automática de uso. A aplicação ao milho segunda safra no Vale do Araguaia requer verificação de cultura, sistema, textura, profundidade, método, produtividade, época, fonte atualizada e condições locais.
+
+## 7. Motor determinístico e trilha de cálculo
+
+Cada cálculo deverá ser reproduzível sem depender de IA. Registrar:
+- identificador e versão da função/regra;
+- entradas exatas e suas origens;
+- unidades e transformações;
+- parâmetros de configuração;
+- resultado e unidade;
+- avisos e condições de bloqueio;
+- data, versão do software e responsável;
+- hash ou identificação do conjunto de entradas, quando adequado.
+
+O cálculo não altera os resultados originais. Alterar fórmula ou regra gera nova versão e novo cálculo; o cálculo histórico permanece reproduzível. A camada de IA, se adicionada, poderá explicar ou ajudar a localizar informação, mas não poderá alterar silenciosamente valores, aprovar regras ou emitir doses sem revisão profissional.
+
+## 8. Avaliação, diagnóstico e recomendação
+
+São registros separados:
+1. **Avaliação:** interpretação técnica de dados específicos, sob referência e contexto definidos.
+2. **Diagnóstico:** conclusão profissional sobre condição, limitação ou oportunidade, com evidências e incertezas.
+3. **Alternativa:** cenário considerado, inclusive quando não escolhido.
+4. **Recomendação:** decisão técnica aprovada por profissional, com itens, quantidades, unidades, área, época, condições, justificativa, referência e responsável.
+5. **Operação:** registro do que foi efetivamente executado, incluindo execução parcial, fonte comercial, dose real, data, equipamento e observações.
+
+Cada avaliação/recomendação deve apontar propriedade, talhão ou abrangência independente, amostra, safra, resultados, regras e referências utilizados. Não permitir que recomendação sem contexto técnico suficiente seja marcada como pronta.
+
+A recomendação deve possuir estados próprios de elaboração, revisão, aprovação, substituição e cancelamento. A execução possui estados independentes: planejada, iniciada, parcial, concluída, não executada ou cancelada. Execução parcial nunca conclui automaticamente todos os itens.
+
+## 9. Segurança, governança e responsabilidade
+
+Antes de dados reais:
+- autenticação e autorização;
+- isolamento de organização em serviços e banco;
+- proteção de segredos e arquivos;
+- política de backup externo e teste de restauração;
+- trilha de auditoria protegida;
+- gestão de retenção e direitos LGPD;
+- controle de acesso a documentos;
+- prevenção de exposição por rede;
+- procedimento de incidentes e recuperação.
+
+Conta de usuário, vínculo profissional e habilitação são conceitos diferentes. A plataforma não verifica por si só atribuições profissionais, CREA/CFTA ou ART. Aprovação técnica deve identificar o responsável e não ser confundida com permissão de acesso.
+
+## 10. Plano de implementação em fatias
+
+**Fatia A — catálogo e revisão analítica**
+- Definir dicionário de parâmetros, matrizes, métodos e unidades.
+- Criar tabelas mínimas e constraints.
+- Cadastrar somente itens com fonte e estado claros.
+- Associar resultado transcrito ao catálogo por revisão explícita.
+- Testar desconhecidos, ambiguidades, duplicidades e isolamento organizacional.
+
+**Fatia B — normalização segura**
+- Implementar conversões dimensionais comprovadas.
+- Registrar regra, versão, entradas e resultado.
+- Bloquear combinações incompatíveis ou insuficientes.
+- Testar precisão, arredondamento e casos extremos.
+
+**Fatia C — referências e interpretação**
+- Curar fontes e regras para um escopo agronômico estreito.
+- Validar limites e aplicabilidade regional.
+- Implementar classes e regras versionadas sem lacunas.
+- Testar fronteiras e não aplicabilidade.
+
+**Fatia D — cálculos e cenários**
+- Implementar funções determinísticas individualmente.
+- Criar casos de teste a partir de exemplos calculados independentemente.
+- Registrar entradas, saídas, versões e avisos.
+
+**Fatia E — avaliação e decisão profissional**
+- Registrar avaliações, diagnósticos, alternativas e aprovações.
+- Vincular decisões às evidências e referências.
+- Não permitir aprovação sem responsável identificado.
+
+**Fatia F — recomendação, operação e histórico**
+- Separar plano de execução.
+- Registrar operações reais e execução parcial.
+- Comparar planejado e realizado.
+- Disponibilizar histórico longitudinal por propriedade/talhão/safra.
+
+**Fatia G — segurança e validação operacional**
+- Autenticação, autorização, proteção de dados, backup externo, recuperação e auditoria.
+- Teste de restauração e revisão independente.
+- Só então avaliar uso com dados reais.
+
+## 11. Critérios de aceite do primeiro catálogo
+
+O catálogo inicial só será aceito quando:
+1. Cada parâmetro tiver identidade e dimensão definidas ou estado explicitamente pendente.
+2. Cada método possuir fonte e aplicabilidade descritas ou permanecer desconhecido.
+3. Cada unidade possuir dimensão e convenção documentadas.
+4. A compatibilidade matriz–parâmetro–método–unidade for explícita e versionada.
+5. Rótulos desconhecidos não forem associados automaticamente.
+6. Original e normalizado forem consultáveis lado a lado.
+7. Alterações gerarem histórico.
+8. Dados de organizações distintas não puderem ser associados.
+9. A suíte de testes cobrir restrições e casos negativos.
+10. Nenhuma regra de interpretação ou dose não validada for ativada.
+
+---
+
+**Decisão final:** construir primeiro a integridade semântica dos dados laboratoriais. A inteligência agronômica será confiável somente se souber exatamente o que foi medido, por qual método, em qual matriz, com qual unidade e sob quais condições.
