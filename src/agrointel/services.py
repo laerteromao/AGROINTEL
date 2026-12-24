@@ -80,6 +80,7 @@ def create_report(org_id, report_code, laboratory_id=None, issued_at=None, docum
             raise ValueError("Laboratório inválido para a organização ativa.")
         db.execute("""INSERT INTO reports(id,organization_id,laboratory_id,report_code,issued_at,document_filename,document_sha256,document_mime_type,notes)
                       VALUES(?,?,?,?,?,?,?,?,?)""",(rid,org_id,laboratory_id,code,issued_at,document_filename,document_sha256.lower() if document_sha256 else None,document_mime_type,notes or None))
+        db.execute("INSERT INTO report_revisions(id,report_id,organization_id,version_number,revision_kind,reason) VALUES(?,?,?,1,'original','Registro inicial do laudo.')",(new_id(),rid,org_id))
         db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"report",rid,"created"))
     return rid
 
@@ -103,8 +104,10 @@ def add_lab_result(org_id, report_id, sample_id, original_parameter_label, origi
         if not report or report["status"]!="pending_review": raise ValueError("Somente laudos em conferência podem receber resultados.")
         link=db.execute("SELECT link_status FROM report_samples WHERE report_id=? AND sample_id=?",(report_id,sample_id)).fetchone()
         if not link or link["link_status"]!="confirmed": raise ValueError("Confirme o vínculo entre a amostra interna e o laudo antes de registrar resultados.")
-        db.execute("""INSERT INTO lab_results(id,report_id,sample_id,original_parameter_label,original_value_text,original_unit_text,notes)
-                      VALUES(?,?,?,?,?,?,?)""",(rid,report_id,sample_id,parameter,value,(original_unit_text or "").strip() or None,notes or None))
+        revision=db.execute("SELECT id FROM report_revisions WHERE report_id=? AND is_current=1",(report_id,)).fetchone()
+        if not revision: raise ValueError("La versão vigente do laudo não foi encontrada.")
+        db.execute("""INSERT INTO lab_results(id,report_id,sample_id,original_parameter_label,original_value_text,original_unit_text,notes,report_revision_id)
+                      VALUES(?,?,?,?,?,?,?,?)""",(rid,report_id,sample_id,parameter,value,(original_unit_text or "").strip() or None,notes or None,revision["id"]))
         db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"lab_result",rid,"transcribed"))
     return rid
 
@@ -159,3 +162,11 @@ def list_lab_results(org_id, report_id):
     with transaction() as db:
         return db.execute("""SELECT lr.* FROM lab_results lr JOIN reports r ON r.id=lr.report_id
                              WHERE r.organization_id=? AND lr.report_id=? ORDER BY lr.created_at,lr.id""",(org_id,report_id)).fetchall()
+
+
+def list_report_revisions(org_id, report_id):
+    with transaction() as db:
+        return db.execute("""SELECT rr.*,CASE WHEN rr.is_current=1 THEN 'vigente' ELSE 'substituída' END AS version_status
+                             FROM report_revisions rr JOIN reports r ON r.id=rr.report_id
+                             WHERE rr.organization_id=? AND rr.report_id=?
+                             ORDER BY rr.version_number DESC""",(org_id,report_id)).fetchall()
