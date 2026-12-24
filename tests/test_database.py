@@ -26,8 +26,6 @@ class DatabaseTests(unittest.TestCase):
   with transaction() as db: self.assertEqual(db.execute("PRAGMA foreign_keys").fetchone()[0],1)
  def test_integrity(self):
   r=integrity_report(); self.assertEqual(r["integrity"],"ok"); self.assertEqual(r["foreign_key_violations"],[])
-if __name__=="__main__": unittest.main()
-
  def test_lab_flow_preserves_original_values(self):
   from agrointel.services import create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_lab_results,list_reports
   sample=create_sample(self.org,"AM-LAB-01")
@@ -52,3 +50,5 @@ if __name__=="__main__": unittest.main()
   sample=create_sample(self.org,"AM-SEM-VINCULO")
   report=create_report(self.org,"LAUDO-SEM-VINCULO")
   with self.assertRaises(ValueError): add_lab_result(self.org,report,sample,"pH","5,2")
+
+if __name__=="__main__": unittest.main()
