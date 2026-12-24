@@ -32,8 +32,8 @@ class DatabaseTests(unittest.TestCase):
   lab=create_laboratory(self.org,"Laboratório fictício")
   report=create_report(self.org,"LAUDO-001",lab,document_filename="laudo-teste.pdf",document_sha256="a"*64)
   link_report_sample(self.org,report,sample,"PONTO 01")
-  result=add_lab_result(self.org,report,sample,"Fósforo (P)","12,5","mg/dm³")
   review_report_sample(self.org,report,sample,True)
+  result=add_lab_result(self.org,report,sample,"Fósforo (P)","12,5","mg/dm³")
   review_lab_result(self.org,result,"accepted")
   close_report_review(self.org,report,True,"Conferência fictícia")
   row=list_lab_results(self.org,report)[0]
@@ -49,6 +49,14 @@ class DatabaseTests(unittest.TestCase):
   from agrointel.services import create_report,add_lab_result
   sample=create_sample(self.org,"AM-SEM-VINCULO")
   report=create_report(self.org,"LAUDO-SEM-VINCULO")
+  link_report_sample(self.org,report,sample,"PONTO PENDENTE")
+  with self.assertRaises(ValueError): add_lab_result(self.org,report,sample,"pH","5,2")
+
+ def test_lab_result_requires_confirmed_link(self):
+  from agrointel.services import create_report,link_report_sample,add_lab_result
+  sample=create_sample(self.org,"AM-VINCULO-PENDENTE")
+  report=create_report(self.org,"LAUDO-VINCULO-PENDENTE")
+  link_report_sample(self.org,report,sample,"PONTO PENDENTE")
   with self.assertRaises(ValueError): add_lab_result(self.org,report,sample,"pH","5,2")
 
 if __name__=="__main__": unittest.main()

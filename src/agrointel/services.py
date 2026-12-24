@@ -102,7 +102,7 @@ def add_lab_result(org_id, report_id, sample_id, original_parameter_label, origi
         report=db.execute("SELECT status FROM reports WHERE id=? AND organization_id=?",(report_id,org_id)).fetchone()
         if not report or report["status"]!="pending_review": raise ValueError("Somente laudos em conferência podem receber resultados.")
         link=db.execute("SELECT link_status FROM report_samples WHERE report_id=? AND sample_id=?",(report_id,sample_id)).fetchone()
-        if not link or link["link_status"]=="rejected": raise ValueError("Associe e confira a amostra ao laudo antes de registrar resultados.")
+        if not link or link["link_status"]!="confirmed": raise ValueError("Confirme o vínculo entre a amostra interna e o laudo antes de registrar resultados.")
         db.execute("""INSERT INTO lab_results(id,report_id,sample_id,original_parameter_label,original_value_text,original_unit_text,notes)
                       VALUES(?,?,?,?,?,?,?)""",(rid,report_id,sample_id,parameter,value,(original_unit_text or "").strip() or None,notes or None))
         db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"lab_result",rid,"transcribed"))
@@ -112,7 +112,7 @@ def review_report_sample(org_id, report_id, sample_id, accepted):
     status="confirmed" if accepted else "rejected"
     with transaction() as db:
         if not db.execute("SELECT 1 FROM reports WHERE id=? AND organization_id=? AND status='pending_review'",(report_id,org_id)).fetchone(): raise ValueError("Laudo não está disponível para conferência.")
-        cur=db.execute("UPDATE report_samples SET link_status=? WHERE report_id=? AND sample_id=?",(status,report_id,sample_id))
+        cur=db.execute("UPDATE report_samples SET link_status=? WHERE report_id=? AND sample_id=? AND EXISTS (SELECT 1 FROM samples s WHERE s.id=report_samples.sample_id AND s.organization_id=?)",(status,report_id,sample_id,org_id))
         if cur.rowcount!=1: raise ValueError("Vínculo laudo-amostra não encontrado.")
         db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"report_sample",report_id,"link_"+status))
 
@@ -121,8 +121,8 @@ def review_lab_result(org_id, result_id, quality_status, notes=""):
     if quality_status not in allowed: raise ValueError("Estado de conferência inválido.")
     with transaction() as db:
         row=db.execute("""SELECT r.id FROM lab_results lr JOIN reports r ON r.id=lr.report_id
-                          WHERE lr.id=? AND r.organization_id=? AND r.status='pending_review'""",(result_id,org_id)).fetchone()
-        if not row: raise ValueError("Resultado não encontrado ou laudo já encerrado.")
+                          JOIN report_samples rs ON rs.report_id=lr.report_id AND rs.sample_id=lr.sample_id\n                          WHERE lr.id=? AND r.organization_id=? AND r.status='pending_review' AND rs.link_status='confirmed'""",(result_id,org_id)).fetchone()
+        if not row: raise ValueError("Resultado não encontrado, vínculo não confirmado ou laudo já encerrado.")
         db.execute("UPDATE lab_results SET quality_status=?,notes=COALESCE(?,notes) WHERE id=?",(quality_status,notes.strip() or None,result_id))
         db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason) VALUES(?,?,?,?,?,?)",(new_id(),org_id,"lab_result",result_id,"reviewed",notes.strip() or None))
 
