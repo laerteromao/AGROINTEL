@@ -30,7 +30,7 @@ class AuthenticationTests(unittest.TestCase):
         with transaction() as db:
             row = db.execute("SELECT password_hash FROM users WHERE id=?", (self.admin_id,)).fetchone()
         self.assertNotIn("SenhaForte2026!", row["password_hash"])
-        self.assertTrue(row["password_hash"].startswith("pbkdf2_sha256$310000$"))
+        self.assertTrue(row["password_hash"].startswith("pbkdf2_sha256$600000$"))
 
     def test_login_success_and_failure_are_audited(self):
         from agrointel.auth import authenticate
