@@ -82,9 +82,9 @@ class DatabaseTests(unittest.TestCase):
    with transaction() as db: db.execute("UPDATE lab_results SET sample_id=NULL WHERE report_id=?",(report,))
   with self.assertRaises(Exception):
    with transaction() as db: db.execute("UPDATE report_samples SET sample_id=? WHERE report_id=?",(other_sample_id,report))
- def test_schema_version_seven(self):
+ def test_schema_version_eight(self):
   with transaction() as db:
-   self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],7)
+   self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],8)
 
  def test_rejected_sample_link_cannot_make_report_accepted(self):
   from agrointel.services import create_report,link_report_sample,review_report_sample,close_report_review,list_reports
@@ -158,5 +158,82 @@ class DatabaseTests(unittest.TestCase):
    set_catalog_item_status(table,item,"approved")
   with self.assertRaises(ValueError):
    review_analytical_compatibility(compatibility,True,"Revisor teste")
+
+ def _accepted_lab_result_for_catalog_test(self):
+  from agrointel.services import (create_report,link_report_sample,review_report_sample,
+   add_lab_result,review_lab_result,close_report_review)
+  sample=create_sample(self.org,"AM-CATALOG-LINK")
+  report=create_report(self.org,"LAUDO-CATALOG-LINK")
+  link_report_sample(self.org,report,sample,"PONTO 1")
+  review_report_sample(self.org,report,sample,True)
+  result=add_lab_result(self.org,report,sample,"pH","5,4","unidade fictícia")
+  review_lab_result(self.org,result,"accepted")
+  close_report_review(self.org,report,True,"Conferência de teste")
+  return result
+
+ def _approved_compatibility_for_catalog_test(self):
+  from agrointel.services import (create_technical_source,verify_technical_source,
+   create_catalog_item,create_analytical_method,set_catalog_item_status,
+   create_analytical_compatibility,review_analytical_compatibility)
+  source=create_technical_source("Fonte fictícia para teste")
+  verify_technical_source(source,"verified")
+  matrix=create_catalog_item("matrices","MAT-LINK","Matriz fictícia")
+  parameter=create_catalog_item("parameters","PAR-LINK","Parâmetro fictício",dimension="dimensionless")
+  unit=create_catalog_item("measurement_units","UNIT-LINK","1",dimension="dimensionless",unit_name="adimensional")
+  method=create_analytical_method("MET-LINK","Método fictício",source)
+  for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
+   set_catalog_item_status(table,item,"approved")
+  compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
+  review_analytical_compatibility(compatibility,True,"Revisor catálogo")
+  return compatibility
+
+ def test_result_catalog_link_requires_accepted_result_and_approved_compatibility(self):
+  from agrointel.services import (create_report,link_report_sample,review_report_sample,
+   add_lab_result,create_lab_result_catalog_link)
+  sample=create_sample(self.org,"AM-CATALOG-PENDING")
+  report=create_report(self.org,"LAUDO-CATALOG-PENDING")
+  link_report_sample(self.org,report,sample,"PONTO 1")
+  review_report_sample(self.org,report,sample,True)
+  result=add_lab_result(self.org,report,sample,"pH","5,4","1")
+  compatibility=self._approved_compatibility_for_catalog_test()
+  with self.assertRaises(ValueError):
+   create_lab_result_catalog_link(self.org,result,compatibility,"Teste pendente")
+  accepted=self._accepted_lab_result_for_catalog_test()
+  with self.assertRaises(ValueError):
+   create_lab_result_catalog_link(self.org,accepted,"compatibilidade-inexistente","Teste")
+
+ def test_result_catalog_link_requires_human_review_and_preserves_original(self):
+  from agrointel.services import (create_lab_result_catalog_link,review_lab_result_catalog_link,
+   list_lab_results,list_lab_result_catalog_links)
+  result=self._accepted_lab_result_for_catalog_test()
+  compatibility=self._approved_compatibility_for_catalog_test()
+  link=create_lab_result_catalog_link(self.org,result,compatibility,"Associação explícita para teste")
+  with self.assertRaises(ValueError):
+   review_lab_result_catalog_link(self.org,link,True,"")
+  review_lab_result_catalog_link(self.org,link,True,"Revisor de teste")
+  row=list_lab_result_catalog_links(self.org,result)[0]
+  original=list_lab_results(self.org,row["report_id"])[0]
+  self.assertEqual(row["status"],"approved")
+  self.assertEqual(row["compatibility_version"],row["catalog_version"])
+  self.assertEqual(original["original_value_text"],"5,4")
+  self.assertEqual(original["original_unit_text"],"unidade fictícia")
+  self.assertIsNone(original["normalized_value"])
+
+ def test_result_catalog_link_rejects_cross_organization_scope(self):
+  from agrointel.services import (create_lab_result_catalog_link,create_technical_source,
+   verify_technical_source,create_catalog_item,create_analytical_method,
+   set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility,
+   create_report,link_report_sample,review_report_sample,add_lab_result,review_lab_result,close_report_review)
+  other="org-catalog-other"
+  with transaction() as db: db.execute("INSERT INTO organizations(id,name) VALUES(?,?)",(other,"Outra organização"))
+  sample=create_sample(self.org,"AM-CROSS")
+  report=create_report(self.org,"LAUDO-CROSS")
+  link_report_sample(self.org,report,sample,"PONTO")
+  review_report_sample(self.org,report,sample,True)
+  result=add_lab_result(self.org,report,sample,"pH","5,4","1")
+  review_lab_result(self.org,result,"accepted"); close_report_review(self.org,report,True,"Teste")
+  compatibility=self._approved_compatibility_for_catalog_test()
+  with self.assertRaises(ValueError):
+   create_lab_result_catalog_link(other,result,compatibility,"Tentativa cruzada")
 
 if __name__=="__main__": unittest.main()
