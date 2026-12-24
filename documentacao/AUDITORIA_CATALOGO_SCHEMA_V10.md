@@ -134,6 +134,7 @@ A migração v11 e o código associado passaram pelo CI no commit informado. A b
 - Compatibilidades recebem o mesmo fluxo; resultados laboratoriais antigos continuam ligados ao ID e à versão original.
 - Interface Streamlit oferece criação e consulta da linhagem de matrizes, parâmetros, unidades, métodos e compatibilidades.
 - Na sucessão de compatibilidades, a interface permite escolher matriz, parâmetro, método, unidade de entrada, unidade normalizada e fonte verificada aprovados para a nova versão.
+- Sucessoras de matrizes, parâmetros e unidades aceitam metadados/dimensões atualizados; sucessoras de métodos permitem trocar a fonte verificada e atualizar edição/limitações.
 
 ### Salvaguardas
 - Metadados de versões aprovadas não são sobrescritos; a correção cria um novo registro.
