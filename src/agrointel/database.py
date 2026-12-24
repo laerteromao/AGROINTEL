@@ -958,4 +958,26 @@ CREATE TRIGGER trg_compatibility_no_reopen_as_draft
 BEFORE UPDATE OF status ON analytical_compatibilities
 WHEN OLD.status IN ('approved','suspended','obsolete') AND NEW.status='draft'
 BEGIN SELECT RAISE(ABORT,'reviewed compatibilities cannot be reopened as draft'); END;
+
+-- Obsolescência é terminal; reativação exige sucessora, nunca reaproveitamento do mesmo ID.
+CREATE TRIGGER trg_matrix_obsolete_terminal
+BEFORE UPDATE OF status ON matrices
+WHEN OLD.status='obsolete' AND NEW.status<>'obsolete'
+BEGIN SELECT RAISE(ABORT,'obsolete catalog versions are terminal'); END;
+CREATE TRIGGER trg_parameter_obsolete_terminal
+BEFORE UPDATE OF status ON parameters
+WHEN OLD.status='obsolete' AND NEW.status<>'obsolete'
+BEGIN SELECT RAISE(ABORT,'obsolete catalog versions are terminal'); END;
+CREATE TRIGGER trg_unit_obsolete_terminal
+BEFORE UPDATE OF status ON measurement_units
+WHEN OLD.status='obsolete' AND NEW.status<>'obsolete'
+BEGIN SELECT RAISE(ABORT,'obsolete catalog versions are terminal'); END;
+CREATE TRIGGER trg_method_obsolete_terminal
+BEFORE UPDATE OF status ON analytical_methods
+WHEN OLD.status='obsolete' AND NEW.status<>'obsolete'
+BEGIN SELECT RAISE(ABORT,'obsolete catalog versions are terminal'); END;
+CREATE TRIGGER trg_compatibility_obsolete_terminal
+BEFORE UPDATE OF status ON analytical_compatibilities
+WHEN OLD.status='obsolete' AND NEW.status<>'obsolete'
+BEGIN SELECT RAISE(ABORT,'obsolete compatibility versions are terminal'); END;
 """
