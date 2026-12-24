@@ -9,13 +9,13 @@ import streamlit as st
 from agrointel.database import initialize_database,integrity_report
 from agrointel.document_storage import attach_report_document,read_report_document,attach_report_revision,read_report_revision_document
 from agrointel.backup_service import create_full_backup,restore_full_backup
-from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations)
+from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility)
 st.set_page_config(page_title="AGROINTEL Soil",page_icon="🌱",layout="wide")
 DB=initialize_database(); ORG=ensure_default_organization()
 st.title("AGROINTEL Soil")
 st.caption("Gestão técnica de propriedades, talhões e amostras de solo")
 st.warning("Versão inicial de desenvolvimento. Não utilizar com dados reais nem emitir recomendações agronômicas.")
-page=st.sidebar.radio("Navegação",["Painel","Propriedades","Talhões","Amostras","Laudos laboratoriais","Integridade do banco","Backup e restauração"])
+page=st.sidebar.radio("Navegação",["Painel","Propriedades","Talhões","Amostras","Laudos laboratoriais","Catálogo técnico","Integridade do banco","Backup e restauração"])
 if page=="Painel":
     p,f,s=list_properties(ORG),list_fields(ORG),list_samples(ORG)
     a,b,c=st.columns(3); a.metric("Propriedades",len(p)); b.metric("Talhões",len(f)); c.metric("Amostras",len(s))
@@ -237,6 +237,140 @@ elif page=="Laudos laboratoriais":
                     st.caption("Nenhuma compatibilidade aprovada disponível. O catálogo permanece sem uso operacional.")
 
     st.dataframe([dict(x) for x in reports],use_container_width=True,hide_index=True)
+elif page=="Catálogo técnico":
+    st.subheader("Catálogo técnico controlado")
+    st.warning("Registros começam como rascunho. Não cadastre referências agronômicas como aprovadas sem conferência documental e técnica.")
+    catalog=list_technical_catalog()
+    tab_sources,tab_items,tab_methods,tab_compat=st.tabs(["Fontes técnicas","Matrizes, parâmetros e unidades","Métodos analíticos","Compatibilidades"])
+    with tab_sources:
+        st.markdown("**Cadastrar fonte bibliográfica ou normativa**")
+        with st.form("technical_source_create",clear_on_submit=True):
+            title=st.text_input("Título da fonte*")
+            institution=st.text_input("Instituição/editora")
+            authors=st.text_input("Autores")
+            edition=st.text_input("Edição")
+            year=st.number_input("Ano de publicação",min_value=1000,max_value=2200,value=2026)
+            identifier=st.text_input("ISBN, DOI ou identificador")
+            url=st.text_input("URL")
+            locator=st.text_input("Página, capítulo, tabela ou seção")
+            notes=st.text_area("Notas")
+            if st.form_submit_button("Cadastrar fonte como não verificada"):
+                try:
+                    create_technical_source(title,institution or None,authors or None,edition or None,int(year),identifier or None,url or None,locator or None,notes=notes or None)
+                    st.success("Fonte cadastrada como não verificada."); st.rerun()
+                except Exception as e: st.error(str(e))
+        for source in catalog["sources"]:
+            with st.expander(f"{source['title']} · {source['verification_status']}"):
+                st.caption(f"{source['institution'] or 'Instituição não informada'} · {source['publication_year'] or 'Ano não informado'} · {source['locator'] or 'Localizador não informado'}")
+                st.write(source["url"] or "Sem URL registrada")
+                history=list_technical_source_reviews(source["id"])
+                for event in history:
+                    st.write(f"{event['created_at']} · {event['verification_status']} · {event['reviewer_label']}: {event['reason']}")
+                if source["verification_status"]!="verified":
+                    with st.form(f"source_review_{source['id']}"):
+                        decision=st.selectbox("Resultado da revisão",["under_review","verified","rejected"],format_func=lambda x:{"under_review":"Em análise","verified":"Verificada","rejected":"Rejeitada"}[x])
+                        reviewer=st.text_input("Revisor responsável")
+                        reason=st.text_area("Justificativa obrigatória")
+                        if st.form_submit_button("Registrar revisão da fonte"):
+                            try:
+                                verify_technical_source(source["id"],decision,reviewer,reason)
+                                st.success("Revisão registrada no histórico imutável."); st.rerun()
+                            except Exception as e: st.error(str(e))
+    with tab_items:
+        st.caption("Cadastro de itens sem aprovação automática.")
+        kind=st.selectbox("Tipo de item",["matrices","parameters","measurement_units"],format_func=lambda x:{"matrices":"Matriz","parameters":"Parâmetro","measurement_units":"Unidade de medida"}[x])
+        with st.form("catalog_item_create",clear_on_submit=True):
+            code=st.text_input("Código único*")
+            name=st.text_input("Nome preferencial ou símbolo*")
+            dimension=st.text_input("Dimensão física (ex.: massa/volume)")
+            unit_name=st.text_input("Nome por extenso (obrigatório para unidade)")
+            description=st.text_area("Descrição")
+            definition=st.text_area("Definição da unidade")
+            if st.form_submit_button("Cadastrar como rascunho"):
+                try:
+                    create_catalog_item(kind,code,name,dimension or None,description or None,unit_name or None,definition or None)
+                    st.success("Item cadastrado como rascunho."); st.rerun()
+                except Exception as e: st.error(str(e))
+        for key,label in [("matrices","Matrizes"),("parameters","Parâmetros"),("units","Unidades")]:
+            st.markdown(f"**{label}**")
+            st.dataframe([dict(x) for x in catalog[key]],use_container_width=True,hide_index=True)
+        st.info("A aprovação de matrizes, parâmetros e unidades ficará bloqueada na interface até existir trilha própria de revisão com revisor e justificativa. Isso evita aprovações sem auditoria.")
+    with tab_methods:
+        st.markdown("**Cadastrar método analítico**")
+        verified_sources=[x for x in catalog["sources"] if x["verification_status"]=="verified"]
+        if not verified_sources: st.info("Cadastre e verifique uma fonte técnica antes de vincular métodos.")
+        else:
+            source_map={f"{x['title']} ({x['id'][:8]})":x["id"] for x in verified_sources}
+            with st.form("analytical_method_create",clear_on_submit=True):
+                method_code=st.text_input("Código do método*")
+                method_name=st.text_input("Nome do método*")
+                method_source=st.selectbox("Fonte técnica verificada",list(source_map))
+                method_version=st.text_input("Versão/edição do método")
+                method_description=st.text_area("Descrição")
+                method_limits=st.text_area("Limitações")
+                if st.form_submit_button("Cadastrar método como rascunho"):
+                    try:
+                        create_analytical_method(method_code,method_name,source_map[method_source],method_description or None,method_version or None,method_limits or None)
+                        st.success("Método cadastrado como rascunho."); st.rerun()
+                    except Exception as e: st.error(str(e))
+        st.dataframe([dict(x) for x in catalog["methods"]],use_container_width=True,hide_index=True)
+        pending_methods=[x for x in catalog["methods"] if x["status"] in {"draft","under_review"}]
+        if pending_methods:
+            st.markdown("**Revisão de método**")
+            method_map={f"{x['code']} · {x['name']} · {x['status']}":x["id"] for x in pending_methods}
+            chosen_method=st.selectbox("Método",list(method_map))
+            method_status=st.selectbox("Estado",["under_review","approved","suspended","obsolete"],format_func=lambda x:{"under_review":"Em análise","approved":"Aprovado","suspended":"Suspenso","obsolete":"Obsoleto"}[x])
+            if st.button("Atualizar estado do método"):
+                try:
+                    set_catalog_item_status("analytical_methods",method_map[chosen_method],method_status)
+                    st.success("Estado atualizado."); st.rerun()
+                except Exception as e: st.error(str(e))
+    with tab_compat:
+        st.markdown("**Cadastrar compatibilidade analítica**")
+        approved_matrices=[x for x in catalog["matrices"] if x["status"]=="approved"]
+        approved_parameters=[x for x in catalog["parameters"] if x["status"]=="approved"]
+        approved_units=[x for x in catalog["units"] if x["status"]=="approved"]
+        approved_methods=[x for x in catalog["methods"] if x["status"]=="approved"]
+        verified_sources=[x for x in catalog["sources"] if x["verification_status"]=="verified"]
+        if not all([approved_matrices,approved_parameters,approved_units,approved_methods,verified_sources]):
+            st.info("A compatibilidade só pode ser criada quando matriz, parâmetro, unidade e método estiverem aprovados e houver fonte verificada.")
+        else:
+            matrix_map={x["code"]+" · "+x["name"]:x["id"] for x in approved_matrices}
+            param_map={x["code"]+" · "+x["preferred_name"]:x["id"] for x in approved_parameters}
+            unit_map={x["code"]+" · "+x["symbol"]:x["id"] for x in approved_units}
+            method_map={x["code"]+" · "+x["name"]:x["id"] for x in approved_methods}
+            source_map={x["title"]:x["id"] for x in verified_sources}
+            with st.form("compatibility_create",clear_on_submit=True):
+                cm=st.selectbox("Matriz",list(matrix_map))
+                cp=st.selectbox("Parâmetro",list(param_map))
+                cmethod=st.selectbox("Método",list(method_map))
+                cu=st.selectbox("Unidade de entrada",list(unit_map))
+                cn=st.selectbox("Unidade normalizada (opcional)",["Nenhuma"]+list(unit_map))
+                cs=st.selectbox("Fonte verificada",list(source_map))
+                conditions=st.text_area("Condições de aplicação")
+                limitations=st.text_area("Limitações")
+                version=st.number_input("Versão",min_value=1,value=1)
+                valid_from=st.text_input("Vigente a partir de (AAAA-MM-DD, opcional)")
+                valid_until=st.text_input("Vigente até (AAAA-MM-DD, opcional)")
+                if st.form_submit_button("Cadastrar compatibilidade como rascunho"):
+                    try:
+                        create_analytical_compatibility(matrix_map[cm],param_map[cp],method_map[cmethod],unit_map[cu],unit_map[cn] if cn!="Nenhuma" else None,source_map[cs],conditions or None,limitations or None,int(version),valid_from or None,valid_until or None)
+                        st.success("Compatibilidade cadastrada como rascunho."); st.rerun()
+                    except Exception as e: st.error(str(e))
+        st.dataframe([dict(x) for x in catalog["compatibilities"]],use_container_width=True,hide_index=True)
+        reviewable=[x for x in catalog["compatibilities"] if x["status"] in {"draft","under_review"}]
+        if reviewable:
+            comp_map={f"v{x['version_number']} · {x['id'][:8]} · {x['status']}":x["id"] for x in reviewable}
+            with st.form("compatibility_review"):
+                comp=st.selectbox("Compatibilidade para revisar",list(comp_map))
+                reviewer=st.text_input("Revisor responsável")
+                approve=st.radio("Decisão",["Aprovar","Rejeitar"],horizontal=True)
+                if st.form_submit_button("Registrar revisão"):
+                    try:
+                        review_analytical_compatibility(comp_map[comp],approve=="Aprovar",reviewer)
+                        st.success("Revisão da compatibilidade registrada."); st.rerun()
+                    except Exception as e: st.error(str(e))
+
 elif page=="Backup e restauração":
     st.subheader("Backup completo")
     st.warning("O pacote inclui o banco SQLite e todos os documentos originais. Guarde-o em local externo protegido.")
