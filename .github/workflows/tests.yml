@@ -18,3 +18,5 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - name: Smoke test headless do Streamlit
         run: python tests/smoke_streamlit.py
+      - name: Ensaio ponta a ponta de backup e restauração
+        run: python tests/smoke_backup_restore.py
