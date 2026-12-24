@@ -182,6 +182,8 @@ class DatabaseTests(unittest.TestCase):
   with self.assertRaises(Exception):
    set_catalog_item_status("matrices",matrix,"suspended","Revisor teste","Tentativa de suspender matriz em uso")
   review_analytical_compatibility(compatibility,False,"Revisor teste","Suspensão da compatibilidade para liberar a matriz")
+  with self.assertRaises(ValueError):
+   review_analytical_compatibility(compatibility,True,"Revisor teste","Tentativa de reaprovar sem nova versão")
   set_catalog_item_status("matrices",matrix,"suspended","Revisor teste","Matriz suspensa após suspender dependência")
 
  def test_compatibility_blocks_dimension_mismatch(self):
