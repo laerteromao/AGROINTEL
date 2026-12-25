@@ -81,9 +81,8 @@ def _compatibility_validation(db, compatibility_id):
         return False,"A unidade normalizada não está aprovada."
     if not row["effective_source_id"] or row["source_status"]!="verified":
         return False,"A fonte técnica foi revogada, não verificada ou não está vinculada."
-    today=db.execute("SELECT date('now')").fetchone()[0]
-    if row["valid_from"] and row["valid_from"]>today: return False,"A compatibilidade ainda não está vigente."
-    if row["valid_until"] and row["valid_until"]<today: return False,"A vigência da compatibilidade terminou."
+    if not _is_within_validity(row["valid_from"],row["valid_until"]):
+        return False,"A compatibilidade está fora da vigência atual do calendário local."
     return True,None
 
 
@@ -116,6 +115,7 @@ def create_field(org_id,property_id,code,name="",area_ha=None,previous_crop="",c
 def create_sample(org_id,sample_code,collected_at=None,depth_top_cm=None,depth_bottom_cm=None,field_ids=None,purpose="",notes=""):
     code=sample_code.strip()
     if not code: raise ValueError("Informe a identificação da amostra.")
+    collected_at=_parse_iso_date(collected_at,"Data de coleta")
     if (depth_top_cm is None) != (depth_bottom_cm is None): raise ValueError("Informe as duas profundidades ou deixe ambas sem informação.")
     if depth_top_cm is not None and depth_bottom_cm is not None and depth_bottom_cm<=depth_top_cm: raise ValueError("A profundidade final deve ser maior que a inicial.")
     field_ids = list(field_ids or [])
@@ -173,6 +173,7 @@ def list_laboratories(org_id):
 def create_report(org_id, report_code, laboratory_id=None, issued_at=None, document_filename=None, document_sha256=None, document_mime_type=None, notes=""):
     code=(report_code or "").strip()
     if not code: raise ValueError("Informe a identificação do laudo.")
+    issued_at=_parse_iso_date(issued_at,"Data de emissão")
     if document_sha256 and (len(document_sha256)!=64 or any(c not in "0123456789abcdefABCDEF" for c in document_sha256)):
         raise ValueError("O SHA-256 deve conter exatamente 64 caracteres hexadecimais.")
     rid=new_id()
@@ -396,7 +397,9 @@ def create_unit_conversion_rule(parameter_id, source_unit_id, target_unit_id, fa
     if not factor.is_finite() or not offset.is_finite() or factor==0:
         raise ValueError("Fator deve ser finito e diferente de zero; deslocamento deve ser finito.")
     if int(version_number)<1: raise ValueError("A versão deve ser maior que zero.")
-    if valid_from and valid_until and valid_until<valid_from:
+    valid_from=_parse_iso_date(valid_from,"Início da vigência")
+    valid_until=_parse_iso_date(valid_until,"Fim da vigência")
+    if valid_from and valid_until and date.fromisoformat(valid_until)<date.fromisoformat(valid_from):
         raise ValueError("A vigência final não pode anteceder a inicial.")
     rid=new_id()
     with transaction() as db:
@@ -445,10 +448,8 @@ def review_unit_conversion_rule(rule_id, approved, reviewer_label, reason):
                          row["source_dimension"]!=row["parameter_dimension"] or
                          row["target_dimension"]!=row["parameter_dimension"]):
             raise ValueError("Aprovação exige fonte verificada, parâmetro e unidades aprovados e dimensões correspondentes.")
-        today=db.execute("SELECT date('now')").fetchone()[0]
-        if approved and ((row["valid_from"] and row["valid_from"]>today) or
-                         (row["valid_until"] and row["valid_until"]<today)):
-            raise ValueError("A regra não está vigente.")
+        if approved and not _is_within_validity(row["valid_from"],row["valid_until"]):
+            raise ValueError("A regra não está vigente no calendário local.")
         status="approved" if approved else "rejected"
         db.execute("""UPDATE unit_conversion_rules SET status=?,reviewer_label=?,
           reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='draft'""",
@@ -492,9 +493,8 @@ def create_lab_result_normalization(org_id, result_id, catalog_link_id,
               JOIN technical_sources ts ON ts.id=cr.source_id WHERE cr.id=?""",
               (conversion_rule_id,)).fetchone()
             if not rule or rule["status"]!="approved" or rule["conversion_source_status"]!="verified": raise ValueError("Regra de conversão não aprovada ou fonte revogada.")
-            today=db.execute("SELECT date('now')").fetchone()[0]
-            if (rule["valid_from"] and rule["valid_from"]>today) or (rule["valid_until"] and rule["valid_until"]<today):
-                raise ValueError("Regra de conversão fora da vigência.")
+            if not _is_within_validity(rule["valid_from"],rule["valid_until"]):
+                raise ValueError("Regra de conversão fora da vigência no calendário local.")
             if rule["source_unit_id"]!=row["input_unit_id"] or rule["target_unit_id"]!=target_unit:
                 raise ValueError("A regra não corresponde às unidades da compatibilidade.")
             if rule["parameter_id"]!=row["compatibility_parameter_id"]:
@@ -760,7 +760,9 @@ def create_analytical_compatibility(matrix_id, parameter_id, method_id,
                                     source_id=None, conditions=None, limitations=None,
                                     version_number=1, valid_from=None, valid_until=None):
     if int(version_number)<1: raise ValueError("A versão deve ser maior que zero.")
-    if valid_from and valid_until and valid_until<valid_from:
+    valid_from=_parse_iso_date(valid_from,"Início da vigência")
+    valid_until=_parse_iso_date(valid_until,"Fim da vigência")
+    if valid_from and valid_until and date.fromisoformat(valid_until)<date.fromisoformat(valid_from):
         raise ValueError("A vigência final não pode anteceder a inicial.")
     rid=new_id()
     with transaction() as db:
@@ -817,9 +819,8 @@ def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
             source=db.execute("SELECT verification_status FROM technical_sources WHERE id=?",(source_id,)).fetchone() if source_id else None
             if not source or source["verification_status"]!="verified":
                 raise ValueError("Compatibilidade exige fonte técnica verificada.")
-            today=db.execute("SELECT date('now')").fetchone()[0]
-            if (row["valid_from"] and row["valid_from"]>today) or (row["valid_until"] and row["valid_until"]<today):
-                raise ValueError("A compatibilidade está fora da vigência informada.")
+            if not _is_within_validity(row["valid_from"],row["valid_until"]):
+                raise ValueError("A compatibilidade está fora da vigência atual do calendário local.")
             if row["parameter_dimension"] and row["input_dimension"] and row["parameter_dimension"]!=row["input_dimension"]:
                 raise ValueError("A dimensão da unidade de entrada não corresponde ao parâmetro.")
             if row["normalized_unit_id"]:
