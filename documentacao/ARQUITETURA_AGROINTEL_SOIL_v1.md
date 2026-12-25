@@ -5,8 +5,10 @@
 **Projeto:** AGROINTEL — Inteligência Agronômica Aplicada  
 **Módulo:** AGROINTEL Soil  
 **Versão:** 1.0  
-**Status:** Em elaboração  
-**Região inicial:** Vale do Araguaia — Mato Grosso  
+**Status:** Documento conceitual histórico (v1.0); não representa o estado atual de implementação.  
+**Região inicial:** Vale do Araguaia — Mato Grosso
+
+> Este documento preserva a visão original do produto. O escopo atual continua limitado à integridade, rastreabilidade e revisão de dados laboratoriais. Interpretação de fertilidade, doses e recomendações permanecem desabilitadas. Para o estado implementado, decisões e limitações vigentes, consulte `documentacao/REGISTRO_MESTRE_CONTINUIDADE.md` e `documentacao/AGROINTEL_SOIL_ESPECIFICACAO_TECNICA_v2.md`.  
 **Sistema de produção inicial:** Soja–milho safrinha
 
 ---
