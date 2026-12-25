@@ -171,5 +171,47 @@ class SecondAuditRegressionTests(unittest.TestCase):
         self.assertEqual(normalization_status, "superseded")
 
 
+    def test_accepted_report_requires_result_for_each_confirmed_sample(self):
+        from agrointel.services import review_lab_result, close_report_review
+        first = create_sample(self.org, "S-M01-A")
+        second = create_sample(self.org, "S-M01-B")
+        report = create_report(self.org, "R-M01")
+        link_report_sample(self.org, report, first, "PONTO 01")
+        link_report_sample(self.org, report, second, "PONTO 02")
+        review_report_sample(self.org, report, first, True, "Operador fictício")
+        review_report_sample(self.org, report, second, True, "Operador fictício")
+        result = add_lab_result(self.org, report, first, "Parâmetro fictício", "5,4", "1")
+        review_lab_result(self.org, result, "accepted", reviewer_label="Operador fictício")
+
+        with self.assertRaises(ValueError):
+            close_report_review(
+                self.org, report, True, "Há amostra confirmada sem resultado",
+                reviewer_label="Operador fictício",
+            )
+
+    def test_replace_cannot_bypass_immutable_audit_event_trigger(self):
+        from sqlite3 import IntegrityError
+        create_sample(self.org, "S-REPLACE-AUDIT")
+        with transaction() as db:
+            event = db.execute(
+                "SELECT id,organization_id,entity_type,entity_id,action,reason,occurred_at,"
+                "actor_label,before_json,after_json FROM audit_events ORDER BY rowid DESC LIMIT 1"
+            ).fetchone()
+            with self.assertRaises(IntegrityError):
+                db.execute(
+                    """INSERT OR REPLACE INTO audit_events(
+                       id,organization_id,entity_type,entity_id,action,reason,occurred_at,
+                       actor_label,before_json,after_json)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                    tuple(event),
+                )
+
+    def test_decision_radios_do_not_default_to_approval(self):
+        app_source = (Path(__file__).resolve().parents[1] / "app_novo.py").read_text(encoding="utf-8")
+        self.assertIn('st.radio("Decisão",["Selecione...","Aprovar associação","Rejeitar associação"]', app_source)
+        self.assertIn('st.radio("Decisão",["Selecione...","Aprovar normalização","Rejeitar normalização"]', app_source)
+        self.assertIn('st.radio("Decisão",["Selecione...","Aprovar","Rejeitar"]', app_source)
+
+
 if __name__ == "__main__":
     unittest.main()
