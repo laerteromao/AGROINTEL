@@ -89,7 +89,7 @@ class ReportDocumentStorageTests(unittest.TestCase):
         self.assertEqual(row["revision_kind"],"administrative_correction")
 
     def test_revision_document_is_scoped_to_organization(self):
-        result=attach_report_revision(self.org,self.report,"retificado.pdf",b"%PDF-1.7\\nx","official_correction","Motivo")
+        result=attach_report_revision(self.org,self.report,"retificado.pdf",b"%PDF-1.7\\nx","official_correction","Motivo","Responsável fictício")
         with self.assertRaises(FileNotFoundError):
             read_report_revision_document("other-org",result["revision_id"])
 
