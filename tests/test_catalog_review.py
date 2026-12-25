@@ -68,7 +68,7 @@ class CatalogReviewTests(unittest.TestCase):
         source = create_technical_source("Fonte não verificada")
         matrix = create_catalog_item("matrices", "M1", "Matriz")
         parameter = create_catalog_item("parameters", "P1", "Parâmetro", dimension="dimensionless")
-        unit = create_catalog_item("measurement_units", "U1", "u", unit_name="Unidade")
+        unit = create_catalog_item("measurement_units", "U1", "u", dimension="dimensionless", unit_name="Unidade")
         method = create_analytical_method("M1", "Método", source)
         compatibility = create_analytical_compatibility(
             matrix, parameter, method, unit, source_id=source
