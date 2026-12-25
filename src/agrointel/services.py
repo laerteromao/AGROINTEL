@@ -279,6 +279,19 @@ def close_report_review(org_id, report_id, accepted, review_notes="", reviewer_l
             (report_id,),
         ).fetchone():
             raise ValueError("Um laudo aceito precisa conter ao menos um resultado ativo conferido como aceito.")
+        if accepted and db.execute(
+            """SELECT 1 FROM report_samples rs
+               WHERE rs.report_id=? AND rs.link_status='confirmed'
+               AND NOT EXISTS (
+                 SELECT 1 FROM lab_results lr
+                 WHERE lr.report_id=rs.report_id AND lr.sample_id=rs.sample_id
+                   AND lr.record_status='active'
+                   AND lr.quality_status IN ('accepted','accepted_with_warning')
+               )
+               LIMIT 1""",
+            (report_id,),
+        ).fetchone():
+            raise ValueError("Cada amostra confirmada precisa ter ao menos um resultado ativo conferido como aceito.")
         status="accepted" if accepted else "rejected"
         db.execute("UPDATE reports SET status=?,reviewed_at=CURRENT_TIMESTAMP,review_notes=? WHERE id=?",
                    (status,review_notes.strip() or None,report_id))
