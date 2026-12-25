@@ -629,6 +629,7 @@ def set_catalog_item_status(table, item_id, status, reviewer_label, reason):
         raise ValueError("Tipo de item de catálogo inválido.")
     if status not in {"under_review","approved","suspended","obsolete"}:
         raise ValueError("Estado de catálogo inválido.")
+    audit_org=ensure_default_organization()
     transitions={
         "draft":{"under_review"},
         "under_review":{"approved","suspended"},
@@ -647,7 +648,7 @@ def set_catalog_item_status(table, item_id, status, reviewer_label, reason):
             if not source or source["verification_status"]!="verified":
                 raise ValueError("Método exige fonte técnica verificada.")
         db.execute(f"UPDATE {table} SET status=? WHERE id=?",(status,item_id))
-        _audit_event(db,ensure_default_organization(),table,item_id,"status_"+status,reviewer,reason,
+        _audit_event(db,audit_org,table,item_id,"status_"+status,reviewer,reason,
                      {"status":current},{"status":status})
 
 def create_analytical_compatibility(matrix_id, parameter_id, method_id,
@@ -686,6 +687,7 @@ def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
     reason=(reason or "").strip()
     if not reviewer: raise ValueError("Identifique o revisor da compatibilidade.")
     if not reason: raise ValueError("Informe o motivo da decisão.")
+    audit_org=ensure_default_organization()
     with transaction() as db:
         row=db.execute("""SELECT ac.*,m.status AS matrix_status,p.status AS parameter_status,
             p.dimension AS parameter_dimension,am.status AS method_status,am.source_id AS method_source_id,
@@ -723,7 +725,7 @@ def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
         db.execute("""UPDATE analytical_compatibilities
             SET status=?,review_decision=?,reviewer_label=?,reviewed_at=COALESCE(?,CURRENT_TIMESTAMP)
             WHERE id=?""",(status,decision,reviewer,reviewed_at,compatibility_id))
-        _audit_event(db,ensure_default_organization(),"analytical_compatibility",compatibility_id,
+        _audit_event(db,audit_org,"analytical_compatibility",compatibility_id,
                      "review_"+decision,reviewer,reason,
                      {"status":row["status"],"review_decision":row["review_decision"]},
                      {"status":status,"review_decision":decision})
