@@ -300,6 +300,40 @@ def reopen_report_review(org_id, report_id, responsible_label, reason):
         if not report: raise ValueError("Laudo não encontrado nesta organização.")
         if report["status"] not in {"accepted","rejected"}:
             raise ValueError("Somente um laudo encerrado pode ser reaberto.")
+        # Derivados aprovados ou pendentes deixam de ser utilizáveis quando o laudo
+        # volta à conferência. O histórico é preservado com estado substituído.
+        derived_links = db.execute(
+            """SELECT l.id,l.status FROM lab_result_catalog_links l
+               JOIN lab_results lr ON lr.id=l.lab_result_id
+               WHERE lr.report_id=? AND l.status IN ('pending_review','approved')""",
+            (report_id,),
+        ).fetchall()
+        derived_normalizations = db.execute(
+            """SELECT n.id,n.status FROM lab_result_normalizations n
+               JOIN lab_results lr ON lr.id=n.lab_result_id
+               WHERE lr.report_id=? AND n.status IN ('pending_review','approved')""",
+            (report_id,),
+        ).fetchall()
+        for item in derived_links:
+            db.execute(
+                "UPDATE lab_result_catalog_links SET status='superseded' WHERE id=?",
+                (item["id"],),
+            )
+            _audit_event(
+                db,org_id,"lab_result_catalog_link",item["id"],
+                "superseded_on_report_reopen",responsible,reason,
+                {"status":item["status"]},{"status":"superseded"},
+            )
+        for item in derived_normalizations:
+            db.execute(
+                "UPDATE lab_result_normalizations SET status='superseded' WHERE id=?",
+                (item["id"],),
+            )
+            _audit_event(
+                db,org_id,"lab_result_normalization",item["id"],
+                "superseded_on_report_reopen",responsible,reason,
+                {"status":item["status"]},{"status":"superseded"},
+            )
         db.execute(
             "UPDATE reports SET status='pending_review',reviewed_at=NULL WHERE id=? AND organization_id=?",
             (report_id,org_id),
@@ -666,6 +700,59 @@ def verify_technical_source(source_id, verification_status, reviewer_label, reas
         db.execute("""INSERT INTO technical_source_reviews(
           id,source_id,verification_status,reviewer_label,reason)
           VALUES(?,?,?,?,?)""",(review_id,source_id,verification_status,reviewer,reason))
+        _audit_event(
+            db,ensure_default_organization(),"technical_source",source_id,
+            "verification_"+verification_status,reviewer,reason,
+            {"verification_status":row["verification_status"]},
+            {"verification_status":verification_status},
+        )
+        if verification_status != "verified":
+            dependent_links = db.execute(
+                """SELECT DISTINCT l.id,l.status
+                   FROM lab_result_catalog_links l
+                   JOIN analytical_compatibilities ac ON ac.id=l.compatibility_id
+                   JOIN analytical_methods am ON am.id=ac.method_id
+                   WHERE COALESCE(ac.source_id,am.source_id)=?
+                     AND l.status IN ('pending_review','approved')""",
+                (source_id,),
+            ).fetchall()
+            dependent_link_ids = {item["id"] for item in dependent_links}
+            for item in dependent_links:
+                db.execute(
+                    "UPDATE lab_result_catalog_links SET status='superseded' WHERE id=?",
+                    (item["id"],),
+                )
+                _audit_event(
+                    db,ensure_default_organization(),"lab_result_catalog_link",item["id"],
+                    "superseded_on_source_revocation",reviewer,reason,
+                    {"status":item["status"]},{"status":"superseded"},
+                )
+            dependent_normalizations = db.execute(
+                """SELECT DISTINCT n.id,n.status
+                   FROM lab_result_normalizations n
+                   LEFT JOIN unit_conversion_rules cr ON cr.id=n.conversion_rule_id
+                   WHERE n.status IN ('pending_review','approved')
+                     AND (
+                       n.catalog_link_id IN (
+                         SELECT l.id FROM lab_result_catalog_links l
+                         JOIN analytical_compatibilities ac ON ac.id=l.compatibility_id
+                         JOIN analytical_methods am ON am.id=ac.method_id
+                         WHERE COALESCE(ac.source_id,am.source_id)=?
+                       )
+                       OR cr.source_id=?
+                     )""",
+                (source_id,source_id),
+            ).fetchall()
+            for item in dependent_normalizations:
+                db.execute(
+                    "UPDATE lab_result_normalizations SET status='superseded' WHERE id=?",
+                    (item["id"],),
+                )
+                _audit_event(
+                    db,ensure_default_organization(),"lab_result_normalization",item["id"],
+                    "superseded_on_source_revocation",reviewer,reason,
+                    {"status":item["status"]},{"status":"superseded"},
+                )
     return review_id
 
 def list_technical_source_reviews(source_id):
