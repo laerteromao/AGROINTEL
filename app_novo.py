@@ -85,10 +85,20 @@ elif page=="Laudos laboratoriais":
                             st.success("Laudo reaberto para nova conferência."); st.rerun()
                         except Exception as e: st.error(str(e))
         if current["document_storage_key"]:
-            try:
-                st.download_button("Baixar documento original",read_report_document(ORG,rid),file_name=current["document_filename"] or "laudo-original",mime=current["document_mime_type"] or "application/octet-stream")
-            except Exception as e:
-                st.error(f"Documento registrado, mas não pôde ser lido: {e}")
+            document_download_key=f"document_download_{rid}"
+            if st.button("Preparar download do documento original",key=f"prepare_document_{rid}"):
+                try:
+                    st.session_state[document_download_key]=read_report_document(ORG,rid)
+                except Exception as e:
+                    st.error(f"Documento registrado, mas não pôde ser lido: {e}")
+            if document_download_key in st.session_state:
+                st.download_button("Baixar documento original",st.session_state[document_download_key],
+                    file_name=current["document_filename"] or "laudo-original",
+                    mime=current["document_mime_type"] or "application/octet-stream",
+                    key=f"download_document_{rid}")
+                if st.button("Limpar documento da memória",key=f"clear_document_{rid}"):
+                    del st.session_state[document_download_key]
+                    st.rerun()
         st.divider()
         st.subheader("Histórico e retificação documental")
         revisions=list_report_revisions(ORG,rid)
@@ -96,15 +106,22 @@ elif page=="Laudos laboratoriais":
             st.write(f"**Versão {revision['version_number']}** · {revision['revision_kind']} · {revision['version_status']}")
             st.caption(f"Motivo: {revision['reason']} · Registro: {revision['created_at']} · Autor: {revision['author_label'] or 'não identificado'}")
             if revision["document_storage_key"]:
-                try:
+                revision_download_key=f"revision_document_download_{revision['id']}"
+                if st.button(f"Preparar download da versão {revision['version_number']}",key=f"prepare_revision_{revision['id']}"):
+                    try:
+                        st.session_state[revision_download_key]=read_report_revision_document(ORG,revision["id"])
+                    except Exception as e:
+                        st.error(f"Documento da versão {revision['version_number']} indisponível: {e}")
+                if revision_download_key in st.session_state:
                     st.download_button(
                         f"Baixar versão {revision['version_number']}",
-                        read_report_revision_document(ORG,revision["id"]),
+                        st.session_state[revision_download_key],
                         file_name=revision["document_filename"] or f"laudo-v{revision['version_number']}",
                         mime=revision["document_mime_type"] or "application/octet-stream",
                         key=f"revision_download_{revision['id']}")
-                except Exception as e:
-                    st.error(f"Documento da versão {revision['version_number']} indisponível: {e}")
+                    if st.button("Limpar versão da memória",key=f"clear_revision_{revision['id']}"):
+                        del st.session_state[revision_download_key]
+                        st.rerun()
         link_history=list_report_sample_link_history(ORG,rid)
         if link_history:
             with st.expander("Vínculos de amostra substituídos"):
@@ -436,11 +453,22 @@ elif page=="Backup e restauração":
             backup_path=backup_dir/f"agrointel_backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
             result=create_full_backup(backup_path)
             st.session_state["last_backup_path"]=str(backup_path)
+            st.session_state.pop("last_backup_download_data",None)
             st.success(f"Backup criado: {result['files']} arquivos · {result['size_bytes']} bytes.")
         except Exception as e: st.error(f"Falha ao criar backup: {e}")
     backup_path=st.session_state.get("last_backup_path")
     if backup_path and Path(backup_path).is_file():
-        st.download_button("Baixar pacote de backup",Path(backup_path).read_bytes(),file_name=Path(backup_path).name,mime="application/zip")
+        if st.button("Preparar download do backup",key="prepare_backup_download"):
+            try:
+                st.session_state["last_backup_download_data"]=Path(backup_path).read_bytes()
+            except Exception as e:
+                st.error(f"Não foi possível carregar o backup para download: {e}")
+        if "last_backup_download_data" in st.session_state:
+            st.download_button("Baixar pacote de backup",st.session_state["last_backup_download_data"],
+                file_name=Path(backup_path).name,mime="application/zip",key="download_backup")
+            if st.button("Limpar backup da memória",key="clear_backup_download"):
+                del st.session_state["last_backup_download_data"]
+                st.rerun()
     st.divider()
     st.subheader("Restaurar backup")
     st.error("A restauração substitui o banco e a pasta de documentos atuais. Faça um backup antes e feche outras instâncias do AGROINTEL.")
@@ -449,7 +477,9 @@ elif page=="Backup e restauração":
     if st.button("Restaurar pacote",disabled=not (uploaded_backup and confirm_restore)):
         try:
             with tempfile.NamedTemporaryFile(suffix=".zip",delete=False) as temp:
-                temp.write(uploaded_backup.getvalue())
+                uploaded_backup.seek(0)
+                shutil.copyfileobj(uploaded_backup,temp,length=1024*1024)
+                temp.flush()
                 temp_path=Path(temp.name)
             try:
                 result=restore_full_backup(temp_path)
