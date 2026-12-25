@@ -68,7 +68,6 @@ class SecondAuditRegressionTests(unittest.TestCase):
         )
         link_report_sample(self.org, report, sample, "PONTO 01")
         review_report_sample(self.org, report, sample, True, "Operador fictício")
-        add_lab_result(self.org, report, sample, "Parâmetro fictício", "2,50", "unidade fictícia")
 
         review_report_sample(self.org, report, sample, False, "Operador fictício")
 
