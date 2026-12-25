@@ -839,3 +839,19 @@ def create_lab_result_catalog_link(org_id, result_id, compatibility_id, reason):
         db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
             VALUES(?,?,?,?,?,?)""",(new_id(),org_id,"lab_result_catalog_link",rid,"proposed",reason))
     return rid
+
+
+# Funções de suporte preservadas durante a revisão de conversões.
+
+def _parse_decimal_result(value_text):
+    raw=(value_text or "").strip().replace(" ","")
+    # Um ponto seguido de exatamente três algarismos pode representar milhar
+    # ou decimal. Sem convenção declarada, não inferir: exigir revisão manual.
+    if re.fullmatch(r"[+-]?[0-9]{1,3}\.[0-9]{3}", raw):
+        raise ValueError("Separador numérico ambíguo; mantenha o valor original para revisão manual.")
+    if not raw or not re.fullmatch(r"[+-]?(?:[0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)",raw):
+        raise ValueError("Valor não é um número decimal inequívoco; mantenha-o para revisão manual.")
+    try: value=Decimal(raw.replace(",","."))
+    except InvalidOperation: raise ValueError("Valor decimal inválido.")
+    if not value.is_finite(): raise ValueError("Valor deve ser finito.")
+    return value
