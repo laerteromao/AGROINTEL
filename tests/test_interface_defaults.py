@@ -53,6 +53,22 @@ class InterfaceDefaultTests(unittest.TestCase):
         value = next(item.value for item in app.number_input if item.label == "Ano de publicação")
         self.assertIsNone(value)
 
+    def test_report_documents_are_loaded_only_after_explicit_download_action(self):
+        from agrointel.document_storage import read_report_revision_document
+        sample = create_sample(self.org, "LAZY-DOC-SAMPLE")
+        lab = create_laboratory(self.org, "Laboratório fictício")
+        report = create_report(self.org, "LAZY-DOC-REPORT", lab)
+        attach_report_document(self.org, report, "original.pdf", b"%PDF-1.7\\noriginal")
+        attach_report_revision(
+            self.org, report, "revisao.pdf", b"%PDF-1.7\\nrevisao",
+            "administrative_correction", "Correção administrativa fictícia",
+        )
+        with patch("agrointel.document_storage.read_report_document", side_effect=AssertionError("leitura antecipada")):
+            with patch("agrointel.document_storage.read_report_revision_document", side_effect=AssertionError("leitura antecipada")):
+                app = self.open_page("Laudos laboratoriais")
+        self.assertFalse(app.exception)
+        self.assertTrue(any("Preparar download" in item.label for item in app.button))
+
     def test_lab_result_review_requires_explicit_choice(self):
         sample = create_sample(self.org, "M02-SAMPLE")
         lab = create_laboratory(self.org, "Laboratório fictício")
