@@ -9,13 +9,13 @@ import streamlit as st
 from agrointel.database import initialize_database,integrity_report
 from agrointel.document_storage import attach_report_document,read_report_document,attach_report_revision,read_report_revision_document
 from agrointel.backup_service import create_full_backup,restore_full_backup,list_document_anomalies,quarantine_document_anomalies
-from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,field_option_label,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_report_sample_link_history,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility,validate_analytical_compatibility,reopen_report_review,reopen_report_sample_link)
+from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,field_option_label,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_report_sample_link_history,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility,validate_analytical_compatibility,reopen_report_review,reopen_report_sample_link,update_property,archive_property,update_field,archive_field,update_sample,archive_sample,update_laboratory,archive_laboratory,list_all_laboratories)
 st.set_page_config(page_title="AGROINTEL Soil",page_icon="🌱",layout="wide")
 DB=initialize_database(); ORG=ensure_default_organization()
 st.title("AGROINTEL Soil")
 st.caption("Gestão técnica de propriedades, talhões e amostras de solo")
 st.warning("Versão inicial de desenvolvimento. Não utilizar com dados reais nem emitir recomendações agronômicas.")
-page=st.sidebar.radio("Navegação",["Painel","Propriedades","Talhões","Amostras","Laudos laboratoriais","Catálogo técnico","Integridade do banco","Backup e restauração"])
+page=st.sidebar.radio("Navegação",["Painel","Propriedades","Talhões","Amostras","Laudos laboratoriais","Manutenção de cadastros","Catálogo técnico","Integridade do banco","Backup e restauração"])
 if page=="Painel":
     p,f,s=list_properties(ORG),list_fields(ORG),list_samples(ORG)
     a,b,c=st.columns(3); a.metric("Propriedades",len(p)); b.metric("Talhões",len(f)); c.metric("Amostras",len(s))
@@ -452,6 +452,122 @@ elif page=="Catálogo técnico":
                             review_analytical_compatibility(comp_map[comp],approve=="Aprovar",reviewer,reason)
                             st.success("Revisão da compatibilidade registrada."); st.rerun()
                         except Exception as e: st.error(str(e))
+
+elif page=="Manutenção de cadastros":
+    st.subheader("Edição e arquivamento auditáveis")
+    st.caption("As alterações exigem responsável e motivo. O histórico anterior é preservado; não há exclusão física.")
+    tab_props,tab_fields,tab_samples,tab_labs=st.tabs(["Propriedades","Talhões","Amostras","Laboratórios"])
+    with tab_props:
+        props=[x for x in list_properties(ORG) if x["status"]=="active"]
+        if props:
+            pmap={f"{x['name']} · {x['id'][:8]}":x for x in props}
+            pkey=st.selectbox("Propriedade",list(pmap),key="maint_prop")
+            p=pmap[pkey]
+            with st.form("maint_property_update"):
+                pname=st.text_input("Nome",value=p["name"])
+                pmunicipality=st.text_input("Município",value=p["municipality"] or "")
+                pstate=st.text_input("UF",value=p["state"] or "MT",max_chars=2)
+                parea=st.number_input("Área total (ha)",min_value=0.0,value=float(p["total_area_ha"] or 0))
+                pauthor=st.text_input("Responsável")
+                preason=st.text_area("Motivo")
+                if st.form_submit_button("Salvar alterações da propriedade"):
+                    try:
+                        update_property(ORG,p["id"],pname,pmunicipality,pstate,parea or None,pauthor,preason)
+                        st.success("Propriedade atualizada com trilha de auditoria."); st.rerun()
+                    except Exception as e: st.error(str(e))
+            with st.form("maint_property_archive"):
+                p_archive_author=st.text_input("Responsável pelo arquivamento",key="p_archive_author")
+                p_archive_reason=st.text_area("Motivo do arquivamento",key="p_archive_reason")
+                if st.form_submit_button("Arquivar propriedade"):
+                    try:
+                        archive_property(ORG,p["id"],p_archive_author,p_archive_reason)
+                        st.success("Propriedade arquivada."); st.rerun()
+                    except Exception as e: st.error(str(e))
+        else: st.info("Não há propriedades ativas.")
+    with tab_fields:
+        fields=[x for x in list_fields(ORG) if x["status"]=="active"]
+        if fields:
+            fmap={f"{x['property_name']} · {x['code']} · {x['id'][:8]}":x for x in fields}
+            fkey=st.selectbox("Talhão",list(fmap),key="maint_field")
+            field=fmap[fkey]
+            with st.form("maint_field_update"):
+                fcode=st.text_input("Código",value=field["code"])
+                fname=st.text_input("Nome",value=field["name"] or "")
+                farea=st.number_input("Área (ha)",min_value=0.0,value=float(field["area_ha"] or 0))
+                fcrop=st.text_input("Cultura anterior",value=field["previous_crop"] or "")
+                fsystem=st.text_input("Sistema de cultivo",value=field["cultivation_system"] or "")
+                fauthor=st.text_input("Responsável")
+                freason=st.text_area("Motivo")
+                if st.form_submit_button("Salvar alterações do talhão"):
+                    try:
+                        update_field(ORG,field["id"],fcode,fname,farea or None,fcrop,fsystem,fauthor,freason)
+                        st.success("Talhão atualizado com trilha de auditoria."); st.rerun()
+                    except Exception as e: st.error(str(e))
+            with st.form("maint_field_archive"):
+                f_archive_author=st.text_input("Responsável pelo arquivamento",key="f_archive_author")
+                f_archive_reason=st.text_area("Motivo do arquivamento",key="f_archive_reason")
+                if st.form_submit_button("Arquivar talhão"):
+                    try:
+                        archive_field(ORG,field["id"],f_archive_author,f_archive_reason)
+                        st.success("Talhão arquivado."); st.rerun()
+                    except Exception as e: st.error(str(e))
+        else: st.info("Não há talhões ativos.")
+    with tab_samples:
+        samples=[x for x in list_samples(ORG) if x["status"]=="active"]
+        if samples:
+            smap={f"{x['sample_code']} · {x['id'][:8]}":x for x in samples}
+            skey=st.selectbox("Amostra",list(smap),key="maint_sample")
+            sample=smap[skey]
+            with st.form("maint_sample_update"):
+                scode=st.text_input("Identificação",value=sample["sample_code"])
+                scollected=st.text_input("Data de coleta (AAAA-MM-DD)",value=sample["collected_at"] or "")
+                stop=st.number_input("Profundidade inicial (cm)",min_value=0.0,value=sample["depth_top_cm"])
+                sbottom=st.number_input("Profundidade final (cm)",min_value=0.0,value=sample["depth_bottom_cm"])
+                spurpose=st.text_input("Finalidade",value=sample["purpose"] or "")
+                snotes=st.text_area("Observações",value=sample["notes"] or "")
+                sauthor=st.text_input("Responsável")
+                sreason=st.text_area("Motivo")
+                if st.form_submit_button("Salvar alterações da amostra"):
+                    try:
+                        update_sample(ORG,sample["id"],scode,scollected or None,stop,sbottom,spurpose,snotes,sauthor,sreason)
+                        st.success("Amostra atualizada com trilha de auditoria."); st.rerun()
+                    except Exception as e: st.error(str(e))
+            with st.form("maint_sample_archive"):
+                s_archive_author=st.text_input("Responsável pelo arquivamento",key="s_archive_author")
+                s_archive_reason=st.text_area("Motivo do arquivamento",key="s_archive_reason")
+                if st.form_submit_button("Arquivar amostra"):
+                    try:
+                        archive_sample(ORG,sample["id"],s_archive_author,s_archive_reason)
+                        st.success("Amostra arquivada."); st.rerun()
+                    except Exception as e: st.error(str(e))
+        else: st.info("Não há amostras ativas.")
+    with tab_labs:
+        laboratories=list_all_laboratories(ORG)
+        active_labs=[x for x in laboratories if x["status"]=="active"]
+        if active_labs:
+            lmap={f"{x['name']} · {x['id'][:8]}":x for x in active_labs}
+            lkey=st.selectbox("Laboratório",list(lmap),key="maint_lab")
+            lab=lmap[lkey]
+            with st.form("maint_lab_update"):
+                lname=st.text_input("Nome",value=lab["name"])
+                lauthor=st.text_input("Responsável")
+                lreason=st.text_area("Motivo")
+                if st.form_submit_button("Salvar alterações do laboratório"):
+                    try:
+                        update_laboratory(ORG,lab["id"],lname,lauthor,lreason)
+                        st.success("Laboratório atualizado com trilha de auditoria."); st.rerun()
+                    except Exception as e: st.error(str(e))
+            with st.form("maint_lab_archive"):
+                l_archive_author=st.text_input("Responsável pelo arquivamento",key="l_archive_author")
+                l_archive_reason=st.text_area("Motivo do arquivamento",key="l_archive_reason")
+                if st.form_submit_button("Arquivar laboratório"):
+                    try:
+                        archive_laboratory(ORG,lab["id"],l_archive_author,l_archive_reason)
+                        st.success("Laboratório arquivado."); st.rerun()
+                    except Exception as e: st.error(str(e))
+        else: st.info("Não há laboratórios ativos.")
+    st.divider()
+    st.caption("Registros arquivados permanecem preservados e não aparecem nas opções de novos cadastros.")
 
 elif page=="Backup e restauração":
     st.subheader("Backup completo")
