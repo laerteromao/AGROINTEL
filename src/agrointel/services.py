@@ -475,7 +475,7 @@ def review_lab_result_normalization(org_id, normalization_id, approved, reviewer
           reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'""",
           (status,reviewer,normalization_id))
         _audit_event(db,org_id,"lab_result_normalization",normalization_id,status,reviewer,reason,
-                     {"status":row["status"],"normalized_value":row["normalized_value"]},
+                     {"status":row["status"],"normalized_value":row["normalized_value_decimal"]},
                      {"status":status,"normalized_value":row["normalized_value"]})
 
 
