@@ -599,4 +599,12 @@ WHEN NOT EXISTS (
  WHERE lr.id=NEW.lab_result_id AND lr.record_status='active'
 )
 BEGIN SELECT RAISE(ABORT,'normalization requires an active lab result'); END;
+
+CREATE TRIGGER trg_normalization_active_result_update
+BEFORE UPDATE OF status,lab_result_id ON lab_result_normalizations
+WHEN NEW.status IN ('pending_review','approved') AND NOT EXISTS (
+ SELECT 1 FROM lab_results lr
+ WHERE lr.id=NEW.lab_result_id AND lr.record_status='active'
+)
+BEGIN SELECT RAISE(ABORT,'normalization requires an active lab result'); END;
 """;
