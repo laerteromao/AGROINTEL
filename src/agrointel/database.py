@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -66,6 +66,9 @@ def initialize_database():
             version = 9
         if version < 10:
             _run_migration(db, SCHEMA_V10, 10)
+            version = 10
+        if version < 11:
+            _run_migration(db, SCHEMA_V11, 11)
     return path
 
 SCHEMA_V1 = """
@@ -490,3 +493,86 @@ CREATE TRIGGER trg_source_reviews_no_delete
 BEFORE DELETE ON technical_source_reviews
 BEGIN SELECT RAISE(ABORT,'technical source reviews are immutable'); END;
 """
+
+
+SCHEMA_V11 = """
+-- Associa vínculos de amostra à versão do laudo e preserva o ciclo substituído.
+ALTER TABLE report_samples ADD COLUMN report_revision_id TEXT
+    REFERENCES report_revisions(id) ON DELETE RESTRICT;
+UPDATE report_samples
+SET report_revision_id=(
+    SELECT id FROM report_revisions rr
+    WHERE rr.report_id=report_samples.report_id AND rr.is_current=1
+);
+
+ALTER TABLE lab_results ADD COLUMN record_status TEXT NOT NULL DEFAULT 'active'
+    CHECK(record_status IN ('active','superseded'));
+
+CREATE TABLE report_sample_link_history(
+ id TEXT PRIMARY KEY,
+ report_id TEXT NOT NULL REFERENCES reports(id) ON DELETE RESTRICT,
+ sample_id TEXT NOT NULL REFERENCES samples(id) ON DELETE RESTRICT,
+ report_revision_id TEXT NOT NULL REFERENCES report_revisions(id) ON DELETE RESTRICT,
+ laboratory_sample_label TEXT,
+ link_status TEXT NOT NULL CHECK(link_status IN ('pending','confirmed','rejected')),
+ record_status TEXT NOT NULL DEFAULT 'superseded' CHECK(record_status='superseded'),
+ archived_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_report_sample_link_history_report
+ ON report_sample_link_history(report_id,report_revision_id);
+
+DROP TRIGGER trg_report_sample_protect_results_delete;
+CREATE TRIGGER trg_report_sample_protect_results_delete
+BEFORE DELETE ON report_samples
+WHEN EXISTS (
+ SELECT 1 FROM lab_results lr
+ WHERE lr.report_id=OLD.report_id AND lr.sample_id=OLD.sample_id
+ AND lr.record_status='active'
+)
+BEGIN SELECT RAISE(ABORT, 'active lab results prevent report/sample link deletion'); END;
+
+CREATE TRIGGER trg_report_sample_current_revision_insert
+BEFORE INSERT ON report_samples
+WHEN NEW.report_revision_id IS NULL OR NOT EXISTS (
+ SELECT 1 FROM reports r JOIN report_revisions rr ON rr.report_id=r.id
+ WHERE r.id=NEW.report_id AND rr.id=NEW.report_revision_id AND rr.is_current=1
+)
+BEGIN SELECT RAISE(ABORT,'report/sample link must belong to current report revision'); END;
+
+CREATE TRIGGER trg_report_sample_current_revision_update
+BEFORE UPDATE OF report_id,report_revision_id ON report_samples
+WHEN NEW.report_revision_id IS NULL OR NOT EXISTS (
+ SELECT 1 FROM reports r JOIN report_revisions rr ON rr.report_id=r.id
+ WHERE r.id=NEW.report_id AND rr.id=NEW.report_revision_id AND rr.is_current=1
+)
+BEGIN SELECT RAISE(ABORT,'report/sample link must belong to current report revision'); END;
+
+CREATE TRIGGER trg_lab_result_current_revision_insert
+BEFORE INSERT ON lab_results
+WHEN NEW.report_revision_id IS NULL OR NOT EXISTS (
+ SELECT 1 FROM reports r
+ JOIN report_revisions rr ON rr.report_id=r.id
+ JOIN report_samples rs ON rs.report_id=r.id AND rs.sample_id=NEW.sample_id
+ WHERE r.id=NEW.report_id AND rr.id=NEW.report_revision_id AND rr.is_current=1
+ AND rs.report_revision_id=rr.id AND rs.link_status='confirmed'
+)
+BEGIN SELECT RAISE(ABORT,'lab result must belong to current report revision and confirmed link'); END;
+
+CREATE TRIGGER trg_lab_result_superseded_immutable_update
+BEFORE UPDATE ON lab_results
+WHEN OLD.record_status='superseded'
+BEGIN SELECT RAISE(ABORT,'superseded lab results are immutable'); END;
+
+CREATE TRIGGER trg_lab_result_superseded_immutable_delete
+BEFORE DELETE ON lab_results
+WHEN OLD.record_status='superseded'
+BEGIN SELECT RAISE(ABORT,'superseded lab results cannot be deleted'); END;
+
+CREATE TRIGGER trg_report_sample_link_history_no_update
+BEFORE UPDATE ON report_sample_link_history
+BEGIN SELECT RAISE(ABORT,'superseded report/sample links are immutable'); END;
+
+CREATE TRIGGER trg_report_sample_link_history_no_delete
+BEFORE DELETE ON report_sample_link_history
+BEGIN SELECT RAISE(ABORT,'superseded report/sample links cannot be deleted'); END;
+""";
