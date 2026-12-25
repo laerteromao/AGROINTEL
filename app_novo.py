@@ -1,17 +1,21 @@
 """Interface do núcleo modular AGROINTEL Soil."""
 import sys
+import tempfile
+from datetime import datetime
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/"src"))
 import streamlit as st
 from agrointel.database import initialize_database,integrity_report
-from agrointel.services import ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields
+from agrointel.document_storage import attach_report_document,read_report_document,attach_report_revision,read_report_revision_document
+from agrointel.backup_service import create_full_backup,restore_full_backup
+from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility)
 st.set_page_config(page_title="AGROINTEL Soil",page_icon="🌱",layout="wide")
 DB=initialize_database(); ORG=ensure_default_organization()
 st.title("AGROINTEL Soil")
 st.caption("Gestão técnica de propriedades, talhões e amostras de solo")
 st.warning("Versão inicial de desenvolvimento. Não utilizar com dados reais nem emitir recomendações agronômicas.")
-page=st.sidebar.radio("Navegação",["Painel","Propriedades","Talhões","Amostras","Integridade do banco"])
+page=st.sidebar.radio("Navegação",["Painel","Propriedades","Talhões","Amostras","Laudos laboratoriais","Catálogo técnico","Integridade do banco","Backup e restauração"])
 if page=="Painel":
     p,f,s=list_properties(ORG),list_fields(ORG),list_samples(ORG)
     a,b,c=st.columns(3); a.metric("Propriedades",len(p)); b.metric("Talhões",len(f)); c.metric("Amostras",len(s))
@@ -43,6 +47,349 @@ elif page=="Amostras":
             except Exception as e: st.error(str(e))
     st.caption("Profundidades desconhecidas permanecem nulas. Vínculo territorial não comprova representatividade.")
     st.dataframe([dict(x) for x in list_samples(ORG)],use_container_width=True,hide_index=True)
+elif page=="Laudos laboratoriais":
+    st.subheader("Laboratórios")
+    with st.form("laboratory",clear_on_submit=True):
+        lab_name=st.text_input("Nome do laboratório")
+        if st.form_submit_button("Cadastrar laboratório"):
+            try: create_laboratory(ORG,lab_name); st.success("Laboratório cadastrado.")
+            except Exception as e: st.error(str(e))
+    labs=list_laboratories(ORG); lab_map={"Não informado":None}
+    lab_map.update({x["name"]:x["id"] for x in labs})
+    st.divider(); st.subheader("Registrar laudo")
+    with st.form("report",clear_on_submit=True):
+        code=st.text_input("Identificação do laudo*"); lab_choice=st.selectbox("Laboratório",list(lab_map))
+        issued=st.text_input("Data de emissão (texto original, opcional)")
+        uploaded=st.file_uploader("Documento original (PDF, PNG ou JPEG; até 20 MB)",type=["pdf","png","jpg","jpeg"])
+        notes=st.text_area("Observações")
+        if st.form_submit_button("Registrar laudo"):
+            try:
+                report_id=create_report(ORG,code,lab_map[lab_choice],issued or None,notes=notes)
+                if uploaded is not None:
+                    attach_report_document(ORG,report_id,uploaded.name,uploaded.getvalue())
+                st.success("Laudo registrado como pendente de conferência.")
+            except Exception as e: st.error(str(e))
+    reports=list_reports(ORG)
+    if reports:
+        labels={f"{r['report_code']} · {r['status']}":r["id"] for r in reports}
+        selected=st.selectbox("Laudo para trabalhar",list(labels)); rid=labels[selected]
+        current=next(r for r in reports if r["id"]==rid)
+        if current["document_storage_key"]:
+            try:
+                st.download_button("Baixar documento original",read_report_document(ORG,rid),file_name=current["document_filename"] or "laudo-original",mime=current["document_mime_type"] or "application/octet-stream")
+            except Exception as e:
+                st.error(f"Documento registrado, mas não pôde ser lido: {e}")
+        st.divider()
+        st.subheader("Histórico e retificação documental")
+        revisions=list_report_revisions(ORG,rid)
+        for revision in revisions:
+            st.write(f"**Versão {revision['version_number']}** · {revision['revision_kind']} · {revision['version_status']}")
+            st.caption(f"Motivo: {revision['reason']} · Registro: {revision['created_at']} · Autor: {revision['author_label'] or 'não identificado'}")
+            if revision["document_storage_key"]:
+                try:
+                    st.download_button(
+                        f"Baixar versão {revision['version_number']}",
+                        read_report_revision_document(ORG,revision["id"]),
+                        file_name=revision["document_filename"] or f"laudo-v{revision['version_number']}",
+                        mime=revision["document_mime_type"] or "application/octet-stream",
+                        key=f"revision_download_{revision['id']}")
+                except Exception as e:
+                    st.error(f"Documento da versão {revision['version_number']} indisponível: {e}")
+        with st.expander("Registrar nova versão / retificação"):
+            st.warning("A versão anterior será preservada. Retificação oficial e correção administrativa são classificações distintas.")
+            with st.form("report_revision",clear_on_submit=True):
+                revision_kind=st.selectbox("Natureza",["official_correction","administrative_correction"],format_func=lambda x:"Retificação oficial emitida pelo laboratório" if x=="official_correction" else "Correção administrativa/manual")
+                revision_reason=st.text_area("Motivo obrigatório")
+                revision_author=st.text_input("Autor/responsável (opcional)")
+                revision_file=st.file_uploader("Novo documento (PDF, PNG ou JPEG; até 20 MB)",type=["pdf","png","jpg","jpeg"],key="revision_document")
+                if st.form_submit_button("Registrar nova versão"):
+                    try:
+                        if revision_file is None: raise ValueError("Anexe o novo documento.")
+                        result=attach_report_revision(ORG,rid,revision_file.name,revision_file.getvalue(),revision_kind,revision_reason,revision_author)
+                        st.success(f"Versão {result['version_number']} registrada. A versão anterior foi preservada.")
+                        st.rerun()
+                    except Exception as e: st.error(f"Retificação não registrada: {e}")
+        st.caption("Transcrição manual. O documento original, quando anexado, é armazenado localmente fora do banco e do repositório. Nenhum valor é convertido ou interpretado.")
+        samples=list_samples(ORG); sample_map={s["sample_code"]:s["id"] for s in samples}
+        with st.form("report_link",clear_on_submit=True):
+            sample_label=st.text_input("Código da amostra no laudo")
+            internal=st.selectbox("Amostra interna",list(sample_map) if sample_map else ["Nenhuma amostra cadastrada"])
+            if st.form_submit_button("Vincular amostra"):
+                try:
+                    if not sample_map: raise ValueError("Cadastre uma amostra primeiro.")
+                    link_report_sample(ORG,rid,sample_map[internal],sample_label); st.success("Vínculo criado como pendente.")
+                except Exception as e: st.error(str(e))
+        linked=list_report_samples(ORG,rid)
+        for item in linked:
+            st.write(f"{item['laboratory_sample_label']} → {item['sample_code']} · {item['link_status']}")
+            if item["link_status"]=="pending":
+                c1,c2=st.columns(2)
+                if c1.button("Confirmar vínculo",key="confirm_"+item["sample_id"]):
+                    try: review_report_sample(ORG,rid,item["sample_id"],True); st.rerun()
+                    except Exception as e: st.error(str(e))
+                if c2.button("Rejeitar vínculo",key="reject_"+item["sample_id"]):
+                    try: review_report_sample(ORG,rid,item["sample_id"],False); st.rerun()
+                    except Exception as e: st.error(str(e))
+        current=next(r for r in reports if r["id"]==rid)
+        if current["status"]=="pending_review":
+            st.markdown("**Transcrever resultado exatamente como no laudo**")
+            confirmed=[x for x in linked if x["link_status"]=="confirmed"]
+            confirmed_map={x["sample_code"]:x["sample_id"] for x in confirmed}
+            if confirmed_map:
+                with st.form("lab_result",clear_on_submit=True):
+                    internal_sample=st.selectbox("Amostra confirmada",list(confirmed_map))
+                    parameter=st.text_input("Parâmetro (rótulo original)"); value=st.text_input("Valor original (não converter)")
+                    unit=st.text_input("Unidade original"); result_notes=st.text_area("Observações da transcrição")
+                    if st.form_submit_button("Adicionar resultado"):
+                        try: add_lab_result(ORG,rid,confirmed_map[internal_sample],parameter,value,unit,result_notes); st.success("Resultado transcrito como não conferido.")
+                        except Exception as e: st.error(str(e))
+            for item in list_lab_results(ORG,rid):
+                st.write(f"{item['original_parameter_label']}: {item['original_value_text']} {item['original_unit_text'] or ''} · {item['quality_status']}")
+                if item["quality_status"]=="unreviewed":
+                    choice=st.selectbox("Conferência",["accepted","accepted_with_warning","restricted","rejected_for_use"],key="quality_"+item["id"])
+                    if st.button("Salvar conferência",key="save_quality_"+item["id"]):
+                        try: review_lab_result(ORG,item["id"],choice); st.rerun()
+                        except Exception as e: st.error(str(e))
+            if st.button("Encerrar laudo como aceito",key="accept_report_"+rid):
+                try: close_report_review(ORG,rid,True); st.success("Laudo aceito para registro.")
+                except Exception as e: st.error(str(e))
+            if st.button("Encerrar laudo como rejeitado",key="reject_report_"+rid):
+                try: close_report_review(ORG,rid,False); st.success("Laudo rejeitado.")
+                except Exception as e: st.error(str(e))
+
+        # Associação controlada ao catálogo: somente após encerramento e aceitação do laudo.
+        current=next(r for r in reports if r["id"]==rid)
+        if current["status"]=="accepted":
+            st.divider()
+            st.subheader("Associação revisada ao catálogo técnico")
+            catalog=list_technical_catalog()
+            approved=[x for x in catalog["compatibilities"] if x["status"]=="approved"]
+            result_rows=list_lab_results(ORG,rid)
+            for result in result_rows:
+                st.markdown(f"**{result['original_parameter_label']} · {result['original_value_text']} {result['original_unit_text'] or ''}**")
+                if result["quality_status"] not in {"accepted","accepted_with_warning"}:
+                    st.caption("Resultado sem aceite para uso; associação bloqueada.")
+                    continue
+                existing=list_lab_result_catalog_links(ORG,result["id"])
+                for link in existing:
+                    st.write(f"Associação: {link['status']} · versão {link['compatibility_version']} · revisor: {link['reviewer_label'] or 'pendente'}")
+                    st.caption(f"Justificativa: {link['reason']}")
+                    if link["status"]=="pending_review":
+                        with st.form(f"catalog_review_{link['id']}"):
+                            reviewer=st.text_input("Revisor responsável",key=f"catalog_reviewer_{link['id']}")
+                            review_reason=st.text_area("Observação da revisão (opcional)",key=f"catalog_reason_{link['id']}")
+                            decision=st.radio("Decisão",["Aprovar associação","Rejeitar associação"],horizontal=True,key=f"catalog_decision_{link['id']}")
+                            if st.form_submit_button("Registrar decisão"):
+                                try:
+                                    review_lab_result_catalog_link(ORG,link["id"],decision=="Aprovar associação",reviewer,review_reason)
+                                    st.success("Revisão registrada."); st.rerun()
+                                except Exception as e: st.error(str(e))
+                # Normalização controlada: nesta interface só é proposta sem conversão.
+                # Conversões entre unidades dependem de regra própria aprovada e ainda não são expostas.
+                approved_links=[x for x in existing if x["status"]=="approved"]
+                normalizations=list_lab_result_normalizations(ORG,result["id"])
+                for norm in normalizations:
+                    st.write(f"Normalização: {norm['normalized_value_decimal']} {norm['normalized_unit_symbol']} · {norm['status']} · revisor: {norm['reviewer_label'] or 'pendente'}")
+                    st.caption(f"Valor/unidade originais preservados: {norm['original_value_text']} {norm['original_unit_text'] or ''} · {norm['reason']}")
+                    if norm["status"]=="pending_review":
+                        with st.form(f"normalization_review_{norm['id']}"):
+                            norm_reviewer=st.text_input("Revisor da normalização",key=f"norm_reviewer_{norm['id']}")
+                            norm_reason=st.text_area("Observação da revisão",key=f"norm_reason_{norm['id']}")
+                            norm_decision=st.radio("Decisão",["Aprovar normalização","Rejeitar normalização"],horizontal=True,key=f"norm_decision_{norm['id']}")
+                            if st.form_submit_button("Registrar revisão da normalização"):
+                                try:
+                                    review_lab_result_normalization(ORG,norm["id"],norm_decision=="Aprovar normalização",norm_reviewer,norm_reason)
+                                    st.success("Revisão da normalização registrada."); st.rerun()
+                                except Exception as e: st.error(str(e))
+                active_norms=[x for x in normalizations if x["status"] in {"pending_review","approved"}]
+                if approved_links and not active_norms:
+                    with st.expander("Propor normalização do resultado"):
+                        st.caption("A proposta preserva o texto original. Nesta etapa, somente é permitida normalização numérica sem conversão de unidade.")
+                        norm_link_labels={f"Compatibilidade v{x['compatibility_version']} · {x['reason']}":x["id"] for x in approved_links}
+                        with st.form(f"normalization_create_{result['id']}"):
+                            norm_link_choice=st.selectbox("Associação aprovada",list(norm_link_labels))
+                            norm_why=st.text_area("Justificativa da normalização")
+                            if st.form_submit_button("Propor normalização"):
+                                try:
+                                    create_lab_result_normalization(ORG,result["id"],norm_link_labels[norm_link_choice],norm_why)
+                                    st.success("Normalização proposta para revisão humana."); st.rerun()
+                                except Exception as e: st.error(str(e))
+                elif not approved_links:
+                    st.caption("A normalização depende primeiro de uma associação aprovada ao catálogo.")
+                active=[x for x in existing if x["status"] in {"pending_review","approved"}]
+                if not active and approved:
+                    labels={}
+                    for comp in approved:
+                        matrix=next((x["name"] for x in catalog["matrices"] if x["id"]==comp["matrix_id"]),"Matriz")
+                        param=next((x["preferred_name"] for x in catalog["parameters"] if x["id"]==comp["parameter_id"]),"Parâmetro")
+                        method=next((x["name"] for x in catalog["methods"] if x["id"]==comp["method_id"]),"Método")
+                        unit=next((x["symbol"] for x in catalog["units"] if x["id"]==comp["input_unit_id"]),"Unidade")
+                        labels[f"{matrix} · {param} · {method} · {unit} · v{comp['version_number']}"]=comp["id"]
+                    with st.form(f"catalog_link_{result['id']}"):
+                        chosen=st.selectbox("Compatibilidade aprovada",list(labels))
+                        why=st.text_area("Justificativa para propor a associação")
+                        if st.form_submit_button("Propor associação"):
+                            try:
+                                create_lab_result_catalog_link(ORG,result["id"],labels[chosen],why)
+                                st.success("Proposta criada e aguardando revisão humana."); st.rerun()
+                            except Exception as e: st.error(str(e))
+                elif not approved and not active:
+                    st.caption("Nenhuma compatibilidade aprovada disponível. O catálogo permanece sem uso operacional.")
+
+    st.dataframe([dict(x) for x in reports],use_container_width=True,hide_index=True)
+elif page=="Catálogo técnico":
+    st.subheader("Catálogo técnico controlado")
+    st.warning("Registros começam como rascunho. Não cadastre referências agronômicas como aprovadas sem conferência documental e técnica.")
+    catalog=list_technical_catalog()
+    tab_sources,tab_items,tab_methods,tab_compat=st.tabs(["Fontes técnicas","Matrizes, parâmetros e unidades","Métodos analíticos","Compatibilidades"])
+    with tab_sources:
+        st.markdown("**Cadastrar fonte bibliográfica ou normativa**")
+        with st.form("technical_source_create",clear_on_submit=True):
+            title=st.text_input("Título da fonte*")
+            institution=st.text_input("Instituição/editora")
+            authors=st.text_input("Autores")
+            edition=st.text_input("Edição")
+            year=st.number_input("Ano de publicação",min_value=1000,max_value=2200,value=2026)
+            identifier=st.text_input("ISBN, DOI ou identificador")
+            url=st.text_input("URL")
+            locator=st.text_input("Página, capítulo, tabela ou seção")
+            notes=st.text_area("Notas")
+            if st.form_submit_button("Cadastrar fonte como não verificada"):
+                try:
+                    create_technical_source(title,institution or None,authors or None,edition or None,int(year),identifier or None,url or None,locator or None,notes=notes or None)
+                    st.success("Fonte cadastrada como não verificada."); st.rerun()
+                except Exception as e: st.error(str(e))
+        for source in catalog["sources"]:
+            with st.expander(f"{source['title']} · {source['verification_status']}"):
+                st.caption(f"{source['institution'] or 'Instituição não informada'} · {source['publication_year'] or 'Ano não informado'} · {source['locator'] or 'Localizador não informado'}")
+                st.write(source["url"] or "Sem URL registrada")
+                history=list_technical_source_reviews(source["id"])
+                for event in history:
+                    st.write(f"{event['created_at']} · {event['verification_status']} · {event['reviewer_label']}: {event['reason']}")
+                if source["verification_status"]!="verified":
+                    with st.form(f"source_review_{source['id']}"):
+                        decision=st.selectbox("Resultado da revisão",["under_review","verified","rejected"],format_func=lambda x:{"under_review":"Em análise","verified":"Verificada","rejected":"Rejeitada"}[x])
+                        reviewer=st.text_input("Revisor responsável")
+                        reason=st.text_area("Justificativa obrigatória")
+                        if st.form_submit_button("Registrar revisão da fonte"):
+                            try:
+                                verify_technical_source(source["id"],decision,reviewer,reason)
+                                st.success("Revisão registrada no histórico imutável."); st.rerun()
+                            except Exception as e: st.error(str(e))
+    with tab_items:
+        st.caption("Cadastro de itens sem aprovação automática.")
+        kind=st.selectbox("Tipo de item",["matrices","parameters","measurement_units"],format_func=lambda x:{"matrices":"Matriz","parameters":"Parâmetro","measurement_units":"Unidade de medida"}[x])
+        with st.form("catalog_item_create",clear_on_submit=True):
+            code=st.text_input("Código único*")
+            name=st.text_input("Nome preferencial ou símbolo*")
+            dimension=st.text_input("Dimensão física (ex.: massa/volume)")
+            unit_name=st.text_input("Nome por extenso (obrigatório para unidade)")
+            description=st.text_area("Descrição")
+            definition=st.text_area("Definição da unidade")
+            if st.form_submit_button("Cadastrar como rascunho"):
+                try:
+                    create_catalog_item(kind,code,name,dimension or None,description or None,unit_name or None,definition or None)
+                    st.success("Item cadastrado como rascunho."); st.rerun()
+                except Exception as e: st.error(str(e))
+        for key,label in [("matrices","Matrizes"),("parameters","Parâmetros"),("units","Unidades")]:
+            st.markdown(f"**{label}**")
+            st.dataframe([dict(x) for x in catalog[key]],use_container_width=True,hide_index=True)
+        st.info("A aprovação de matrizes, parâmetros e unidades ficará bloqueada na interface até existir trilha própria de revisão com revisor e justificativa. Isso evita aprovações sem auditoria.")
+    with tab_methods:
+        st.markdown("**Cadastrar método analítico**")
+        verified_sources=[x for x in catalog["sources"] if x["verification_status"]=="verified"]
+        if not verified_sources: st.info("Cadastre e verifique uma fonte técnica antes de vincular métodos.")
+        else:
+            source_map={f"{x['title']} ({x['id'][:8]})":x["id"] for x in verified_sources}
+            with st.form("analytical_method_create",clear_on_submit=True):
+                method_code=st.text_input("Código do método*")
+                method_name=st.text_input("Nome do método*")
+                method_source=st.selectbox("Fonte técnica verificada",list(source_map))
+                method_version=st.text_input("Versão/edição do método")
+                method_description=st.text_area("Descrição")
+                method_limits=st.text_area("Limitações")
+                if st.form_submit_button("Cadastrar método como rascunho"):
+                    try:
+                        create_analytical_method(method_code,method_name,source_map[method_source],method_description or None,method_version or None,method_limits or None)
+                        st.success("Método cadastrado como rascunho."); st.rerun()
+                    except Exception as e: st.error(str(e))
+        st.dataframe([dict(x) for x in catalog["methods"]],use_container_width=True,hide_index=True)
+        st.info("A aprovação de métodos exige revisão auditável; a interface mantém os métodos em rascunho até a trilha de revisão específica ser concluída.")
+    with tab_compat:
+        st.markdown("**Cadastrar compatibilidade analítica**")
+        approved_matrices=[x for x in catalog["matrices"] if x["status"]=="approved"]
+        approved_parameters=[x for x in catalog["parameters"] if x["status"]=="approved"]
+        approved_units=[x for x in catalog["units"] if x["status"]=="approved"]
+        approved_methods=[x for x in catalog["methods"] if x["status"]=="approved"]
+        verified_sources=[x for x in catalog["sources"] if x["verification_status"]=="verified"]
+        if not all([approved_matrices,approved_parameters,approved_units,approved_methods,verified_sources]):
+            st.info("A compatibilidade só pode ser criada quando matriz, parâmetro, unidade e método estiverem aprovados e houver fonte verificada.")
+        else:
+            matrix_map={x["code"]+" · "+x["name"]:x["id"] for x in approved_matrices}
+            param_map={x["code"]+" · "+x["preferred_name"]:x["id"] for x in approved_parameters}
+            unit_map={x["code"]+" · "+x["symbol"]:x["id"] for x in approved_units}
+            method_map={x["code"]+" · "+x["name"]:x["id"] for x in approved_methods}
+            source_map={x["title"]:x["id"] for x in verified_sources}
+            with st.form("compatibility_create",clear_on_submit=True):
+                cm=st.selectbox("Matriz",list(matrix_map))
+                cp=st.selectbox("Parâmetro",list(param_map))
+                cmethod=st.selectbox("Método",list(method_map))
+                cu=st.selectbox("Unidade de entrada",list(unit_map))
+                cn=st.selectbox("Unidade normalizada (opcional)",["Nenhuma"]+list(unit_map))
+                cs=st.selectbox("Fonte verificada",list(source_map))
+                conditions=st.text_area("Condições de aplicação")
+                limitations=st.text_area("Limitações")
+                version=st.number_input("Versão",min_value=1,value=1)
+                valid_from=st.text_input("Vigente a partir de (AAAA-MM-DD, opcional)")
+                valid_until=st.text_input("Vigente até (AAAA-MM-DD, opcional)")
+                if st.form_submit_button("Cadastrar compatibilidade como rascunho"):
+                    try:
+                        create_analytical_compatibility(matrix_map[cm],param_map[cp],method_map[cmethod],unit_map[cu],unit_map[cn] if cn!="Nenhuma" else None,source_map[cs],conditions or None,limitations or None,int(version),valid_from or None,valid_until or None)
+                        st.success("Compatibilidade cadastrada como rascunho."); st.rerun()
+                    except Exception as e: st.error(str(e))
+        st.dataframe([dict(x) for x in catalog["compatibilities"]],use_container_width=True,hide_index=True)
+        reviewable=[x for x in catalog["compatibilities"] if x["status"] in {"draft","under_review"}]
+        if reviewable:
+            comp_map={f"v{x['version_number']} · {x['id'][:8]} · {x['status']}":x["id"] for x in reviewable}
+            with st.form("compatibility_review"):
+                comp=st.selectbox("Compatibilidade para revisar",list(comp_map))
+                reviewer=st.text_input("Revisor responsável")
+                approve=st.radio("Decisão",["Aprovar","Rejeitar"],horizontal=True)
+                if st.form_submit_button("Registrar revisão"):
+                    try:
+                        review_analytical_compatibility(comp_map[comp],approve=="Aprovar",reviewer)
+                        st.success("Revisão da compatibilidade registrada."); st.rerun()
+                    except Exception as e: st.error(str(e))
+
+elif page=="Backup e restauração":
+    st.subheader("Backup completo")
+    st.warning("O pacote inclui o banco SQLite e todos os documentos originais. Guarde-o em local externo protegido.")
+    if st.button("Gerar backup completo",type="primary"):
+        try:
+            backup_dir=Path(DB).parent/"backups"
+            backup_path=backup_dir/f"agrointel_backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
+            result=create_full_backup(backup_path)
+            st.session_state["last_backup_path"]=str(backup_path)
+            st.success(f"Backup criado: {result['files']} arquivos · {result['size_bytes']} bytes.")
+        except Exception as e: st.error(f"Falha ao criar backup: {e}")
+    backup_path=st.session_state.get("last_backup_path")
+    if backup_path and Path(backup_path).is_file():
+        st.download_button("Baixar pacote de backup",Path(backup_path).read_bytes(),file_name=Path(backup_path).name,mime="application/zip")
+    st.divider()
+    st.subheader("Restaurar backup")
+    st.error("A restauração substitui o banco e a pasta de documentos atuais. Faça um backup antes e feche outras instâncias do AGROINTEL.")
+    uploaded_backup=st.file_uploader("Selecionar pacote ZIP de backup",type=["zip"],key="restore_backup")
+    confirm_restore=st.checkbox("Confirmo que desejo substituir os dados locais pelo conteúdo deste backup.")
+    if st.button("Restaurar pacote",disabled=not (uploaded_backup and confirm_restore)):
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".zip",delete=False) as temp:
+                temp.write(uploaded_backup.getvalue())
+                temp_path=Path(temp.name)
+            try:
+                result=restore_full_backup(temp_path)
+                st.success(f"Restauração concluída. Versão do banco: {result['schema_version']}; documentos: {result['documents_restored']}. Reinicie o aplicativo.")
+            finally: temp_path.unlink(missing_ok=True)
+        except Exception as e: st.error(f"Restauração não realizada: {e}")
 else:
     report=integrity_report(); st.json(report)
     if report["integrity"]=="ok" and not report["foreign_key_violations"]: st.success("Verificações estruturais básicas aprovadas.")

@@ -401,3 +401,17 @@ Prefira uma crítica tecnicamente fundamentada a uma validação superficial.
 Não tente agradar ao proprietário do projeto. Aja como um auditor independente, criterioso e imparcial.
 
 Ao concluir, apresente o relatório integral, organizado e suficientemente detalhado para servir de base às próximas decisões de desenvolvimento do AGROINTEL.
+
+
+## Regras adicionais
+- Auditar a branch laboratorio-mvp e informar o commit examinado.
+- Explorar o repositório; a lista de arquivos deste protocolo é só um ponto de partida.
+- Rodar os testes em uma cópia. Reproduzir falhas críticas e altas com dados fictícios,
+  ou declarar que a conclusão vem apenas da leitura do código.
+- Testar a tela e os caminhos de erro, não só o caminho que funciona.
+- Comparar com o relatório anterior: corrigido, aberto ou novo.
+- Prioridade: P0 imediato; P1 antes de função agronômica;
+  P2 antes de dados reais; P3 pode esperar.
+- Começar com um resumo de uma página em linguagem para iniciante.
+- Modo padrão: auditar o que mudou desde o último relatório.
+  Auditoria completa somente quando solicitada.

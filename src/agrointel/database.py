@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 10
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -38,14 +38,34 @@ def initialize_database():
         if version > SCHEMA_VERSION:
             raise RuntimeError("A versão do banco é superior à suportada pelo aplicativo.")
         if version < 1:
-            # executescript() faz commit implícito antes de executar o script.
-            # A transação explícita no próprio script torna o DDL + user_version atômicos.
-            try:
-                db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA_V1 + "\nPRAGMA user_version=1;\nCOMMIT;")
-            except Exception:
-                if db.in_transaction:
-                    db.rollback()
-                raise
+            _run_migration(db, SCHEMA_V1, 1)
+            version = 1
+        if version < 2:
+            _run_migration(db, SCHEMA_V2, 2)
+            version = 2
+        if version < 3:
+            _run_migration(db, SCHEMA_V3, 3)
+            version = 3
+        if version < 4:
+            _run_migration(db, SCHEMA_V4, 4)
+            version = 4
+        if version < 5:
+            _run_migration(db, SCHEMA_V5, 5)
+            version = 5
+        if version < 6:
+            _run_migration(db, SCHEMA_V6, 6)
+            version = 6
+        if version < 7:
+            _run_migration(db, SCHEMA_V7, 7)
+            version = 7
+        if version < 8:
+            _run_migration(db, SCHEMA_V8, 8)
+            version = 8
+        if version < 9:
+            _run_migration(db, SCHEMA_V9, 9)
+            version = 9
+        if version < 10:
+            _run_migration(db, SCHEMA_V10, 10)
     return path
 
 SCHEMA_V1 = """
@@ -69,6 +89,24 @@ CREATE INDEX idx_results_report ON lab_results(report_id);
 CREATE INDEX idx_results_sample ON lab_results(sample_id);
 """
 
+def _run_migration(db, script, target_version):
+    try:
+        db.executescript("BEGIN IMMEDIATE;\n" + script + f"\nPRAGMA user_version={int(target_version)};\nCOMMIT;")
+    except Exception:
+        if db.in_transaction: db.rollback()
+        raise
+
+SCHEMA_V2 = """
+ALTER TABLE reports ADD COLUMN document_filename TEXT;
+ALTER TABLE reports ADD COLUMN document_sha256 TEXT;
+ALTER TABLE reports ADD COLUMN document_mime_type TEXT;
+ALTER TABLE reports ADD COLUMN reviewed_at TEXT;
+ALTER TABLE reports ADD COLUMN review_notes TEXT;
+CREATE INDEX idx_reports_status ON reports(status);
+CREATE INDEX idx_report_samples_status ON report_samples(link_status);
+CREATE INDEX idx_results_quality ON lab_results(quality_status);
+"""
+
 def integrity_report():
     with transaction() as db:
         return {"integrity": db.execute("PRAGMA integrity_check").fetchone()[0], "foreign_key_violations": [tuple(x) for x in db.execute("PRAGMA foreign_key_check")], "schema_version": db.execute("PRAGMA user_version").fetchone()[0], "database": str(database_path())}
@@ -83,3 +121,372 @@ def backup_database(destination):
     finally:
         source.close()
     return target
+
+
+SCHEMA_V3 = """
+-- Impede relações cruzadas entre organizações, mesmo se um serviço cometer erro.
+CREATE TRIGGER trg_fields_org_insert BEFORE INSERT ON fields
+WHEN NOT EXISTS (SELECT 1 FROM properties p WHERE p.id=NEW.property_id AND p.organization_id=NEW.organization_id)
+BEGIN SELECT RAISE(ABORT, 'field/property organization mismatch'); END;
+CREATE TRIGGER trg_fields_org_update BEFORE UPDATE OF organization_id,property_id ON fields
+WHEN NOT EXISTS (SELECT 1 FROM properties p WHERE p.id=NEW.property_id AND p.organization_id=NEW.organization_id)
+BEGIN SELECT RAISE(ABORT, 'field/property organization mismatch'); END;
+CREATE TRIGGER trg_sample_field_org_insert BEFORE INSERT ON sample_territory_links
+WHEN NEW.field_id IS NOT NULL AND NOT EXISTS (
+ SELECT 1 FROM samples s JOIN fields f ON f.id=NEW.field_id
+ WHERE s.id=NEW.sample_id AND s.organization_id=f.organization_id)
+BEGIN SELECT RAISE(ABORT, 'sample/field organization mismatch'); END;
+CREATE TRIGGER trg_report_lab_org_insert BEFORE INSERT ON reports
+WHEN NEW.laboratory_id IS NOT NULL AND NOT EXISTS (
+ SELECT 1 FROM laboratories l WHERE l.id=NEW.laboratory_id AND l.organization_id=NEW.organization_id)
+BEGIN SELECT RAISE(ABORT, 'report/laboratory organization mismatch'); END;
+CREATE TRIGGER trg_report_lab_org_update BEFORE UPDATE OF organization_id,laboratory_id ON reports
+WHEN NEW.laboratory_id IS NOT NULL AND NOT EXISTS (
+ SELECT 1 FROM laboratories l WHERE l.id=NEW.laboratory_id AND l.organization_id=NEW.organization_id)
+BEGIN SELECT RAISE(ABORT, 'report/laboratory organization mismatch'); END;
+CREATE TRIGGER trg_report_sample_org_insert BEFORE INSERT ON report_samples
+WHEN NOT EXISTS (
+ SELECT 1 FROM reports r JOIN samples s ON s.id=NEW.sample_id
+ WHERE r.id=NEW.report_id AND r.organization_id=s.organization_id)
+BEGIN SELECT RAISE(ABORT, 'report/sample organization mismatch'); END;
+CREATE TRIGGER trg_lab_result_link_insert BEFORE INSERT ON lab_results
+WHEN NEW.sample_id IS NOT NULL AND NOT EXISTS (
+ SELECT 1 FROM report_samples rs WHERE rs.report_id=NEW.report_id
+ AND rs.sample_id=NEW.sample_id AND rs.link_status='confirmed')
+BEGIN SELECT RAISE(ABORT, 'lab result requires confirmed report/sample link'); END;
+CREATE TRIGGER trg_lab_result_link_update BEFORE UPDATE OF report_id,sample_id ON lab_results
+WHEN NEW.sample_id IS NOT NULL AND NOT EXISTS (
+ SELECT 1 FROM report_samples rs WHERE rs.report_id=NEW.report_id
+ AND rs.sample_id=NEW.sample_id AND rs.link_status='confirmed')
+BEGIN SELECT RAISE(ABORT, 'lab result requires confirmed report/sample link'); END;
+"""
+
+
+SCHEMA_V4 = """
+-- Completa as verificações de organização em operações de atualização.
+CREATE TRIGGER trg_sample_field_org_update BEFORE UPDATE OF sample_id,field_id ON sample_territory_links
+WHEN NEW.field_id IS NOT NULL AND NOT EXISTS (
+ SELECT 1 FROM samples s JOIN fields f ON f.id=NEW.field_id
+ WHERE s.id=NEW.sample_id AND s.organization_id=f.organization_id)
+BEGIN SELECT RAISE(ABORT, 'sample/field organization mismatch'); END;
+
+CREATE TRIGGER trg_report_sample_org_update BEFORE UPDATE OF report_id,sample_id ON report_samples
+WHEN NOT EXISTS (
+ SELECT 1 FROM reports r JOIN samples s ON s.id=NEW.sample_id
+ WHERE r.id=NEW.report_id AND r.organization_id=s.organization_id)
+BEGIN SELECT RAISE(ABORT, 'report/sample organization mismatch'); END;
+
+-- Resultados laboratoriais precisam sempre de uma amostra e vínculo confirmado.
+CREATE TRIGGER trg_lab_result_sample_required_insert BEFORE INSERT ON lab_results
+WHEN NEW.sample_id IS NULL
+BEGIN SELECT RAISE(ABORT, 'lab result requires a sample'); END;
+CREATE TRIGGER trg_lab_result_sample_required_update BEFORE UPDATE OF sample_id ON lab_results
+WHEN NEW.sample_id IS NULL
+BEGIN SELECT RAISE(ABORT, 'lab result requires a sample'); END;
+
+-- Um vínculo utilizado por resultados não pode ser rejeitado, removido ou redirecionado
+-- silenciosamente. Uma futura rotina explícita de retificação deverá tratar isso.
+CREATE TRIGGER trg_report_sample_protect_results_update BEFORE UPDATE OF report_id,sample_id,link_status ON report_samples
+WHEN EXISTS (SELECT 1 FROM lab_results lr
+             WHERE lr.report_id=OLD.report_id AND lr.sample_id=OLD.sample_id)
+ AND (NEW.report_id<>OLD.report_id OR NEW.sample_id<>OLD.sample_id OR NEW.link_status<>'confirmed')
+BEGIN SELECT RAISE(ABORT, 'report/sample link has results and cannot be changed'); END;
+
+CREATE TRIGGER trg_report_sample_protect_results_delete BEFORE DELETE ON report_samples
+WHEN EXISTS (SELECT 1 FROM lab_results lr
+             WHERE lr.report_id=OLD.report_id AND lr.sample_id=OLD.sample_id)
+BEGIN SELECT RAISE(ABORT, 'report/sample link has results and cannot be deleted'); END;
+"""
+
+
+SCHEMA_V5 = """
+-- Metadados do arquivo original armazenado fora do banco e do repositório.
+ALTER TABLE reports ADD COLUMN document_storage_key TEXT;
+ALTER TABLE reports ADD COLUMN document_size_bytes INTEGER
+    CHECK(document_size_bytes IS NULL OR document_size_bytes > 0);
+CREATE UNIQUE INDEX idx_reports_document_storage_key
+    ON reports(document_storage_key) WHERE document_storage_key IS NOT NULL;
+"""
+
+
+SCHEMA_V6 = """
+-- Histórico imutável de versões documentais do laudo.
+CREATE TABLE report_revisions(
+ id TEXT PRIMARY KEY,
+ report_id TEXT NOT NULL REFERENCES reports(id) ON DELETE RESTRICT,
+ organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
+ version_number INTEGER NOT NULL CHECK(version_number > 0),
+ revision_kind TEXT NOT NULL CHECK(revision_kind IN ('original','official_correction','administrative_correction')),
+ reason TEXT NOT NULL CHECK(length(trim(reason)) > 0),
+ document_filename TEXT,
+ document_sha256 TEXT,
+ document_mime_type TEXT,
+ document_storage_key TEXT,
+ document_size_bytes INTEGER CHECK(document_size_bytes IS NULL OR document_size_bytes > 0),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ author_label TEXT,
+ is_current INTEGER NOT NULL DEFAULT 1 CHECK(is_current IN (0,1)),
+ UNIQUE(report_id,version_number)
+);
+CREATE UNIQUE INDEX idx_report_one_current_revision
+ ON report_revisions(report_id) WHERE is_current=1;
+CREATE INDEX idx_report_revisions_org ON report_revisions(organization_id,report_id,version_number);
+ALTER TABLE lab_results ADD COLUMN report_revision_id TEXT REFERENCES report_revisions(id) ON DELETE RESTRICT;
+INSERT INTO report_revisions(
+ id,report_id,organization_id,version_number,revision_kind,reason,
+ document_filename,document_sha256,document_mime_type,document_storage_key,document_size_bytes,is_current
+)
+SELECT lower(hex(randomblob(16))),r.id,r.organization_id,1,'original',
+ 'Versão inicial migrada automaticamente; metadados históricos preservados.',
+ r.document_filename,r.document_sha256,r.document_mime_type,r.document_storage_key,r.document_size_bytes,1
+FROM reports r;
+UPDATE lab_results SET report_revision_id=(SELECT id FROM report_revisions rr WHERE rr.report_id=lab_results.report_id AND rr.is_current=1);
+CREATE INDEX idx_lab_results_revision ON lab_results(report_revision_id);
+CREATE TRIGGER trg_report_revisions_no_update
+BEFORE UPDATE ON report_revisions
+WHEN NOT (
+ (
+  OLD.is_current=1 AND NEW.is_current=0
+  AND NEW.id=OLD.id AND NEW.report_id=OLD.report_id
+  AND NEW.organization_id=OLD.organization_id
+  AND NEW.version_number=OLD.version_number
+  AND NEW.revision_kind=OLD.revision_kind
+  AND NEW.reason=OLD.reason AND NEW.created_at=OLD.created_at
+  AND COALESCE(NEW.document_filename,'')=COALESCE(OLD.document_filename,'')
+  AND COALESCE(NEW.document_sha256,'')=COALESCE(OLD.document_sha256,'')
+  AND COALESCE(NEW.document_mime_type,'')=COALESCE(OLD.document_mime_type,'')
+  AND COALESCE(NEW.document_storage_key,'')=COALESCE(OLD.document_storage_key,'')
+  AND COALESCE(NEW.document_size_bytes,-1)=COALESCE(OLD.document_size_bytes,-1)
+  AND COALESCE(NEW.author_label,'')=COALESCE(OLD.author_label,'')
+ )
+ OR (
+  OLD.revision_kind='original' AND OLD.version_number=1
+  AND OLD.document_storage_key IS NULL AND NEW.document_storage_key IS NOT NULL
+  AND NEW.is_current=1
+  AND NEW.id=OLD.id AND NEW.report_id=OLD.report_id
+  AND NEW.organization_id=OLD.organization_id
+  AND NEW.version_number=OLD.version_number
+  AND NEW.revision_kind=OLD.revision_kind
+  AND NEW.reason=OLD.reason AND NEW.created_at=OLD.created_at
+  AND COALESCE(NEW.author_label,'')=COALESCE(OLD.author_label,'')
+ )
+)
+BEGIN SELECT RAISE(ABORT,'report revision is immutable'); END;
+CREATE TRIGGER trg_report_revisions_no_delete
+BEFORE DELETE ON report_revisions
+BEGIN SELECT RAISE(ABORT,'report revision cannot be deleted'); END;
+""";
+
+
+SCHEMA_V7 = """
+-- Catálogo técnico controlado. Nenhum item agronômico é pré-aprovado por padrão.
+CREATE TABLE technical_sources(
+ id TEXT PRIMARY KEY,
+ title TEXT NOT NULL CHECK(length(trim(title))>0),
+ institution TEXT,
+ authors TEXT,
+ edition TEXT,
+ publication_year INTEGER CHECK(publication_year IS NULL OR publication_year BETWEEN 1000 AND 2200),
+ identifier TEXT,
+ url TEXT,
+ locator TEXT,
+ accessed_at TEXT,
+ verification_status TEXT NOT NULL DEFAULT 'unverified'
+   CHECK(verification_status IN ('unverified','under_review','verified','rejected')),
+ notes TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE matrices(
+ id TEXT PRIMARY KEY,
+ code TEXT NOT NULL UNIQUE CHECK(length(trim(code))>0),
+ name TEXT NOT NULL CHECK(length(trim(name))>0),
+ description TEXT,
+ status TEXT NOT NULL DEFAULT 'draft'
+   CHECK(status IN ('draft','under_review','approved','suspended','obsolete')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE parameters(
+ id TEXT PRIMARY KEY,
+ code TEXT NOT NULL UNIQUE CHECK(length(trim(code))>0),
+ preferred_name TEXT NOT NULL CHECK(length(trim(preferred_name))>0),
+ dimension TEXT,
+ description TEXT,
+ status TEXT NOT NULL DEFAULT 'draft'
+   CHECK(status IN ('draft','under_review','approved','suspended','obsolete')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE measurement_units(
+ id TEXT PRIMARY KEY,
+ code TEXT NOT NULL UNIQUE CHECK(length(trim(code))>0),
+ symbol TEXT NOT NULL CHECK(length(trim(symbol))>0),
+ name TEXT NOT NULL CHECK(length(trim(name))>0),
+ dimension TEXT,
+ definition TEXT,
+ status TEXT NOT NULL DEFAULT 'draft'
+   CHECK(status IN ('draft','under_review','approved','suspended','obsolete')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE analytical_methods(
+ id TEXT PRIMARY KEY,
+ code TEXT NOT NULL UNIQUE CHECK(length(trim(code))>0),
+ name TEXT NOT NULL CHECK(length(trim(name))>0),
+ description TEXT,
+ source_id TEXT REFERENCES technical_sources(id) ON DELETE RESTRICT,
+ version_label TEXT,
+ status TEXT NOT NULL DEFAULT 'draft'
+   CHECK(status IN ('draft','under_review','approved','suspended','obsolete')),
+ limitations TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE analytical_compatibilities(
+ id TEXT PRIMARY KEY,
+ matrix_id TEXT NOT NULL REFERENCES matrices(id) ON DELETE RESTRICT,
+ parameter_id TEXT NOT NULL REFERENCES parameters(id) ON DELETE RESTRICT,
+ method_id TEXT NOT NULL REFERENCES analytical_methods(id) ON DELETE RESTRICT,
+ input_unit_id TEXT NOT NULL REFERENCES measurement_units(id) ON DELETE RESTRICT,
+ normalized_unit_id TEXT REFERENCES measurement_units(id) ON DELETE RESTRICT,
+ source_id TEXT REFERENCES technical_sources(id) ON DELETE RESTRICT,
+ status TEXT NOT NULL DEFAULT 'draft'
+   CHECK(status IN ('draft','under_review','approved','suspended','obsolete')),
+ conditions TEXT,
+ limitations TEXT,
+ reviewer_label TEXT,
+ reviewed_at TEXT,
+ version_number INTEGER NOT NULL DEFAULT 1 CHECK(version_number>0),
+ valid_from TEXT,
+ valid_until TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(valid_until IS NULL OR valid_from IS NULL OR valid_until>=valid_from),
+ UNIQUE(matrix_id,parameter_id,method_id,input_unit_id,version_number)
+);
+CREATE INDEX idx_compatibility_lookup
+ ON analytical_compatibilities(matrix_id,parameter_id,method_id,input_unit_id,status);
+CREATE INDEX idx_methods_source ON analytical_methods(source_id);
+CREATE INDEX idx_compatibility_source ON analytical_compatibilities(source_id);
+"""
+
+
+SCHEMA_V8 = """
+-- Associação explícita de um resultado transcrito a uma compatibilidade aprovada.
+-- O registro guarda a versão da compatibilidade e não altera o resultado original.
+CREATE TABLE lab_result_catalog_links(
+ id TEXT PRIMARY KEY,
+ organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
+ lab_result_id TEXT NOT NULL REFERENCES lab_results(id) ON DELETE RESTRICT,
+ compatibility_id TEXT NOT NULL REFERENCES analytical_compatibilities(id) ON DELETE RESTRICT,
+ compatibility_version INTEGER NOT NULL CHECK(compatibility_version>0),
+ status TEXT NOT NULL DEFAULT 'pending_review'
+   CHECK(status IN ('pending_review','approved','rejected','superseded')),
+ reviewer_label TEXT,
+ reviewed_at TEXT,
+ reason TEXT NOT NULL CHECK(length(trim(reason))>0),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX idx_lab_result_one_active_catalog_link
+ ON lab_result_catalog_links(lab_result_id)
+ WHERE status IN ('pending_review','approved');
+CREATE INDEX idx_catalog_links_org ON lab_result_catalog_links(organization_id,lab_result_id);
+CREATE TRIGGER trg_catalog_link_scope_insert
+BEFORE INSERT ON lab_result_catalog_links
+WHEN NOT EXISTS (
+ SELECT 1 FROM lab_results lr JOIN reports r ON r.id=lr.report_id
+ WHERE lr.id=NEW.lab_result_id AND r.organization_id=NEW.organization_id
+)
+BEGIN SELECT RAISE(ABORT,'catalog link organization mismatch'); END;
+CREATE TRIGGER trg_catalog_link_scope_update
+BEFORE UPDATE OF organization_id,lab_result_id ON lab_result_catalog_links
+WHEN NOT EXISTS (
+ SELECT 1 FROM lab_results lr JOIN reports r ON r.id=lr.report_id
+ WHERE lr.id=NEW.lab_result_id AND r.organization_id=NEW.organization_id
+)
+BEGIN SELECT RAISE(ABORT,'catalog link organization mismatch'); END;
+CREATE TRIGGER trg_catalog_link_compatibility_version_insert
+BEFORE INSERT ON lab_result_catalog_links
+WHEN NOT EXISTS (
+ SELECT 1 FROM analytical_compatibilities ac
+ WHERE ac.id=NEW.compatibility_id AND ac.version_number=NEW.compatibility_version
+)
+BEGIN SELECT RAISE(ABORT,'catalog compatibility version mismatch'); END;
+"""
+
+
+SCHEMA_V9 = """
+-- Regras de conversão explícitas; nenhum código/fórmula executável é armazenado.
+CREATE TABLE unit_conversion_rules(
+ id TEXT PRIMARY KEY,
+ source_unit_id TEXT NOT NULL REFERENCES measurement_units(id) ON DELETE RESTRICT,
+ target_unit_id TEXT NOT NULL REFERENCES measurement_units(id) ON DELETE RESTRICT,
+ factor_decimal TEXT NOT NULL,
+ offset_decimal TEXT NOT NULL DEFAULT '0',
+ source_id TEXT NOT NULL REFERENCES technical_sources(id) ON DELETE RESTRICT,
+ version_number INTEGER NOT NULL DEFAULT 1 CHECK(version_number>0),
+ status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','approved','rejected','suspended','obsolete')),
+ reviewer_label TEXT,
+ reviewed_at TEXT,
+ valid_from TEXT,
+ valid_until TEXT,
+ reason TEXT NOT NULL CHECK(length(trim(reason))>0),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(valid_until IS NULL OR valid_from IS NULL OR valid_until>=valid_from),
+ UNIQUE(source_unit_id,target_unit_id,version_number)
+);
+CREATE TABLE lab_result_normalizations(
+ id TEXT PRIMARY KEY,
+ organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
+ lab_result_id TEXT NOT NULL REFERENCES lab_results(id) ON DELETE RESTRICT,
+ catalog_link_id TEXT NOT NULL REFERENCES lab_result_catalog_links(id) ON DELETE RESTRICT,
+ conversion_rule_id TEXT REFERENCES unit_conversion_rules(id) ON DELETE RESTRICT,
+ conversion_rule_version INTEGER,
+ original_value_text TEXT NOT NULL,
+ original_unit_text TEXT,
+ normalized_value_decimal TEXT NOT NULL,
+ normalized_unit_id TEXT NOT NULL REFERENCES measurement_units(id) ON DELETE RESTRICT,
+ status TEXT NOT NULL DEFAULT 'pending_review' CHECK(status IN ('pending_review','approved','rejected','superseded')),
+ reviewer_label TEXT,
+ reviewed_at TEXT,
+ reason TEXT NOT NULL CHECK(length(trim(reason))>0),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK((conversion_rule_id IS NULL AND conversion_rule_version IS NULL) OR
+       (conversion_rule_id IS NOT NULL AND conversion_rule_version IS NOT NULL))
+);
+CREATE UNIQUE INDEX idx_normalization_one_active
+ ON lab_result_normalizations(lab_result_id)
+ WHERE status IN ('pending_review','approved');
+CREATE INDEX idx_normalizations_org ON lab_result_normalizations(organization_id,lab_result_id);
+CREATE TRIGGER trg_normalization_scope_insert
+BEFORE INSERT ON lab_result_normalizations
+WHEN NOT EXISTS (
+ SELECT 1 FROM lab_result_catalog_links l
+ WHERE l.id=NEW.catalog_link_id AND l.lab_result_id=NEW.lab_result_id
+ AND l.organization_id=NEW.organization_id AND l.status='approved'
+)
+BEGIN SELECT RAISE(ABORT,'normalization requires approved catalog link in same organization'); END;
+CREATE TRIGGER trg_normalization_rule_version_insert
+BEFORE INSERT ON lab_result_normalizations
+WHEN NEW.conversion_rule_id IS NOT NULL AND NOT EXISTS (
+ SELECT 1 FROM unit_conversion_rules cr
+ WHERE cr.id=NEW.conversion_rule_id AND cr.version_number=NEW.conversion_rule_version
+)
+BEGIN SELECT RAISE(ABORT,'conversion rule version mismatch'); END;
+"""
+
+
+SCHEMA_V10 = """
+-- Histórico append-only das verificações de fontes técnicas.
+CREATE TABLE technical_source_reviews(
+ id TEXT PRIMARY KEY,
+ source_id TEXT NOT NULL REFERENCES technical_sources(id) ON DELETE RESTRICT,
+ verification_status TEXT NOT NULL CHECK(verification_status IN ('under_review','verified','rejected')),
+ reviewer_label TEXT NOT NULL CHECK(length(trim(reviewer_label))>0),
+ reason TEXT NOT NULL CHECK(length(trim(reason))>0),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_technical_source_reviews_source
+ ON technical_source_reviews(source_id,created_at);
+CREATE TRIGGER trg_source_reviews_no_update
+BEFORE UPDATE ON technical_source_reviews
+BEGIN SELECT RAISE(ABORT,'technical source reviews are immutable'); END;
+CREATE TRIGGER trg_source_reviews_no_delete
+BEFORE DELETE ON technical_source_reviews
+BEGIN SELECT RAISE(ABORT,'technical source reviews are immutable'); END;
+"""
