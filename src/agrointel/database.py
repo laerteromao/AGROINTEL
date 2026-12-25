@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -88,6 +88,9 @@ def initialize_database():
             version = 16
         if version < 17:
             _run_migration(db, SCHEMA_V17, 17)
+            version = 17
+        if version < 18:
+            _run_migration(db, SCHEMA_V18, 18)
     return path
 
 SCHEMA_V1 = """
@@ -863,4 +866,12 @@ FROM reports r
 JOIN _reports_requiring_reconciliation pending ON pending.report_id=r.id;
 
 DROP TABLE _reports_requiring_reconciliation;
+""";
+
+
+SCHEMA_V18 = """
+-- Permite arquivamento lógico de amostras sem apagar vínculos ou histórico.
+ALTER TABLE samples ADD COLUMN status TEXT NOT NULL DEFAULT 'active'
+    CHECK(status IN ('active','inactive','archived'));
+CREATE INDEX idx_samples_status ON samples(organization_id,status);
 """;
