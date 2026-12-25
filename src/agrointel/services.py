@@ -94,6 +94,14 @@ def create_laboratory(org_id, name):
         db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action) VALUES(?,?,?,?,?)",(new_id(),org_id,"laboratory",rid,"created"))
     return rid
 
+def list_laboratories(org_id):
+    with transaction() as db:
+        return db.execute(
+            "SELECT * FROM laboratories WHERE organization_id=? AND status='active' ORDER BY name,id",
+            (org_id,),
+        ).fetchall()
+
+
 def create_report(org_id, report_code, laboratory_id=None, issued_at=None, document_filename=None, document_sha256=None, document_mime_type=None, notes=""):
     code=(report_code or "").strip()
     if not code: raise ValueError("Informe a identificação do laudo.")
