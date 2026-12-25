@@ -135,7 +135,7 @@ class FullBackupTests(unittest.TestCase):
     def test_orphan_document_can_be_quarantined_only_with_confirmation(self):
         root = Path(self.tmp.name) / "documents" / "reports"
         orphan = root / "documento-sem-registro.pdf"
-        orphan.write_bytes(b"%PDF-1.4\nórfão fictício")
+        orphan.write_bytes(b"%PDF-1.4\\n" + "órfão fictício".encode("utf-8"))
         anomalies = list_document_anomalies()
         self.assertIn("documento-sem-registro.pdf", [item["name"] for item in anomalies])
         with self.assertRaises(ValueError):
