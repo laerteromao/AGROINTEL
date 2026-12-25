@@ -33,10 +33,10 @@ class ReportRecoveryTests(unittest.TestCase):
     def test_closed_report_can_only_be_reopened_with_responsible_and_reason(self):
         from agrointel.services import reopen_report_review
         link_report_sample(self.org, self.report, self.sample, "A-01")
-        review_report_sample(self.org, self.report, self.sample, True)
+        review_report_sample(self.org, self.report, self.sample, True, "Responsável fictício")
         result = add_lab_result(self.org, self.report, self.sample, "pH", "5,1")
-        review_lab_result(self.org, result, "accepted")
-        close_report_review(self.org, self.report, True, "Conferência inicial")
+        review_lab_result(self.org, result, "accepted", reviewer_label="Responsável fictício")
+        close_report_review(self.org, self.report, True, "Conferência inicial", reviewer_label="Responsável fictício")
 
         with self.assertRaises(ValueError):
             reopen_report_review(self.org, self.report, "", "Corrigir vínculo")
@@ -59,7 +59,7 @@ class ReportRecoveryTests(unittest.TestCase):
     def test_rejected_sample_link_can_be_reopened_with_reason_and_history(self):
         from agrointel.services import reopen_report_sample_link
         link_report_sample(self.org, self.report, self.sample, "A-01")
-        review_report_sample(self.org, self.report, self.sample, False)
+        review_report_sample(self.org, self.report, self.sample, False, "Responsável fictício")
         reopen_report_sample_link(
             self.org, self.report, self.sample, "Responsável fictício", "Código do laboratório conferido novamente"
         )
@@ -85,15 +85,15 @@ class ReportRecoveryTests(unittest.TestCase):
 
     def test_report_cannot_be_accepted_without_any_active_result(self):
         link_report_sample(self.org, self.report, self.sample, "A-01")
-        review_report_sample(self.org, self.report, self.sample, True)
+        review_report_sample(self.org, self.report, self.sample, True, "Responsável fictício")
         with self.assertRaises(ValueError):
             close_report_review(self.org, self.report, True, "Sem resultados")
 
     def test_rejected_link_cannot_be_reopened_after_report_is_closed(self):
         from agrointel.services import reopen_report_sample_link
         link_report_sample(self.org, self.report, self.sample, "A-01")
-        review_report_sample(self.org, self.report, self.sample, False)
-        close_report_review(self.org, self.report, False, "Laudo rejeitado")
+        review_report_sample(self.org, self.report, self.sample, False, "Responsável fictício")
+        close_report_review(self.org, self.report, False, "Laudo rejeitado", reviewer_label="Responsável fictício")
         with self.assertRaises(ValueError):
             reopen_report_sample_link(
                 self.org, self.report, self.sample, "Responsável fictício", "Rever vínculo"
