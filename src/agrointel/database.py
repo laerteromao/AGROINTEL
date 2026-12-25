@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -75,6 +75,9 @@ def initialize_database():
             version = 12
         if version < 13:
             _run_migration(db, SCHEMA_V13, 13)
+            version = 13
+        if version < 14:
+            _run_migration(db, SCHEMA_V14, 14)
     return path
 
 SCHEMA_V1 = """
@@ -667,4 +670,13 @@ BEGIN SELECT RAISE(ABORT,'original laboratory result fields are immutable'); END
 CREATE TRIGGER trg_lab_results_no_delete
 BEFORE DELETE ON lab_results
 BEGIN SELECT RAISE(ABORT,'laboratory results cannot be deleted'); END;
+""";
+
+
+SCHEMA_V14 = """
+ALTER TABLE analytical_compatibilities ADD COLUMN review_decision TEXT
+    CHECK(review_decision IN ('approved','rejected'));
+UPDATE analytical_compatibilities
+SET review_decision='approved'
+WHERE status='approved' AND reviewer_label IS NOT NULL;
 """;
