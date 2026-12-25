@@ -557,7 +557,6 @@ def review_lab_result_normalization(org_id, normalization_id, approved, reviewer
             valid,validation_error=_compatibility_validation(db,row["compatibility_id"])
             if not valid: raise ValueError(validation_error or "A compatibilidade perdeu validade.")
         if approved and row["conversion_rule_id"]:
-            today=db.execute("SELECT date('now')").fetchone()[0]
             if (row["conversion_status"]!="approved" or
                 row["current_conversion_version"]!=row["conversion_rule_version"] or
                 row["conversion_source_status"]!="verified" or
@@ -568,9 +567,8 @@ def review_lab_result_normalization(org_id, normalization_id, approved, reviewer
                 row["conversion_parameter_dimension"] not in VALID_DIMENSIONS or
                 row["conversion_source_dimension"]!=row["conversion_parameter_dimension"] or
                 row["conversion_target_dimension"]!=row["conversion_parameter_dimension"] or
-                (row["conversion_valid_from"] and row["conversion_valid_from"]>today) or
-                (row["conversion_valid_until"] and row["conversion_valid_until"]<today)):
-                raise ValueError("A regra de conversão foi alterada, perdeu aprovação ou está fora da vigência; revise a normalização.")
+                not _is_within_validity(row["conversion_valid_from"],row["conversion_valid_until"])):
+                raise ValueError("A regra de conversão foi alterada, perdeu aprovação ou está fora da vigência no calendário local; revise a normalização.")
         status="approved" if approved else "rejected"
         db.execute("""UPDATE lab_result_normalizations SET status=?,reviewer_label=?,
           reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'""",
