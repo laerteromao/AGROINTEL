@@ -45,7 +45,7 @@ class CatalogRevalidationTests(unittest.TestCase):
         laboratory = create_laboratory(self.org, "Laboratório fictício")
         report = create_report(self.org, "REVALIDATION-REPORT", laboratory)
         self.results = []
-        for number in range(1, 4):
+        for number in range(1, 5):
             sample = create_sample(self.org, f"REVALIDATION-S{number}")
             link_report_sample(self.org, report, sample, f"LAB-{number}")
             review_report_sample(self.org, report, sample, True, self.reviewer)
@@ -66,6 +66,13 @@ class CatalogRevalidationTests(unittest.TestCase):
         self.normalization = create_lab_result_normalization(
             self.org, self.results[1], self.approved_link, "Normalização de teste"
         )
+        self.approved_link_without_normalization = create_lab_result_catalog_link(
+            self.org, self.results[2], self.compatibility, "Segunda associação aprovada"
+        )
+        review_lab_result_catalog_link(
+            self.org, self.approved_link_without_normalization, True, self.reviewer,
+            "Segunda associação aprovada"
+        )
 
     def tearDown(self):
         self.env.stop()
@@ -80,7 +87,7 @@ class CatalogRevalidationTests(unittest.TestCase):
         verify_technical_source(self.source, "rejected", self.reviewer, "Fonte revogada")
         with self.assertRaises(ValueError):
             create_lab_result_catalog_link(
-                self.org, self.results[2], self.compatibility, "Nova associação"
+                self.org, self.results[3], self.compatibility, "Nova associação"
             )
         with self.assertRaises(ValueError):
             review_lab_result_catalog_link(
@@ -91,7 +98,7 @@ class CatalogRevalidationTests(unittest.TestCase):
         verify_technical_source(self.source, "rejected", self.reviewer, "Fonte revogada")
         with self.assertRaises(ValueError):
             create_lab_result_normalization(
-                self.org, self.results[1], self.approved_link, "Tentativa após revogação"
+                self.org, self.results[2], self.approved_link_without_normalization, "Tentativa após revogação"
             )
         with self.assertRaises(ValueError):
             review_lab_result_normalization(
