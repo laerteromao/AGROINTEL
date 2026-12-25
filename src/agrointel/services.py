@@ -24,6 +24,41 @@ def ensure_default_organization():
         if row: return row["id"]
         oid=new_id(); db.execute("INSERT INTO organizations(id,name) VALUES(?,?)",(oid,"Organização local")); return oid
 
+def _compatibility_validation(db, compatibility_id):
+    row=db.execute("""SELECT ac.status,ac.valid_from,ac.valid_until,
+        m.status AS matrix_status,p.status AS parameter_status,
+        am.status AS method_status,iu.status AS input_unit_status,
+        nu.status AS normalized_unit_status,
+        COALESCE(ac.source_id,am.source_id) AS effective_source_id,
+        ts.verification_status AS source_status
+        FROM analytical_compatibilities ac
+        JOIN matrices m ON m.id=ac.matrix_id
+        JOIN parameters p ON p.id=ac.parameter_id
+        JOIN analytical_methods am ON am.id=ac.method_id
+        JOIN measurement_units iu ON iu.id=ac.input_unit_id
+        LEFT JOIN measurement_units nu ON nu.id=ac.normalized_unit_id
+        LEFT JOIN technical_sources ts ON ts.id=COALESCE(ac.source_id,am.source_id)
+        WHERE ac.id=?""",(compatibility_id,)).fetchone()
+    if not row: return False,"Compatibilidade não encontrada."
+    if row["status"]!="approved": return False,"Compatibilidade não está aprovada."
+    for field,label in (("matrix_status","matriz"),("parameter_status","parâmetro"),
+                        ("method_status","método"),("input_unit_status","unidade de entrada")):
+        if row[field]!="approved": return False,f"O item relacionado ({label}) não está aprovado."
+    if row["normalized_unit_status"] is not None and row["normalized_unit_status"]!="approved":
+        return False,"A unidade normalizada não está aprovada."
+    if not row["effective_source_id"] or row["source_status"]!="verified":
+        return False,"A fonte técnica foi revogada, não verificada ou não está vinculada."
+    today=db.execute("SELECT date('now')").fetchone()[0]
+    if row["valid_from"] and row["valid_from"]>today: return False,"A compatibilidade ainda não está vigente."
+    if row["valid_until"] and row["valid_until"]<today: return False,"A vigência da compatibilidade terminou."
+    return True,None
+
+
+def validate_analytical_compatibility(compatibility_id):
+    with transaction() as db:
+        return _compatibility_validation(db,compatibility_id)
+
+
 def create_property(org_id,name,municipality="",state="MT",area_ha=None):
     name=name.strip()
     if not name: raise ValueError("Informe o nome da propriedade.")
@@ -289,9 +324,8 @@ def review_lab_result_catalog_link(org_id, link_id, approved, reviewer_label, re
                 raise ValueError("O resultado deixou de atender aos critérios de aceitação laboratorial.")
             if link["compatibility_status"]!="approved" or link["current_compatibility_version"]!=link["compatibility_version"]:
                 raise ValueError("A compatibilidade foi alterada ou deixou de estar aprovada; revise a proposta.")
-            today=db.execute("SELECT date('now')").fetchone()[0]
-            if (link["valid_from"] and link["valid_from"]>today) or (link["valid_until"] and link["valid_until"]<today):
-                raise ValueError("A compatibilidade não está vigente na data da revisão.")
+            valid,validation_error=_compatibility_validation(db,link["compatibility_id"])
+            if not valid: raise ValueError(validation_error or "A compatibilidade perdeu validade.")
         db.execute("""UPDATE lab_result_catalog_links SET status=?,reviewer_label=?,
             reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'""",
             (status,reviewer,link_id))
@@ -755,15 +789,10 @@ def create_lab_result_catalog_link(org_id, result_id, compatibility_id, reason):
         if not result: raise ValueError("Resultado não encontrado nesta organização.")
         if result["record_status"]!="active" or result["report_status"]!="accepted" or result["quality_status"] not in {"accepted","accepted_with_warning"}:
             raise ValueError("Somente resultados aceitos na conferência laboratorial podem receber proposta de associação.")
-        compatibility=db.execute("""SELECT id,version_number,status,valid_from,valid_until
-            FROM analytical_compatibilities WHERE id=?""",(compatibility_id,)).fetchone()
-        if not compatibility or compatibility["status"]!="approved":
-            raise ValueError("A compatibilidade analítica precisa existir e estar aprovada.")
-        today=db.execute("SELECT date('now')").fetchone()[0]
-        if compatibility["valid_from"] and compatibility["valid_from"]>today:
-            raise ValueError("A compatibilidade ainda não está vigente.")
-        if compatibility["valid_until"] and compatibility["valid_until"]<today:
-            raise ValueError("A vigência da compatibilidade terminou.")
+        compatibility=db.execute("""SELECT id,version_number,status FROM analytical_compatibilities WHERE id=?""",(compatibility_id,)).fetchone()
+        valid,validation_error=_compatibility_validation(db,compatibility_id)
+        if not compatibility or not valid:
+            raise ValueError(validation_error or "A compatibilidade analítica precisa existir e estar aprovada.")
         db.execute("""INSERT INTO lab_result_catalog_links(
             id,organization_id,lab_result_id,compatibility_id,compatibility_version,reason)
             VALUES(?,?,?,?,?,?)""",(rid,org_id,result_id,compatibility_id,compatibility["version_number"],reason))
