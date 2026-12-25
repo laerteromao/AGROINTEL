@@ -376,7 +376,7 @@ def create_unit_conversion_rule(parameter_id, source_unit_id, target_unit_id, fa
         if parameter["status"]!="approved": raise ValueError("O parâmetro precisa estar aprovado.")
         if a["status"]!="approved" or b["status"]!="approved": raise ValueError("As unidades precisam estar aprovadas.")
         dimension=parameter["dimension"]
-        if not dimension or a["dimension"]!=dimension or b["dimension"]!=dimension:
+        if dimension not in VALID_DIMENSIONS or a["dimension"]!=dimension or b["dimension"]!=dimension:
             raise ValueError("As duas unidades precisam ter a mesma dimensão controlada do parâmetro.")
         db.execute("""INSERT INTO unit_conversion_rules(
           id,source_unit_id,target_unit_id,factor_decimal,offset_decimal,source_id,
@@ -408,7 +408,7 @@ def review_unit_conversion_rule(rule_id, approved, reviewer_label, reason):
         if approved and (row["verification_status"]!="verified" or
                          row["parameter_status"]!="approved" or
                          row["source_unit_status"]!="approved" or row["target_unit_status"]!="approved" or
-                         not row["parameter_dimension"] or
+                         row["parameter_dimension"] not in VALID_DIMENSIONS or
                          row["source_dimension"]!=row["parameter_dimension"] or
                          row["target_dimension"]!=row["parameter_dimension"]):
             raise ValueError("Aprovação exige fonte verificada, parâmetro e unidades aprovados e dimensões correspondentes.")
@@ -467,7 +467,7 @@ def create_lab_result_normalization(org_id, result_id, catalog_link_id,
             if rule["parameter_id"]!=row["compatibility_parameter_id"]:
                 raise ValueError("A regra de conversão pertence a outro parâmetro analítico.")
             if (rule["parameter_status"]!="approved" or rule["source_unit_status"]!="approved" or
-                rule["target_unit_status"]!="approved" or not rule["parameter_dimension"] or
+                rule["target_unit_status"]!="approved" or rule["parameter_dimension"] not in VALID_DIMENSIONS or
                 rule["source_dimension"]!=rule["parameter_dimension"] or
                 rule["target_dimension"]!=rule["parameter_dimension"]):
                 raise ValueError("Parâmetro ou unidades perderam aprovação ou possuem dimensão incompatível.")
@@ -532,7 +532,7 @@ def review_lab_result_normalization(org_id, normalization_id, approved, reviewer
                 row["conversion_parameter_status"]!="approved" or
                 row["conversion_source_unit_status"]!="approved" or
                 row["conversion_target_unit_status"]!="approved" or
-                not row["conversion_parameter_dimension"] or
+                row["conversion_parameter_dimension"] not in VALID_DIMENSIONS or
                 row["conversion_source_dimension"]!=row["conversion_parameter_dimension"] or
                 row["conversion_target_dimension"]!=row["conversion_parameter_dimension"] or
                 (row["conversion_valid_from"] and row["conversion_valid_from"]>today) or
