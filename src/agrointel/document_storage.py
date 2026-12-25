@@ -1,5 +1,6 @@
 """Armazenamento privado e validado de documentos originais de laudos."""
 import hashlib
+import json
 import os
 import re
 import uuid
