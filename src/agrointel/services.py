@@ -58,7 +58,18 @@ def list_samples(org_id):
 def active_properties(org_id):
     with transaction() as db: return db.execute("SELECT id,name FROM properties WHERE organization_id=? AND status='active' ORDER BY name",(org_id,)).fetchall()
 def active_fields(org_id):
-    with transaction() as db: return db.execute("SELECT id,code,name FROM fields WHERE organization_id=? AND status='active' ORDER BY code",(org_id,)).fetchall()
+    with transaction() as db:
+        return db.execute("""SELECT f.id,f.code,f.name,p.name AS property_name
+            FROM fields f JOIN properties p ON p.id=f.property_id
+            WHERE f.organization_id=? AND f.status='active'
+            ORDER BY p.name,f.code,f.id""",(org_id,)).fetchall()
+
+
+def field_option_label(field):
+    property_name=(field["property_name"] or "Propriedade sem nome").strip()
+    field_name=(field["name"] or "").strip()
+    suffix=f" — {field_name}" if field_name else ""
+    return f"{property_name} · {field['code']}{suffix} [{field['id'][:8]}]"
 
 
 # Fluxo laboratorial manual. Os valores são preservados literalmente.
