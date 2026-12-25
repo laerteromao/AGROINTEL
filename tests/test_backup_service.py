@@ -1,5 +1,8 @@
 """Testes de backup e restauração integral do AGROINTEL."""
 import os
+import hashlib
+import json
+import zipfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -60,6 +63,23 @@ class FullBackupTests(unittest.TestCase):
     def test_restore_rejects_missing_backup(self):
         with self.assertRaises(FileNotFoundError):
             restore_full_backup(Path(self.tmp.name) / "missing.zip")
+
+
+    def test_restore_rejects_noncanonical_document_paths(self):
+        payload = b"conteudo ficticio"
+        entry = "documents//unexpected/nested.pdf"
+        manifest = {
+            "format_version": 1,
+            "schema_version": database.SCHEMA_VERSION,
+            "files": {entry: {"sha256": hashlib.sha256(payload).hexdigest(), "size": len(payload)},
+                      "database.sqlite3": {"sha256": "0" * 64, "size": 0}}
+        }
+        with zipfile.ZipFile(self.backup, "w") as archive:
+            archive.writestr("manifest.json", json.dumps(manifest))
+            archive.writestr(entry, payload)
+            archive.writestr("database.sqlite3", b"")
+        with self.assertRaises(ValueError):
+            restore_full_backup(self.backup)
 
 
 if __name__ == "__main__":
