@@ -37,22 +37,27 @@ A plataforma deve funcionar como ferramenta de apoio à decisão, sem substituir
 
 ## 3. FONTES QUE DEVEM SER AUDITADAS
 
-Utilize o repositório oficial:
+Utilize o repositório oficial e, nesta segunda auditoria, trabalhe exclusivamente sobre a branch de hardening:
 
-https://github.com/laerteromao/AGROINTEL
+- Repositório: https://github.com/laerteromao/AGROINTEL
+- Branch obrigatória: `hardening-auditoria-20261225`
+- Árvore da branch: https://github.com/laerteromao/AGROINTEL/tree/hardening-auditoria-20261225
+- Registro mestre: `documentacao/REGISTRO_MESTRE_CONTINUIDADE.md`
+- Relatório da primeira auditoria: `documentacao/auditorias/AUDITORIA_INDEPENDENTE_CLAUDE_2026-12-25.md`
+- Histórico de execução: `documentacao/historico/REGISTRO_MESTRE_HISTORICO_2026-12-25.md`
+- Aplicação ativa: `app_novo.py`
+- Código de domínio e persistência: `src/agrointel/`
+- Testes: `tests/`
+- Configuração de rede: `.streamlit/config.toml`
+- Dependências: `requirements.txt`
+- Banco padrão desta branch: `data/agrointel_mvp.db`; se `AGROINTEL_DATA_DIR` estiver definido, o diretório é configurado por essa variável.
+- Protótipos antigos preservados: `legado/`; são referências históricas, não a aplicação ativa.
 
-Examine os arquivos disponíveis, especialmente:
+**Antes de começar**, consulte o HEAD atual da branch e registre o SHA completo do commit auditado. O último SHA conhecido ao preparar este protocolo é `c4c5b2b33aedcbf1126362df9d934cdf3ca7d695`; se a branch avançou, audite o HEAD mais recente e informe a diferença. Não use `main`, outra branch ou uma cópia antiga como base principal.
 
-- ARQUITETURA_AGROINTEL_SOIL_v1.md
-- ARQUITETURA_AGROINTEL_SOIL_v1.1.md
-- AGROINTEL_SOIL_ESPECIFICACAO_TECNICA_v0.1.md
-- app.py
-- app_inicial.py
-- app_v02.py
-- Banco desta branch: `data/agrointel_mvp.db` por padrão; se `AGROINTEL_DATA_DIR` estiver definido, o caminho é configurado por essa variável. O banco legado `agrointel.db` pertence à branch `main` e não deve ser aberto nem alterado durante esta auditoria.
-- demais arquivos de documentação, código, testes e dados de exemplo que estiverem disponíveis.
+O banco legado `agrointel.db` pertence à branch `main`: não o abra, não o altere e não o use como substituto do banco desta branch. Não publique, exponha nem solicite dados reais. Se o banco atual não estiver acessível, declare a limitação; não afirme ter auditado seu conteúdo.
 
-Não presuma que a lista acima representa todos os arquivos existentes. Explore o repositório.
+Não presuma que a lista acima representa todos os arquivos existentes. Explore a árvore completa da branch, incluindo migrações, gatilhos SQL, testes, workflows de CI, arquivos de configuração, dependências e documentação.
 
 ### Limitações de acesso
 
@@ -401,3 +406,88 @@ Prefira uma crítica tecnicamente fundamentada a uma validação superficial.
 Não tente agradar ao proprietário do projeto. Aja como um auditor independente, criterioso e imparcial.
 
 Ao concluir, apresente o relatório integral, organizado e suficientemente detalhado para servir de base às próximas decisões de desenvolvimento do AGROINTEL.
+
+## 10. INSTRUÇÕES ESPECÍFICAS PARA A SEGUNDA AUDITORIA (OBRIGATÓRIAS)
+
+Esta auditoria ocorre depois de uma rodada de correções baseada no relatório de 25/12/2026. Não é uma repetição superficial nem uma auditoria de uma versão antiga. O objetivo é verificar independentemente se as correções realmente resolveram os achados e descobrir falhas novas introduzidas pelas mudanças.
+
+### 10.1. Revalidação item a item da primeira auditoria
+
+Use o relatório `documentacao/auditorias/AUDITORIA_INDEPENDENTE_CLAUDE_2026-12-25.md` como baseline. Reavalie individualmente todos os 19 achados originais (3 críticos, 8 altos, 6 médios e 2 baixos), mantendo os identificadores originais C-01 a C-03, A-01 a A-08 e M-01 a M-06 quando aplicáveis.
+
+Para cada achado, classifique como:
+- **Corrigido e verificado:** evidência direta na implementação e, quando aplicável, teste reproduzível.
+- **Parcialmente corrigido:** parte do cenário permanece vulnerável ou incompleta.
+- **Não corrigido:** a falha original continua presente.
+- **Regressão:** uma correção introduziu outro problema.
+- **Não verificável:** faltou acesso, ambiente, dado ou evidência; explique exatamente o motivo.
+- **Não aplicável:** somente com justificativa técnica explícita.
+
+Não marque um achado como resolvido apenas porque existe um teste com nome relacionado, porque o registro mestre diz que foi corrigido ou porque a suíte geral passa. Examine o código que efetivamente executa, os caminhos alternativos, as restrições no banco e o comportamento de falha.
+
+Inclua uma matriz de rastreabilidade com: ID original, cenário original, como foi reavaliado, evidência/arquivo/trecho, teste executado ou ausente, resultado, classificação final e risco residual.
+
+### 10.2. Verificação das mudanças posteriores
+
+Audite especialmente, sem se limitar a elas:
+- restauração de backup: validação de nomes e caminhos, traversal, caminhos absolutos, links simbólicos, arquivos duplicados, manifesto, tamanho, hash, limites de descompressão, colisões e falhas parciais durante a restauração;
+- retificação e reabertura de laudos: estados, versão vigente, resultados e vínculos substituídos, normalizações, trilha histórica e impossibilidade de reutilizar registros antigos;
+- identificação de talhões e amostras entre propriedades distintas;
+- parser de números laboratoriais ambíguos e valores censurados;
+- proteção de documentos e correspondência entre arquivos físicos, banco e manifesto;
+- imutabilidade dos resultados originais e eventos de auditoria, incluindo limites dos gatilhos SQLite;
+- autoria declarada, possibilidade de uma pessoa propor e aprovar, e o fato de que isso **não é autenticação**;
+- revisão de catálogo, fontes revogadas, parâmetros suspensos, compatibilidades, unidades, dimensões e regras de conversão;
+- validação de datas e vigências;
+- controles da interface Streamlit, incluindo endereço de escuta, operações disponíveis e exposição de documentos;
+- carregamento sob demanda, uso de memória, restauração em streaming e dependências fixadas;
+- migrações do schema até v15, atualização a partir de bancos anteriores, integridade referencial, transações, rollback e compatibilidade.
+
+Procure também falhas de concorrência, caminhos de erro, estados intermediários, falhas de disco, interrupção do processo, banco corrompido, backup incompleto e recuperação após falha. Não presuma que os casos felizes cobrem esses cenários.
+
+### 10.3. CI, testes e evidências
+
+A última execução completa conhecida antes desta revisão documental foi o GitHub Actions run `51785482335`, com sucesso e 94 testes. O commit documental mais recente pode gerar outra execução; consulte o estado real da branch e do CI antes de citar um número como atual.
+
+- Confirme o SHA exato do commit testado. Não use o resultado de um commit anterior para afirmar que o HEAD atual foi testado.
+- Se possível, execute a suíte completa em ambiente isolado, sem dados reais, e informe Python, sistema operacional e comandos usados.
+- Se não puder executar testes, deixe isso explícito e faça apenas análise estática; não invente resultados.
+- Verifique se os testes realmente exercitam as condições de risco e se podem passar sem detectar a falha.
+- Não altere o banco original. Para experimentos, use cópia descartável e dados fictícios; prefira banco temporário.
+- Avalie cobertura de migrações, gatilhos e integridade com testes de banco, não somente mocks de interface.
+
+### 10.4. Estado real, limitações e decisões pendentes
+
+Considere explicitamente o estado documentado, mas confirme no código:
+- A-08 está **parcial**: reabertura de laudos e recuperação de vínculos rejeitados existem; edição e arquivamento auditáveis de propriedades, talhões, amostras e laboratórios ainda estão pendentes.
+- M-05 está pendente de validação agronômica profissional da tabela de fósforo. Não preencha lacunas nem proponha valores como se fossem validados.
+- M-06 é decisão do proprietário sobre o banco legado. Não modifique `main`, não exclua o banco legado e não faça limpeza de histórico.
+- Autenticação, autorização e isolamento multiusuário completos, criptografia em repouso/de backups e controles operacionais LGPD continuam sendo limitações relevantes.
+- O projeto não está liberado para dados reais.
+- OCR, IA aplicada a laudos, interpretação de fertilidade, cálculos de doses e recomendações agronômicas não devem ser habilitados nesta fase.
+
+Diferencie o que impede uma demonstração local fictícia, o que impede dados reais, o que impede múltiplos usuários e o que impede ativar funções agronômicas. Não transforme uma limitação conhecida em falso achado novo, mas avalie se o risco foi corretamente delimitado e comunicado.
+
+### 10.5. Critérios de qualidade do relatório desta rodada
+
+Além das seções do relatório previstas acima, acrescente:
+1. Uma tabela de revalidação dos 19 achados anteriores, sem omitir IDs.
+2. Uma lista separada de regressões e vulnerabilidades novas.
+3. Uma lista de riscos residuais, mesmo para achados classificados como corrigidos.
+4. Uma comparação objetiva entre a maturidade anterior e a atual, sem declarar prontidão para produção apenas com base nos 94 testes.
+5. Um parecer explícito sobre prontidão para: (a) demonstração local com dados fictícios; (b) uso com dados reais por um operador; (c) uso multiusuário; e (d) ativação de interpretação/cálculos/recomendações agronômicas.
+6. Um plano de correção priorizado com critérios verificáveis de aceite.
+
+Mantenha a independência: o registro mestre e as descrições dos commits são alegações a verificar, não evidência conclusiva. Se discordar de uma decisão anterior, explique por quê. Se encontrar uma falha, forneça um cenário mínimo de reprodução, sem explorar sistemas de terceiros nem usar dados reais.
+
+### 10.6. Limites de atuação nesta rodada
+
+As regras da seção 8 permanecem absolutas. Esta segunda auditoria é somente leitura:
+- não edite, crie, mova ou exclua arquivos;
+- não faça commits, branches, merges ou alterações no GitHub;
+- não execute migrações sobre o banco do projeto;
+- não altere configurações, permissões ou workflows;
+- não use dados reais ou documentos de clientes;
+- não implemente correções durante a auditoria.
+
+Entregue o relatório completo primeiro. Qualquer correção será decidida e executada separadamente depois que o proprietário revisar os achados.
