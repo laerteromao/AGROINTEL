@@ -9,7 +9,7 @@ import streamlit as st
 from agrointel.database import initialize_database,integrity_report
 from agrointel.document_storage import attach_report_document,read_report_document,attach_report_revision,read_report_revision_document
 from agrointel.backup_service import create_full_backup,restore_full_backup
-from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,field_option_label,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_report_sample_link_history,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility)
+from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,field_option_label,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_report_sample_link_history,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility,reopen_report_review,reopen_report_sample_link)
 st.set_page_config(page_title="AGROINTEL Soil",page_icon="🌱",layout="wide")
 DB=initialize_database(); ORG=ensure_default_organization()
 st.title("AGROINTEL Soil")
@@ -74,6 +74,16 @@ elif page=="Laudos laboratoriais":
         labels={f"{r['report_code']} · {r['status']}":r["id"] for r in reports}
         selected=st.selectbox("Laudo para trabalhar",list(labels)); rid=labels[selected]
         current=next(r for r in reports if r["id"]==rid)
+        if current["status"] in {"accepted","rejected"}:
+            with st.expander("Reabrir laudo encerrado"):
+                with st.form("reopen_report_"+rid):
+                    reopen_author=st.text_input("Nome do responsável pela reabertura")
+                    reopen_reason=st.text_area("Motivo da reabertura")
+                    if st.form_submit_button("Reabrir laudo"):
+                        try:
+                            reopen_report_review(ORG,rid,reopen_author,reopen_reason)
+                            st.success("Laudo reaberto para nova conferência."); st.rerun()
+                        except Exception as e: st.error(str(e))
         if current["document_storage_key"]:
             try:
                 st.download_button("Baixar documento original",read_report_document(ORG,rid),file_name=current["document_filename"] or "laudo-original",mime=current["document_mime_type"] or "application/octet-stream")
@@ -135,6 +145,16 @@ elif page=="Laudos laboratoriais":
                 if c2.button("Rejeitar vínculo",key="reject_"+item["sample_id"]):
                     try: review_report_sample(ORG,rid,item["sample_id"],False); st.rerun()
                     except Exception as e: st.error(str(e))
+            elif item["link_status"]=="rejected" and current["status"]=="pending_review":
+                with st.expander("Corrigir vínculo rejeitado · "+item["sample_code"]):
+                    with st.form("reopen_link_"+rid+"_"+item["sample_id"]):
+                        link_author=st.text_input("Nome do responsável pela correção")
+                        link_reason=st.text_area("Motivo da correção")
+                        if st.form_submit_button("Reabrir vínculo"):
+                            try:
+                                reopen_report_sample_link(ORG,rid,item["sample_id"],link_author,link_reason)
+                                st.success("Vínculo voltou para conferência."); st.rerun()
+                            except Exception as e: st.error(str(e))
         current=next(r for r in reports if r["id"]==rid)
         if current["status"]=="pending_review":
             st.markdown("**Transcrever resultado exatamente como no laudo**")
@@ -150,7 +170,7 @@ elif page=="Laudos laboratoriais":
                         except Exception as e: st.error(str(e))
             for item in list_lab_results(ORG,rid):
                 st.write(f"{item['original_parameter_label']}: {item['original_value_text']} {item['original_unit_text'] or ''} · {item['quality_status']} · {item['record_status']}")
-                if item["quality_status"]=="unreviewed" and item["record_status"]=="active":
+                if item["record_status"]=="active":
                     choice=st.selectbox("Conferência",["Selecione...","accepted","accepted_with_warning","restricted","rejected_for_use"],key="quality_"+item["id"])
                     if st.button("Salvar conferência",key="save_quality_"+item["id"]):
                         if choice=="Selecione...":
