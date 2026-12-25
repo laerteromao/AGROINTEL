@@ -708,3 +708,14 @@ Itens restantes: C-02, A-08, M-01, A-07, A-04, A-03, A-02, M-03, M-04, B-01 e B-
 - Testes cobrem conversão válida no mesmo parâmetro/dimensão, bloqueio entre dimensões diferentes, dimensão ausente/desconhecida e integridade no banco.
 - CI final no commit `91132d291204bbc3bf15b33db4bedf1e2b32a20b`: run `51743690923`, suíte completa **success**.
 - A-02 concluído. Próximo item da sequência: M-03.
+
+
+### Atualização de execução — M-03 concluído: validação de datas e vigências (25/12/2026)
+
+- Testes primeiro: commit `d7a72e825fcc5d4a899bcaad6baaa0010c106e53`; CI run `51743856160` falhou nos casos previstos: datas livres e datas calendáricas inválidas eram aceitas; não havia parser ISO nem comparação pelo calendário local.
+- Criados `_parse_iso_date` e `_is_within_validity`: aceitam somente datas reais no formato `AAAA-MM-DD` (ou objetos date do seletor), validam a ordem inicial/final e comparam com `date.today()` do ambiente local, sem usar `date('now')` em UTC nem comparação lexical de texto.
+- Aplicado a datas de coleta de amostra, emissão de laudo, vigência de compatibilidade e vigência de regra de conversão, inclusive na criação, revisão, associação e normalização.
+- Interface substituiu texto livre por seletores de calendário para emissão e vigência, sem preencher datas automaticamente.
+- Testes cobrem formato, datas impossíveis, objetos date, datas de emissão/coleta, vigências e comparação com uma data local explícita.
+- CI final no commit `392bd142fab7400a401c4a2841ae084cb9a30302`: run `51744102902`, suíte completa **success**.
+- M-03 concluído. Próximo item da sequência: M-04.
