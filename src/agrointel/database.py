@@ -575,4 +575,28 @@ BEGIN SELECT RAISE(ABORT,'superseded report/sample links are immutable'); END;
 CREATE TRIGGER trg_report_sample_link_history_no_delete
 BEFORE DELETE ON report_sample_link_history
 BEGIN SELECT RAISE(ABORT,'superseded report/sample links cannot be deleted'); END;
+
+CREATE TRIGGER trg_catalog_link_active_result_insert
+BEFORE INSERT ON lab_result_catalog_links
+WHEN NOT EXISTS (
+ SELECT 1 FROM lab_results lr
+ WHERE lr.id=NEW.lab_result_id AND lr.record_status='active'
+)
+BEGIN SELECT RAISE(ABORT,'catalog link requires an active lab result'); END;
+
+CREATE TRIGGER trg_catalog_link_active_result_update
+BEFORE UPDATE OF status,lab_result_id ON lab_result_catalog_links
+WHEN NEW.status IN ('pending_review','approved') AND NOT EXISTS (
+ SELECT 1 FROM lab_results lr
+ WHERE lr.id=NEW.lab_result_id AND lr.record_status='active'
+)
+BEGIN SELECT RAISE(ABORT,'catalog link requires an active lab result'); END;
+
+CREATE TRIGGER trg_normalization_active_result_insert
+BEFORE INSERT ON lab_result_normalizations
+WHEN NOT EXISTS (
+ SELECT 1 FROM lab_results lr
+ WHERE lr.id=NEW.lab_result_id AND lr.record_status='active'
+)
+BEGIN SELECT RAISE(ABORT,'normalization requires an active lab result'); END;
 """;
