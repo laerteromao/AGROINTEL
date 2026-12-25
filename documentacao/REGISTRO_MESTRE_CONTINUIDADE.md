@@ -661,3 +661,16 @@ Itens restantes: C-02, A-08, M-01, A-07, A-04, A-03, A-02, M-03, M-04, B-01 e B-
 - CI final no commit `f86dbe85ccff6c0953ca8bc9521e71d221dab32f`: run `51740849363`, suíte completa **success**.
 - M-01 concluído. A-08 continua parcial conforme registro anterior.
 - Próximo item da sequência: A-07.
+
+
+### Atualização de execução — A-07 concluído: imutabilidade e autoria auditável (25/12/2026)
+
+- Teste primeiro: commit `49bdfe9cd549cb9c80ef4914ab3a1b53a9b27ff0`; CI run `51741020208` reproduziu as falhas: valor original podia ser alterado, resultado podia ser excluído e eventos de auditoria podiam ser atualizados/excluídos; também faltavam autoria e valores antes/depois.
+- Migração de banco v13: adiciona `actor_label`, `before_json` e `after_json` a `audit_events`; cria gatilhos que impedem atualização/exclusão de eventos, alteração dos campos originais de resultados laboratoriais e exclusão de resultados.
+- Serviços de conferência, encerramento e reabertura passaram a exigir identificação do responsável e registrar o estado anterior e posterior em JSON. A autoria também é registrada nas aprovações de vínculos de catálogo e normalizações. Não há bloqueio para a mesma pessoa propor e aprovar; os registros identificam quem realizou cada ação.
+- A interface solicita o responsável nas conferências de vínculo, resultados e encerramento de laudos.
+- O teste de ambiguidade numérica foi adaptado para criar o resultado com o texto original ambíguo, em vez de adulterar o campo original diretamente no banco.
+- Correções adicionais restauraram as consultas de catálogo e listagem que haviam sido removidas durante a reorganização dos serviços.
+- CI final no commit `524820aaae3ea4639adbb7eacb393371ee22d1c5`: run `51741882968`, suíte completa **success**.
+- A-07 concluído. Próximo item da sequência: A-04.
+- Observação: eventos antigos anteriores à migração v13 permanecem preservados, mas não podem receber autoria/antes/depois retroativamente; os novos eventos de revisão passam a registrar esses campos.
