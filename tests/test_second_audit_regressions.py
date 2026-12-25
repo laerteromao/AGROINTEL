@@ -80,5 +80,97 @@ class SecondAuditRegressionTests(unittest.TestCase):
         self.assertEqual(status, "rejected")
 
 
+    def _accepted_result_with_approved_derived(self, code):
+        from agrointel.services import (
+            review_lab_result, close_report_review, create_technical_source,
+            verify_technical_source, create_catalog_item, create_analytical_method,
+            set_catalog_item_status, create_analytical_compatibility,
+            review_analytical_compatibility, create_lab_result_catalog_link,
+            review_lab_result_catalog_link, create_lab_result_normalization,
+            review_lab_result_normalization,
+        )
+        sample = create_sample(self.org, "S-" + code)
+        report = create_report(self.org, code)
+        link = link_report_sample(self.org, report, sample, "PONTO 01")
+        review_report_sample(self.org, report, sample, True, "Operador fictício")
+        result = add_lab_result(
+            self.org, report, sample, "Parâmetro fictício", "5,4", "1"
+        )
+        review_lab_result(self.org, result, "accepted", reviewer_label="Operador fictício")
+        close_report_review(self.org, report, True, "Conferência fictícia", reviewer_label="Operador fictício")
+
+        source = create_technical_source("Fonte técnica fictícia " + code)
+        verify_technical_source(source, "under_review", "Revisor fictício", "Recebida para análise")
+        verify_technical_source(source, "verified", "Revisor fictício", "Fonte conferida para teste")
+        matrix = create_catalog_item("matrices", "MAT-" + code, "Matriz fictícia")
+        parameter = create_catalog_item(
+            "parameters", "PAR-" + code, "Parâmetro fictício", dimension="dimensionless"
+        )
+        unit = create_catalog_item(
+            "measurement_units", "UNIT-" + code, "1",
+            dimension="dimensionless", unit_name="adimensional"
+        )
+        method = create_analytical_method("MET-" + code, "Método fictício", source)
+        for table, item in (
+            ("matrices", matrix), ("parameters", parameter),
+            ("measurement_units", unit), ("analytical_methods", method),
+        ):
+            set_catalog_item_status(table, item, "under_review", "Revisor fictício", "Encaminhado")
+            set_catalog_item_status(table, item, "approved", "Revisor fictício", "Aprovado para teste")
+        compatibility = create_analytical_compatibility(
+            matrix, parameter, method, unit, source_id=source
+        )
+        review_analytical_compatibility(
+            compatibility, True, "Revisor fictício", "Compatibilidade aprovada para teste"
+        )
+        catalog_link = create_lab_result_catalog_link(
+            self.org, result, compatibility, "Associação fictícia"
+        )
+        review_lab_result_catalog_link(
+            self.org, catalog_link, True, "Revisor fictício", "Aprovada para teste"
+        )
+        normalization = create_lab_result_normalization(
+            self.org, result, catalog_link, "Normalização fictícia"
+        )
+        review_lab_result_normalization(
+            self.org, normalization, True, "Revisor fictício", "Aprovada para teste"
+        )
+        return report, result, source, catalog_link, normalization
+
+    def test_reopening_report_supersedes_approved_catalog_derivatives(self):
+        from agrointel.services import reopen_report_review
+        report, result, source, catalog_link, normalization = self._accepted_result_with_approved_derived("R-REOPEN-DERIVED")
+
+        reopen_report_review(self.org, report, "Operador fictício", "Revisão de valores")
+
+        with transaction() as db:
+            link_status = db.execute(
+                "SELECT status FROM lab_result_catalog_links WHERE id=?", (catalog_link,)
+            ).fetchone()["status"]
+            normalization_status = db.execute(
+                "SELECT status FROM lab_result_normalizations WHERE id=?", (normalization,)
+            ).fetchone()["status"]
+        self.assertEqual(link_status, "superseded")
+        self.assertEqual(normalization_status, "superseded")
+
+    def test_revoking_verified_source_supersedes_approved_derived_records(self):
+        from agrointel.services import verify_technical_source
+        report, result, source, catalog_link, normalization = self._accepted_result_with_approved_derived("R-REVOKE-SOURCE")
+
+        verify_technical_source(
+            source, "rejected", "Revisor fictício", "Fonte revogada no teste"
+        )
+
+        with transaction() as db:
+            link_status = db.execute(
+                "SELECT status FROM lab_result_catalog_links WHERE id=?", (catalog_link,)
+            ).fetchone()["status"]
+            normalization_status = db.execute(
+                "SELECT status FROM lab_result_normalizations WHERE id=?", (normalization,)
+            ).fetchone()["status"]
+        self.assertEqual(link_status, "superseded")
+        self.assertEqual(normalization_status, "superseded")
+
+
 if __name__ == "__main__":
     unittest.main()
