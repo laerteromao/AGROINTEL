@@ -105,6 +105,13 @@ def link_report_sample(org_id, report_id, sample_id, laboratory_sample_label):
             raise ValueError("Laudo inexistente, de outra organização ou já encerrado.")
         if not db.execute("SELECT 1 FROM samples WHERE id=? AND organization_id=?",(sample_id,org_id)).fetchone():
             raise ValueError("Amostra interna inválida para a organização ativa.")
+        duplicate=db.execute(
+            """SELECT 1 FROM report_samples
+               WHERE report_id=? AND sample_id<>?
+               AND lower(trim(laboratory_sample_label))=lower(trim(?))""",
+            (report_id,sample_id,label),
+        ).fetchone()
+        if duplicate: raise ValueError("Este código de amostra do laboratório já está vinculado a outra amostra neste laudo.")
         revision=db.execute("SELECT id FROM report_revisions WHERE report_id=? AND is_current=1",(report_id,)).fetchone()
         if not revision: raise ValueError("A versão vigente do laudo não foi encontrada.")
         db.execute("INSERT INTO report_samples(report_id,sample_id,laboratory_sample_label,link_status,report_revision_id) VALUES(?,?,?,'pending',?)",(report_id,sample_id,label,revision["id"]))
@@ -155,6 +162,13 @@ def close_report_review(org_id, report_id, accepted, review_notes=""):
         if pending_links or pending_results: raise ValueError("Conclua a conferência de todos os vínculos e resultados antes de encerrar o laudo.")
         if accepted and not db.execute("SELECT 1 FROM report_samples WHERE report_id=? AND link_status='confirmed' LIMIT 1",(report_id,)).fetchone():
             raise ValueError("Um laudo aceito precisa ter ao menos uma amostra confirmada.")
+        if accepted and not db.execute(
+            """SELECT 1 FROM lab_results
+               WHERE report_id=? AND record_status='active'
+               AND quality_status IN ('accepted','accepted_with_warning') LIMIT 1""",
+            (report_id,),
+        ).fetchone():
+            raise ValueError("Um laudo aceito precisa conter ao menos um resultado ativo conferido como aceito.")
         status="accepted" if accepted else "rejected"
         db.execute("UPDATE reports SET status=?,reviewed_at=CURRENT_TIMESTAMP,review_notes=? WHERE id=?",(status,review_notes.strip() or None,report_id))
         db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason) VALUES(?,?,?,?,?,?)",(new_id(),org_id,"report",report_id,status,review_notes.strip() or None))
