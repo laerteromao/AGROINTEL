@@ -74,7 +74,7 @@ class ReportRecoveryTests(unittest.TestCase):
             ).fetchone()
         self.assertEqual(link["link_status"], "pending")
         self.assertEqual(event["action"], "reopened")
-        self.assertIn("Responsável fictício", event["reason"])
+        self.assertEqual(event["actor_label"], "Responsável fictício")
         self.assertIn("Código do laboratório conferido novamente", event["reason"])
 
     def test_same_laboratory_sample_label_cannot_map_to_two_internal_samples(self):
