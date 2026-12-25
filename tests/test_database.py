@@ -168,7 +168,7 @@ class DatabaseTests(unittest.TestCase):
   method=create_analytical_method("MET-01","Método de ensaio",source)
   compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
   with self.assertRaises(ValueError):
-   review_analytical_compatibility(compatibility,True,"Revisor teste")
+   review_analytical_compatibility(compatibility,True,"Revisor teste","Conferência da compatibilidade")
   for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
    set_catalog_item_status(table,item,"approved")
   review_analytical_compatibility(compatibility,True,"Revisor teste")
@@ -215,7 +215,7 @@ class DatabaseTests(unittest.TestCase):
   for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
    set_catalog_item_status(table,item,"approved")
   compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
-  review_analytical_compatibility(compatibility,True,"Revisor catálogo")
+  review_analytical_compatibility(compatibility,True,"Revisor catálogo","Compatibilidade aprovada após revisão")
   return compatibility
 
  def test_result_catalog_link_requires_accepted_result_and_approved_compatibility(self):
