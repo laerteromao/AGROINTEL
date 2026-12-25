@@ -259,6 +259,8 @@ class MigrationTests(unittest.TestCase):
         self.assertIn("parameter_id", columns)
         self.assertIn("trg_unit_conversion_parameter_required_insert", triggers)
         self.assertIn("trg_unit_conversion_parameter_required_update", triggers)
+        self.assertIn("trg_parameter_dimension_control_insert", triggers)
+        self.assertIn("trg_unit_dimension_control_insert", triggers)
 
     def test_failed_migration_rolls_back_ddl_and_version(self):
         db = sqlite3.connect(self.path)
