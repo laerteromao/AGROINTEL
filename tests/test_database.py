@@ -45,10 +45,10 @@ class DatabaseTests(unittest.TestCase):
   lab=create_laboratory(self.org,"Laboratório fictício")
   report=create_report(self.org,"LAUDO-001",lab,document_filename="laudo-teste.pdf",document_sha256="a"*64)
   link_report_sample(self.org,report,sample,"PONTO 01")
-  review_report_sample(self.org,report,sample,True)
+  review_report_sample(self.org,report,sample,True,"Responsável fictício")
   result=add_lab_result(self.org,report,sample,"Fósforo (P)","12,5","mg/dm³")
-  review_lab_result(self.org,result,"accepted")
-  close_report_review(self.org,report,True,"Conferência fictícia")
+  review_lab_result(self.org,result,"accepted",reviewer_label="Responsável fictício")
+  close_report_review(self.org,report,True,"Conferência fictícia",reviewer_label="Responsável fictício")
   row=list_lab_results(self.org,report)[0]
   self.assertEqual(row["original_value_text"],"12,5")
   self.assertEqual(row["original_unit_text"],"mg/dm³")
@@ -85,7 +85,7 @@ class DatabaseTests(unittest.TestCase):
   lab=create_laboratory(self.org,"Lab V4")
   report=create_report(self.org,"LAUDO-V4",lab)
   link_report_sample(self.org,report,sample,"PONTO V4")
-  review_report_sample(self.org,report,sample,True)
+  review_report_sample(self.org,report,sample,True,"Responsável fictício")
   add_lab_result(self.org,report,sample,"pH","5,4")
   with self.assertRaises(Exception):
    with transaction() as db: db.execute("UPDATE report_samples SET link_status='rejected' WHERE report_id=? AND sample_id=?",(report,sample))
@@ -104,17 +104,17 @@ class DatabaseTests(unittest.TestCase):
   sample=create_sample(self.org,"AM-REJEITADA")
   report=create_report(self.org,"LAUDO-AM-REJEITADA")
   link_report_sample(self.org,report,sample,"PONTO DIVERGENTE")
-  review_report_sample(self.org,report,sample,False)
+  review_report_sample(self.org,report,sample,False,"Responsável fictício")
   with self.assertRaises(ValueError):
    close_report_review(self.org,report,True,"Vínculo rejeitado")
-  close_report_review(self.org,report,False,"Laudo rejeitado após divergência de identificação")
+  close_report_review(self.org,report,False,"Laudo rejeitado após divergência de identificação",reviewer_label="Responsável fictício")
   self.assertEqual(list_reports(self.org)[0]["status"],"rejected")
 
  def test_closed_report_cannot_receive_new_results_or_links(self):
   from agrointel.services import create_report,close_report_review,link_report_sample,add_lab_result
   sample=create_sample(self.org,"AM-LAUDO-FECHADO")
   report=create_report(self.org,"LAUDO-FECHADO")
-  close_report_review(self.org,report,False,"Encerrado para teste")
+  close_report_review(self.org,report,False,"Encerrado para teste",reviewer_label="Responsável fictício")
   with self.assertRaises(ValueError):
    link_report_sample(self.org,report,sample,"PONTO 1")
   with self.assertRaises(ValueError):
@@ -196,10 +196,10 @@ class DatabaseTests(unittest.TestCase):
   sample=create_sample(self.org,"AM-CATALOG-LINK")
   report=create_report(self.org,"LAUDO-CATALOG-LINK")
   link_report_sample(self.org,report,sample,"PONTO 1")
-  review_report_sample(self.org,report,sample,True)
+  review_report_sample(self.org,report,sample,True,"Responsável fictício")
   result=add_lab_result(self.org,report,sample,"pH","5,4","unidade fictícia")
-  review_lab_result(self.org,result,"accepted")
-  close_report_review(self.org,report,True,"Conferência de teste")
+  review_lab_result(self.org,result,"accepted",reviewer_label="Responsável fictício")
+  close_report_review(self.org,report,True,"Conferência de teste",reviewer_label="Responsável fictício")
   return result
 
  def _approved_compatibility_for_catalog_test(self):
@@ -224,7 +224,7 @@ class DatabaseTests(unittest.TestCase):
   sample=create_sample(self.org,"AM-CATALOG-PENDING")
   report=create_report(self.org,"LAUDO-CATALOG-PENDING")
   link_report_sample(self.org,report,sample,"PONTO 1")
-  review_report_sample(self.org,report,sample,True)
+  review_report_sample(self.org,report,sample,True,"Responsável fictício")
   result=add_lab_result(self.org,report,sample,"pH","5,4","1")
   compatibility=self._approved_compatibility_for_catalog_test()
   with self.assertRaises(ValueError):
@@ -261,9 +261,9 @@ class DatabaseTests(unittest.TestCase):
   sample=create_sample(self.org,"AM-CROSS")
   report=create_report(self.org,"LAUDO-CROSS")
   link_report_sample(self.org,report,sample,"PONTO")
-  review_report_sample(self.org,report,sample,True)
+  review_report_sample(self.org,report,sample,True,"Responsável fictício")
   result=add_lab_result(self.org,report,sample,"pH","5,4","1")
-  review_lab_result(self.org,result,"accepted"); close_report_review(self.org,report,True,"Teste")
+  review_lab_result(self.org,result,"accepted",reviewer_label="Responsável fictício"); close_report_review(self.org,report,True,"Teste",reviewer_label="Responsável fictício")
   compatibility=self._approved_compatibility_for_catalog_test()
   with self.assertRaises(ValueError):
    create_lab_result_catalog_link(other,result,compatibility,"Tentativa cruzada")
