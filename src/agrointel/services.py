@@ -379,11 +379,11 @@ def create_lab_result_catalog_link(org_id, result_id, compatibility_id, reason):
     if not reason: raise ValueError("Informe a justificativa para propor o vínculo.")
     rid=new_id()
     with transaction() as db:
-        result=db.execute("""SELECT lr.quality_status,r.status AS report_status
+        result=db.execute("""SELECT lr.quality_status,lr.record_status,r.status AS report_status
             FROM lab_results lr JOIN reports r ON r.id=lr.report_id
             WHERE lr.id=? AND r.organization_id=?""",(result_id,org_id)).fetchone()
         if not result: raise ValueError("Resultado não encontrado nesta organização.")
-        if result["report_status"]!="accepted" or result["quality_status"] not in {"accepted","accepted_with_warning"}:
+        if result["record_status"]!="active" or result["report_status"]!="accepted" or result["quality_status"] not in {"accepted","accepted_with_warning"}:
             raise ValueError("Somente resultados aceitos na conferência laboratorial podem receber proposta de associação.")
         compatibility=db.execute("""SELECT id,version_number,status,valid_from,valid_until
             FROM analytical_compatibilities WHERE id=?""",(compatibility_id,)).fetchone()
@@ -406,7 +406,7 @@ def review_lab_result_catalog_link(org_id, link_id, approved, reviewer_label, re
     reviewer=(reviewer_label or "").strip()
     if not reviewer: raise ValueError("Identifique o revisor responsável pela associação.")
     with transaction() as db:
-        link=db.execute("""SELECT l.*,lr.quality_status,r.status AS report_status,
+        link=db.execute("""SELECT l.*,lr.quality_status,lr.record_status,r.status AS report_status,
             ac.status AS compatibility_status,ac.version_number AS current_compatibility_version,
             ac.valid_from,ac.valid_until
             FROM lab_result_catalog_links l
@@ -419,7 +419,7 @@ def review_lab_result_catalog_link(org_id, link_id, approved, reviewer_label, re
             raise ValueError("Proposta de associação não encontrada ou já revisada.")
         status="approved" if approved else "rejected"
         if approved:
-            if link["report_status"]!="accepted" or link["quality_status"] not in {"accepted","accepted_with_warning"}:
+            if link["record_status"]!="active" or link["report_status"]!="accepted" or link["quality_status"] not in {"accepted","accepted_with_warning"}:
                 raise ValueError("O resultado deixou de atender aos critérios de aceitação laboratorial.")
             if link["compatibility_status"]!="approved" or link["current_compatibility_version"]!=link["compatibility_version"]:
                 raise ValueError("A compatibilidade foi alterada ou deixou de estar aprovada; revise a proposta.")
@@ -527,7 +527,7 @@ def create_lab_result_normalization(org_id, result_id, catalog_link_id,
     if not reason: raise ValueError("Informe a justificativa da normalização.")
     rid=new_id()
     with transaction() as db:
-        row=db.execute("""SELECT lr.original_value_text,lr.original_unit_text,
+        row=db.execute("""SELECT lr.original_value_text,lr.original_unit_text,lr.record_status,
           l.status AS link_status,l.compatibility_version,ac.version_number,
           ac.input_unit_id,ac.normalized_unit_id,iu.symbol AS input_symbol
           FROM lab_results lr JOIN reports r ON r.id=lr.report_id
@@ -536,7 +536,7 @@ def create_lab_result_normalization(org_id, result_id, catalog_link_id,
           JOIN measurement_units iu ON iu.id=ac.input_unit_id
           WHERE lr.id=? AND l.id=? AND l.organization_id=? AND r.organization_id=?""",
           (result_id,catalog_link_id,org_id,org_id)).fetchone()
-        if not row or row["link_status"]!="approved" or row["version_number"]!=row["compatibility_version"]:
+        if not row or row["record_status"]!="active" or row["link_status"]!="approved" or row["version_number"]!=row["compatibility_version"]:
             raise ValueError("A normalização exige associação aprovada e versão vigente.")
         source_value=_parse_decimal_result(row["original_value_text"])
         target_unit=row["normalized_unit_id"] or row["input_unit_id"]
