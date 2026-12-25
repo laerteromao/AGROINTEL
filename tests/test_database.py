@@ -62,7 +62,7 @@ class DatabaseTests(unittest.TestCase):
   from agrointel.services import create_report,add_lab_result
   sample=create_sample(self.org,"AM-SEM-VINCULO")
   report=create_report(self.org,"LAUDO-SEM-VINCULO")
-  with self.assertRaises(ValueError): add_lab_result(self.org,report,sample,"pH","5,2")
+  with self.assertRaises(ValueError): add_lab_result(self.org,report,sample,"pH",original_value)
 
  def test_lab_result_requires_confirmed_link(self):
   from agrointel.services import create_report,link_report_sample,add_lab_result
@@ -190,7 +190,7 @@ class DatabaseTests(unittest.TestCase):
   with self.assertRaises(ValueError):
    review_analytical_compatibility(compatibility,True,"Revisor teste")
 
- def _accepted_lab_result_for_catalog_test(self):
+ def _accepted_lab_result_for_catalog_test(self, original_value="5,2"):
   from agrointel.services import (create_report,link_report_sample,review_report_sample,
    add_lab_result,review_lab_result,close_report_review)
   sample=create_sample(self.org,"AM-CATALOG-LINK")
@@ -291,8 +291,7 @@ class DatabaseTests(unittest.TestCase):
  def test_normalization_rejects_ambiguous_numeric_text(self):
   from agrointel.services import (create_lab_result_catalog_link,create_lab_result_normalization,
    review_lab_result_catalog_link)
-  result=self._accepted_lab_result_for_catalog_test()
-  with transaction() as db: db.execute("UPDATE lab_results SET original_value_text='1.234,5' WHERE id=?",(result,))
+  result=self._accepted_lab_result_for_catalog_test("1.234,5")
   compatibility=self._approved_compatibility_for_catalog_test()
   link=create_lab_result_catalog_link(self.org,result,compatibility,"Teste numérico")
   review_lab_result_catalog_link(self.org,link,True,"Revisor do vínculo")
