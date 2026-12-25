@@ -46,6 +46,13 @@ class IntegrityTriggerTests(unittest.TestCase):
             [("report-a", self.org_a, "lab-a", "RA"),
              ("report-b", self.org_b, "lab-b", "RB")],
         )
+        self.rev_a, self.rev_b = "rev-a", "rev-b"
+        self.db.executemany(
+            """INSERT INTO report_revisions(
+               id,report_id,organization_id,version_number,revision_kind,reason,is_current
+            ) VALUES(?,?,?,1,'original','Test fixture',1)""",
+            [(self.rev_a, "report-a", self.org_a), (self.rev_b, "report-b", self.org_b)],
+        )
         self.db.commit()
 
     def tearDown(self):
@@ -100,8 +107,8 @@ class IntegrityTriggerTests(unittest.TestCase):
                 ("report-a", "sample-b", "X"),
             )
         self.db.execute(
-            "INSERT INTO report_samples(report_id,sample_id,laboratory_sample_label) VALUES(?,?,?)",
-            ("report-a", "sample-a", "A"),
+            "INSERT INTO report_samples(report_id,sample_id,laboratory_sample_label,report_revision_id) VALUES(?,?,?,?)",
+            ("report-a", "sample-a", "A", self.rev_a),
         )
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(
@@ -117,8 +124,8 @@ class IntegrityTriggerTests(unittest.TestCase):
                 ("result-null", "report-a", None, "pH", "5.2"),
             )
         self.db.execute(
-            "INSERT INTO report_samples(report_id,sample_id,laboratory_sample_label,link_status) VALUES(?,?,?,'pending')",
-            ("report-a", "sample-a", "A"),
+            "INSERT INTO report_samples(report_id,sample_id,laboratory_sample_label,link_status,report_revision_id) VALUES(?,?,?,'pending',?)",
+            ("report-a", "sample-a", "A", self.rev_a),
         )
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(
@@ -131,9 +138,9 @@ class IntegrityTriggerTests(unittest.TestCase):
             ("report-a", "sample-a"),
         )
         self.db.execute(
-            """INSERT INTO lab_results(id,report_id,sample_id,original_parameter_label,original_value_text)
-               VALUES(?,?,?,?,?)""",
-            ("result-a", "report-a", "sample-a", "pH", "5.2"),
+            """INSERT INTO lab_results(id,report_id,sample_id,original_parameter_label,original_value_text,report_revision_id)
+               VALUES(?,?,?,?,?,?)""",
+            ("result-a", "report-a", "sample-a", "pH", "5.2", self.rev_a),
         )
         self.db.commit()
         with self.assertRaises(sqlite3.IntegrityError):
