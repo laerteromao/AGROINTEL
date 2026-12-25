@@ -589,3 +589,13 @@ Itens restantes: C-02, A-08, M-01, A-07, A-04, A-03, A-02, M-03, M-04, B-01 e B-
 - O teste ainda não foi executado: a API de commits registra o commit, mas não disparou workflow; o status do commit permanece pending e não há run correspondente. A integração GitHub disponível permite ler e commitar arquivos, mas não oferece execução/dispatch manual do workflow. Não declarar teste vermelho nem corrigir antes da evidência exigida.
 - **Bloqueio:** aguardar CI acionável ou disponibilizar mecanismo de execução do workflow/testes. Não avançar A-01, A-05, A-06 ou M-02 até a suíte inteira ser executada e passar.
 - Próxima ação exata: executar o workflow `AGROINTEL Soil tests` para o SHA `3a30ba4856b06f7639e1a9e952a9cfb9121913ef`; confirmar falha esperada do novo teste; então adicionar `.streamlit/config.toml` com `[server]\naddress = "localhost"`, confirmar suíte verde e commitar a correção.
+
+
+### Atualização de execução — A-01 concluído e A-05 corrigido (25/12/2026)
+
+- A-01 — concluído: o teste de segurança de rede foi executado no CI e confirmou a ausência inicial da configuração. A correção adicionou `.streamlit/config.toml` com `[server]\naddress = "localhost"`. Commit da correção: `1f9b770435daac398f8ea1cd8e20c6ec80f68c49`; GitHub Actions run `51738414713`: success, suíte completa.
+- A-05 — teste de regressão: commit `4f3105908586583463d7da9fa3ee47a53b705bf1`; run `51738675992` executou 58 testes e falhou somente nos subcasos `1.234` e `12.345`, pois o parser não os rejeitava. Os casos censurados `<0,1` e `≤0,1` já eram rejeitados pela validação decimal.
+- Causa identificada no código: a expressão regular do parser continha escape duplicado para o ponto decimal, impedindo a detecção do padrão de milhar ambíguo.
+- Correção A-05 commitada separadamente em `48a39f0750cc2c78877c34f3df2e3dccf13dba0e` (`fix: rejeita separadores laboratoriais ambíguos`), ajustando o escape para reconhecer o ponto literal. O diff foi conferido. **CI deste commit ainda não apareceu na consulta; A-05 permanece pendente de suíte completa verde.**
+- Não avançar para A-06/M-02 enquanto o CI de `48a39f0750cc2c78877c34f3df2e3dccf13dba0e` não confirmar a suíte completa. Não declarar teste verde com base apenas na inspeção do diff.
+- Observação de processo: a API de commits não dispara imediatamente um run em toda operação; consultar novamente os runs do SHA antes de concluir que não houve execução. Não usar run de SHA anterior como substituto.
