@@ -322,10 +322,24 @@ elif page=="Catálogo técnico":
                     create_catalog_item(kind,code,name,dimension or None,description or None,unit_name or None,definition or None)
                     st.success("Item cadastrado como rascunho."); st.rerun()
                 except Exception as e: st.error(str(e))
-        for key,label in [("matrices","Matrizes"),("parameters","Parâmetros"),("units","Unidades")]:
+        for key,label,table in [("matrices","Matrizes","matrices"),("parameters","Parâmetros","parameters"),("units","Unidades","measurement_units")]:
             st.markdown(f"**{label}**")
             st.dataframe([dict(x) for x in catalog[key]],use_container_width=True,hide_index=True)
-        st.info("A aprovação de matrizes, parâmetros e unidades ficará bloqueada na interface até existir trilha própria de revisão com revisor e justificativa. Isso evita aprovações sem auditoria.")
+            for item in catalog[key]:
+                transitions={"draft":["under_review"],"under_review":["approved","suspended"],
+                             "approved":["suspended","obsolete"],"suspended":["under_review","obsolete"],
+                             "obsolete":[]}.get(item["status"],[])
+                if transitions:
+                    with st.expander(f"Revisar {item['code']} · {item['status']}"):
+                        with st.form(f"catalog_review_{table}_{item['id']}"):
+                            next_status=st.selectbox("Próximo estado",transitions,key=f"catalog_status_{item['id']}")
+                            item_reviewer=st.text_input("Responsável pela revisão",key=f"catalog_reviewer_{item['id']}")
+                            item_reason=st.text_area("Motivo obrigatório",key=f"catalog_reason_{item['id']}")
+                            if st.form_submit_button("Registrar revisão do item"):
+                                try:
+                                    set_catalog_item_status(table,item["id"],next_status,item_reviewer,item_reason)
+                                    st.success("Estado do item atualizado com autoria e justificativa."); st.rerun()
+                                except Exception as e: st.error(str(e))
     with tab_methods:
         st.markdown("**Cadastrar método analítico**")
         verified_sources=[x for x in catalog["sources"] if x["verification_status"]=="verified"]
@@ -345,7 +359,21 @@ elif page=="Catálogo técnico":
                         st.success("Método cadastrado como rascunho."); st.rerun()
                     except Exception as e: st.error(str(e))
         st.dataframe([dict(x) for x in catalog["methods"]],use_container_width=True,hide_index=True)
-        st.info("A aprovação de métodos exige revisão auditável; a interface mantém os métodos em rascunho até a trilha de revisão específica ser concluída.")
+        for method in catalog["methods"]:
+            transitions={"draft":["under_review"],"under_review":["approved","suspended"],
+                         "approved":["suspended","obsolete"],"suspended":["under_review","obsolete"],
+                         "obsolete":[]}.get(method["status"],[])
+            if transitions:
+                with st.expander(f"Revisar método {method['code']} · {method['status']}"):
+                    with st.form(f"method_review_{method['id']}"):
+                        next_status=st.selectbox("Próximo estado",transitions,key=f"method_status_{method['id']}")
+                        method_reviewer=st.text_input("Responsável pela revisão",key=f"method_reviewer_{method['id']}")
+                        method_reason=st.text_area("Motivo obrigatório",key=f"method_reason_{method['id']}")
+                        if st.form_submit_button("Registrar revisão do método"):
+                            try:
+                                set_catalog_item_status("analytical_methods",method["id"],next_status,method_reviewer,method_reason)
+                                st.success("Estado do método atualizado."); st.rerun()
+                            except Exception as e: st.error(str(e))
     with tab_compat:
         st.markdown("**Cadastrar compatibilidade analítica**")
         approved_matrices=[x for x in catalog["matrices"] if x["status"]=="approved"]
@@ -379,16 +407,17 @@ elif page=="Catálogo técnico":
                         st.success("Compatibilidade cadastrada como rascunho."); st.rerun()
                     except Exception as e: st.error(str(e))
         st.dataframe([dict(x) for x in catalog["compatibilities"]],use_container_width=True,hide_index=True)
-        reviewable=[x for x in catalog["compatibilities"] if x["status"] in {"draft","under_review"}]
+        reviewable=[x for x in catalog["compatibilities"] if x["status"] in {"draft","under_review"} or (x["status"]=="suspended" and x["review_decision"]=="rejected")]
         if reviewable:
             comp_map={f"v{x['version_number']} · {x['id'][:8]} · {x['status']}":x["id"] for x in reviewable}
             with st.form("compatibility_review"):
                 comp=st.selectbox("Compatibilidade para revisar",list(comp_map))
                 reviewer=st.text_input("Revisor responsável")
+                reason=st.text_area("Motivo obrigatório da decisão")
                 approve=st.radio("Decisão",["Aprovar","Rejeitar"],horizontal=True)
                 if st.form_submit_button("Registrar revisão"):
                     try:
-                        review_analytical_compatibility(comp_map[comp],approve=="Aprovar",reviewer)
+                        review_analytical_compatibility(comp_map[comp],approve=="Aprovar",reviewer,reason)
                         st.success("Revisão da compatibilidade registrada."); st.rerun()
                     except Exception as e: st.error(str(e))
 
