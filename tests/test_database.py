@@ -300,3 +300,11 @@ class DatabaseTests(unittest.TestCase):
    create_lab_result_normalization(self.org,result,link,"Formato numérico ambíguo")
 
 if __name__=="__main__": unittest.main()
+
+
+ def test_numeric_parser_blocks_thousands_ambiguity_and_detection_limits(self):
+  from agrointel.services import _parse_decimal_result
+  for raw in ("1.234", "12.345", "<0,1", "≤0,1"):
+   with self.subTest(raw=raw):
+    with self.assertRaises(ValueError):
+     _parse_decimal_result(raw)
