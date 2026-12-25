@@ -33,7 +33,7 @@ def list_document_anomalies():
             continue
         if path.is_symlink():
             anomalies.append({"name": relative, "reason": "link simbólico"})
-        elif not re.fullmatch(r"[0-9a-f]{32}\\.(pdf|png|jpg)", relative):
+        elif not re.fullmatch(r"[0-9a-f]{32}\.(pdf|png|jpg)", relative):
             anomalies.append({"name": relative, "reason": "nome ou caminho não reconhecido"})
         elif relative not in expected:
             anomalies.append({"name": relative, "reason": "documento sem registro no banco"})
