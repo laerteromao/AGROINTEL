@@ -138,12 +138,13 @@ elif page=="Laudos laboratoriais":
         for item in linked:
             st.write(f"{item['laboratory_sample_label']} → {item['sample_code']} · {item['link_status']}")
             if item["link_status"]=="pending":
+                link_reviewer=st.text_input("Responsável pela conferência do vínculo",key="link_reviewer_"+item["sample_id"])
                 c1,c2=st.columns(2)
                 if c1.button("Confirmar vínculo",key="confirm_"+item["sample_id"]):
-                    try: review_report_sample(ORG,rid,item["sample_id"],True); st.rerun()
+                    try: review_report_sample(ORG,rid,item["sample_id"],True,link_reviewer); st.rerun()
                     except Exception as e: st.error(str(e))
                 if c2.button("Rejeitar vínculo",key="reject_"+item["sample_id"]):
-                    try: review_report_sample(ORG,rid,item["sample_id"],False); st.rerun()
+                    try: review_report_sample(ORG,rid,item["sample_id"],False,link_reviewer); st.rerun()
                     except Exception as e: st.error(str(e))
             elif item["link_status"]=="rejected" and current["status"]=="pending_review":
                 with st.expander("Corrigir vínculo rejeitado · "+item["sample_code"]):
@@ -172,17 +173,19 @@ elif page=="Laudos laboratoriais":
                 st.write(f"{item['original_parameter_label']}: {item['original_value_text']} {item['original_unit_text'] or ''} · {item['quality_status']} · {item['record_status']}")
                 if item["record_status"]=="active":
                     choice=st.selectbox("Conferência",["Selecione...","accepted","accepted_with_warning","restricted","rejected_for_use"],key="quality_"+item["id"])
+                    result_reviewer=st.text_input("Responsável pela conferência do resultado",key="result_reviewer_"+item["id"])
                     if st.button("Salvar conferência",key="save_quality_"+item["id"]):
                         if choice=="Selecione...":
                             st.warning("Escolha explicitamente o estado de conferência.")
                         else:
-                            try: review_lab_result(ORG,item["id"],choice); st.rerun()
+                            try: review_lab_result(ORG,item["id"],choice,reviewer_label=result_reviewer); st.rerun()
                             except Exception as e: st.error(str(e))
+            report_reviewer=st.text_input("Responsável pelo encerramento do laudo",key="report_reviewer_"+rid)
             if st.button("Encerrar laudo como aceito",key="accept_report_"+rid):
-                try: close_report_review(ORG,rid,True); st.success("Laudo aceito para registro.")
+                try: close_report_review(ORG,rid,True,reviewer_label=report_reviewer); st.success("Laudo aceito para registro.")
                 except Exception as e: st.error(str(e))
             if st.button("Encerrar laudo como rejeitado",key="reject_report_"+rid):
-                try: close_report_review(ORG,rid,False); st.success("Laudo rejeitado.")
+                try: close_report_review(ORG,rid,False,reviewer_label=report_reviewer); st.success("Laudo rejeitado.")
                 except Exception as e: st.error(str(e))
 
         # Associação controlada ao catálogo: somente após encerramento e aceitação do laudo.
