@@ -67,7 +67,7 @@ class CatalogReviewTests(unittest.TestCase):
     def test_compatibility_rejection_is_a_valid_audited_state(self):
         source = create_technical_source("Fonte não verificada")
         matrix = create_catalog_item("matrices", "M1", "Matriz")
-        parameter = create_catalog_item("parameters", "P1", "Parâmetro")
+        parameter = create_catalog_item("parameters", "P1", "Parâmetro", dimension="dimensionless")
         unit = create_catalog_item("measurement_units", "U1", "u", unit_name="Unidade")
         method = create_analytical_method("M1", "Método", source)
         compatibility = create_analytical_compatibility(
