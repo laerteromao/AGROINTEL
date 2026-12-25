@@ -599,3 +599,12 @@ Itens restantes: C-02, A-08, M-01, A-07, A-04, A-03, A-02, M-03, M-04, B-01 e B-
 - Correção A-05 commitada separadamente em `48a39f0750cc2c78877c34f3df2e3dccf13dba0e` (`fix: rejeita separadores laboratoriais ambíguos`), ajustando o escape para reconhecer o ponto literal. O diff foi conferido. **CI deste commit ainda não apareceu na consulta; A-05 permanece pendente de suíte completa verde.**
 - Não avançar para A-06/M-02 enquanto o CI de `48a39f0750cc2c78877c34f3df2e3dccf13dba0e` não confirmar a suíte completa. Não declarar teste verde com base apenas na inspeção do diff.
 - Observação de processo: a API de commits não dispara imediatamente um run em toda operação; consultar novamente os runs do SHA antes de concluir que não houve execução. Não usar run de SHA anterior como substituto.
+
+
+### Atualização de execução — A-05 e A-06 concluídos (25/12/2026)
+
+- A-05 — concluído: o teste vermelho identificou que `1.234` e `12.345` eram aceitos; a expressão regular tinha escape duplicado. Correção no commit `48a39f0750cc2c78877c34f3df2e3dccf13dba0e`. CI run `51738982980`: success. Os formatos censurados `<0,1` e `≤0,1` já eram bloqueados pela validação numérica.
+- A-06 — teste primeiro: commit `1002423ce410b9c74a89a26f41ded84c73e1347f`; CI run `51739073663`: falhou apenas nos dois novos testes (leitura de documento adulterado e geração de backup com documento adulterado/ausente), confirmando a falha.
+- A-06 — correções: `ea78801b1e09a6e98f1cc4f48061e9c4aa84cf43` verifica SHA-256 e tamanho ao ler documentos atuais e versões; `7e32d1bb2a7d8743b67587494d6997a48a882e76` cruza arquivos físicos com registros e hashes do snapshot SQLite e também valida a correspondência banco/manifesto na restauração; `99619c54c934633914b0cab1d877f6a71c6ed287` corrige a expressão regular de nome interno usada no backup.
+- CI do commit final A-06: run `51739231164`, suíte completa concluída com **success**. O teste comprova a rejeição de adulteração e ausência de documento no backup; a restauração também confere se os documentos do pacote correspondem aos registros e hashes do banco.
+- A-01, A-05 e A-06 estão concluídos. Próximo item: M-02. Continuar com teste primeiro, CI vermelho esperado, correção, suíte verde e commit separado. Não avançar se a suíte não passar.
