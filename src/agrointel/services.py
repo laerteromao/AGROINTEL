@@ -131,6 +131,153 @@ def create_sample(org_id,sample_code,collected_at=None,depth_top_cm=None,depth_b
 
 def list_properties(org_id):
     with transaction() as db: return db.execute("SELECT * FROM properties WHERE organization_id=? ORDER BY name",(org_id,)).fetchall()
+
+def _require_maintenance_actor(actor_label, reason):
+    actor=(actor_label or "").strip()
+    why=(reason or "").strip()
+    if not actor: raise ValueError("Identifique o responsável pela alteração.")
+    if not why: raise ValueError("Informe o motivo da alteração.")
+    return actor,why
+
+
+def update_property(org_id, property_id, name, municipality="", state="MT",
+                    area_ha=None, actor_label=None, reason=None):
+    actor,why=_require_maintenance_actor(actor_label,reason)
+    name=(name or "").strip()
+    if not name: raise ValueError("Informe o nome da propriedade.")
+    if area_ha is not None and area_ha<=0: raise ValueError("A área deve ser maior que zero.")
+    with transaction() as db:
+        row=db.execute("SELECT * FROM properties WHERE id=? AND organization_id=? AND status='active'",
+                       (property_id,org_id)).fetchone()
+        if not row: raise ValueError("Propriedade ativa não encontrada.")
+        before=dict(row)
+        db.execute("""UPDATE properties SET name=?,municipality=?,state=?,total_area_ha=?
+                      WHERE id=? AND organization_id=?""",
+                   (name,municipality.strip() or None,state.strip() or None,area_ha,property_id,org_id))
+        after={**before,"name":name,"municipality":municipality.strip() or None,
+               "state":state.strip() or None,"total_area_ha":area_ha}
+        _audit_event(db,org_id,"property",property_id,"updated",actor,why,before,after)
+
+
+def archive_property(org_id, property_id, actor_label, reason):
+    actor,why=_require_maintenance_actor(actor_label,reason)
+    with transaction() as db:
+        row=db.execute("SELECT * FROM properties WHERE id=? AND organization_id=? AND status='active'",
+                       (property_id,org_id)).fetchone()
+        if not row: raise ValueError("Propriedade ativa não encontrada.")
+        if db.execute("SELECT 1 FROM fields WHERE property_id=? AND status='active' LIMIT 1",
+                      (property_id,)).fetchone():
+            raise ValueError("Arquive ou transfira os talhões ativos antes de arquivar a propriedade.")
+        before=dict(row)
+        db.execute("UPDATE properties SET status='archived' WHERE id=? AND organization_id=?",
+                   (property_id,org_id))
+        _audit_event(db,org_id,"property",property_id,"archived",actor,why,before,
+                     {**before,"status":"archived"})
+
+
+def update_field(org_id, field_id, code, name="", area_ha=None,
+                 previous_crop="", cultivation_system="", actor_label=None, reason=None):
+    actor,why=_require_maintenance_actor(actor_label,reason)
+    code=(code or "").strip()
+    if not code: raise ValueError("Informe o código do talhão.")
+    if area_ha is not None and area_ha<=0: raise ValueError("A área deve ser maior que zero.")
+    with transaction() as db:
+        row=db.execute("SELECT * FROM fields WHERE id=? AND organization_id=? AND status='active'",
+                       (field_id,org_id)).fetchone()
+        if not row: raise ValueError("Talhão ativo não encontrado.")
+        if not db.execute("SELECT 1 FROM properties WHERE id=? AND organization_id=? AND status='active'",
+                          (row["property_id"],org_id)).fetchone():
+            raise ValueError("A propriedade do talhão não está ativa.")
+        before=dict(row)
+        db.execute("""UPDATE fields SET code=?,name=?,area_ha=?,previous_crop=?,cultivation_system=?
+                      WHERE id=? AND organization_id=?""",
+                   (code,name.strip() or None,area_ha,previous_crop.strip() or None,
+                    cultivation_system.strip() or None,field_id,org_id))
+        after={**before,"code":code,"name":name.strip() or None,"area_ha":area_ha,
+               "previous_crop":previous_crop.strip() or None,
+               "cultivation_system":cultivation_system.strip() or None}
+        _audit_event(db,org_id,"field",field_id,"updated",actor,why,before,after)
+
+
+def archive_field(org_id, field_id, actor_label, reason):
+    actor,why=_require_maintenance_actor(actor_label,reason)
+    with transaction() as db:
+        row=db.execute("SELECT * FROM fields WHERE id=? AND organization_id=? AND status='active'",
+                       (field_id,org_id)).fetchone()
+        if not row: raise ValueError("Talhão ativo não encontrado.")
+        before=dict(row)
+        db.execute("UPDATE fields SET status='archived' WHERE id=? AND organization_id=?",
+                   (field_id,org_id))
+        _audit_event(db,org_id,"field",field_id,"archived",actor,why,before,
+                     {**before,"status":"archived"})
+
+
+def update_sample(org_id, sample_id, sample_code, collected_at=None,
+                  depth_top_cm=None, depth_bottom_cm=None, purpose="", notes="",
+                  actor_label=None, reason=None):
+    actor,why=_require_maintenance_actor(actor_label,reason)
+    code=(sample_code or "").strip()
+    if not code: raise ValueError("Informe a identificação da amostra.")
+    collected_at=_parse_iso_date(collected_at,"Data de coleta")
+    if (depth_top_cm is None)!=(depth_bottom_cm is None):
+        raise ValueError("Informe as duas profundidades ou deixe ambas sem informação.")
+    if depth_top_cm is not None and depth_bottom_cm<=depth_top_cm:
+        raise ValueError("A profundidade final deve ser maior que a inicial.")
+    with transaction() as db:
+        row=db.execute("SELECT * FROM samples WHERE id=? AND organization_id=? AND status='active'",
+                       (sample_id,org_id)).fetchone()
+        if not row: raise ValueError("Amostra ativa não encontrada.")
+        before=dict(row)
+        db.execute("""UPDATE samples SET sample_code=?,collected_at=?,depth_top_cm=?,
+                      depth_bottom_cm=?,purpose=?,notes=? WHERE id=? AND organization_id=?""",
+                   (code,collected_at,depth_top_cm,depth_bottom_cm,purpose or None,notes or None,
+                    sample_id,org_id))
+        after={**before,"sample_code":code,"collected_at":collected_at,
+               "depth_top_cm":depth_top_cm,"depth_bottom_cm":depth_bottom_cm,
+               "purpose":purpose or None,"notes":notes or None}
+        _audit_event(db,org_id,"sample",sample_id,"updated",actor,why,before,after)
+
+
+def archive_sample(org_id, sample_id, actor_label, reason):
+    actor,why=_require_maintenance_actor(actor_label,reason)
+    with transaction() as db:
+        row=db.execute("SELECT * FROM samples WHERE id=? AND organization_id=? AND status='active'",
+                       (sample_id,org_id)).fetchone()
+        if not row: raise ValueError("Amostra ativa não encontrada.")
+        before=dict(row)
+        db.execute("UPDATE samples SET status='archived' WHERE id=? AND organization_id=?",
+                   (sample_id,org_id))
+        _audit_event(db,org_id,"sample",sample_id,"archived",actor,why,before,
+                     {**before,"status":"archived"})
+
+
+def update_laboratory(org_id, laboratory_id, name, actor_label=None, reason=None):
+    actor,why=_require_maintenance_actor(actor_label,reason)
+    name=(name or "").strip()
+    if not name: raise ValueError("Informe o nome do laboratório.")
+    with transaction() as db:
+        row=db.execute("SELECT * FROM laboratories WHERE id=? AND organization_id=? AND status='active'",
+                       (laboratory_id,org_id)).fetchone()
+        if not row: raise ValueError("Laboratório ativo não encontrado.")
+        before=dict(row)
+        db.execute("UPDATE laboratories SET name=? WHERE id=? AND organization_id=?",
+                   (name,laboratory_id,org_id))
+        _audit_event(db,org_id,"laboratory",laboratory_id,"updated",actor,why,before,
+                     {**before,"name":name})
+
+
+def archive_laboratory(org_id, laboratory_id, actor_label, reason):
+    actor,why=_require_maintenance_actor(actor_label,reason)
+    with transaction() as db:
+        row=db.execute("SELECT * FROM laboratories WHERE id=? AND organization_id=? AND status='active'",
+                       (laboratory_id,org_id)).fetchone()
+        if not row: raise ValueError("Laboratório ativo não encontrado.")
+        before=dict(row)
+        db.execute("UPDATE laboratories SET status='archived' WHERE id=? AND organization_id=?",
+                   (laboratory_id,org_id))
+        _audit_event(db,org_id,"laboratory",laboratory_id,"archived",actor,why,before,
+                     {**before,"status":"archived"})
+
 def list_fields(org_id):
     with transaction() as db: return db.execute("SELECT f.*,p.name AS property_name FROM fields f JOIN properties p ON p.id=f.property_id WHERE f.organization_id=? ORDER BY p.name,f.code",(org_id,)).fetchall()
 def list_samples(org_id):
@@ -141,7 +288,7 @@ def active_fields(org_id):
     with transaction() as db:
         return db.execute("""SELECT f.id,f.code,f.name,p.name AS property_name
             FROM fields f JOIN properties p ON p.id=f.property_id
-            WHERE f.organization_id=? AND f.status='active'
+            WHERE f.organization_id=? AND f.status='active' AND p.status='active'
             ORDER BY p.name,f.code,f.id""",(org_id,)).fetchall()
 
 
@@ -192,7 +339,7 @@ def link_report_sample(org_id, report_id, sample_id, laboratory_sample_label):
     with transaction() as db:
         if not db.execute("SELECT 1 FROM reports WHERE id=? AND organization_id=? AND status='pending_review'",(report_id,org_id)).fetchone():
             raise ValueError("Laudo inexistente, de outra organização ou já encerrado.")
-        if not db.execute("SELECT 1 FROM samples WHERE id=? AND organization_id=?",(sample_id,org_id)).fetchone():
+        if not db.execute("SELECT 1 FROM samples WHERE id=? AND organization_id=? AND status='active'",(sample_id,org_id)).fetchone():
             raise ValueError("Amostra interna inválida para a organização ativa.")
         duplicate=db.execute(
             """SELECT 1 FROM report_samples
