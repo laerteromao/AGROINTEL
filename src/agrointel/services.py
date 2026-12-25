@@ -753,6 +753,9 @@ def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
             source=db.execute("SELECT verification_status FROM technical_sources WHERE id=?",(source_id,)).fetchone() if source_id else None
             if not source or source["verification_status"]!="verified":
                 raise ValueError("Compatibilidade exige fonte técnica verificada.")
+            today=db.execute("SELECT date('now')").fetchone()[0]
+            if (row["valid_from"] and row["valid_from"]>today) or (row["valid_until"] and row["valid_until"]<today):
+                raise ValueError("A compatibilidade está fora da vigência informada.")
             if row["parameter_dimension"] and row["input_dimension"] and row["parameter_dimension"]!=row["input_dimension"]:
                 raise ValueError("A dimensão da unidade de entrada não corresponde ao parâmetro.")
             if row["normalized_unit_id"]:
