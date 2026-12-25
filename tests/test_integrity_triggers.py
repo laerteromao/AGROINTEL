@@ -116,6 +116,25 @@ class IntegrityTriggerTests(unittest.TestCase):
                 ("sample-b", "report-a", "sample-a"),
             )
 
+    def test_laboratory_sample_label_is_unique_within_report(self):
+        self.db.execute(
+            "INSERT INTO samples(id,organization_id,sample_code) VALUES(?,?,?)",
+            ("sample-a2", self.org_a, "SA2"),
+        )
+        self.db.execute(
+            """INSERT INTO report_samples(
+                report_id,sample_id,laboratory_sample_label,link_status,report_revision_id
+            ) VALUES(?,?,?,'pending',?)""",
+            ("report-a", "sample-a", "LAB-01", self.rev_a),
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO report_samples(
+                    report_id,sample_id,laboratory_sample_label,link_status,report_revision_id
+                ) VALUES(?,?,?,'pending',?)""",
+                ("report-a", "sample-a2", " lab-01 ", self.rev_a),
+            )
+
     def test_result_requires_non_null_sample_and_confirmed_link(self):
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(
