@@ -49,7 +49,7 @@ Examine os arquivos disponíveis, especialmente:
 - app.py
 - app_inicial.py
 - app_v02.py
-- agrointel.db
+- data/agrointel_mvp.db
 - demais arquivos de documentação, código, testes e dados de exemplo que estiverem disponíveis.
 
 Não presuma que a lista acima representa todos os arquivos existentes. Explore o repositório.
