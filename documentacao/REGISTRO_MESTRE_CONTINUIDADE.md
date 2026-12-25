@@ -650,3 +650,14 @@ Itens restantes: C-02, A-08, M-01, A-07, A-04, A-03, A-02, M-03, M-04, B-01 e B-
 - CI final no commit `f86dbe85ccff6c0953ca8bc9521e71d221dab32f`: run `51740849363`, suíte completa **success**.
 - M-01 concluído. A-08 continua parcial conforme registro anterior.
 - Próximo item da sequência: A-07.
+
+
+### Atualização de execução — M-01 concluído (25/12/2026)
+
+- Testes primeiro: commit `9533a391080b715ecb4536449a0b0a2be72c3a53`; CI run `51740686997` falhou nos dois casos previstos: rótulo de amostra do laboratório repetido para duas amostras internas e laudo aceito sem resultado.
+- Correção de serviço: commit `0420027649478adc63eae981943435baeaf9cb7b`. O serviço rejeita rótulos repetidos no mesmo laudo (comparação sem distinção de maiúsculas/minúsculas e ignorando espaços externos) e não aceita encerrar como aceito sem ao menos um resultado ativo conferido como `accepted` ou `accepted_with_warning`.
+- Defesa no banco: migração v12 no commit `dee4085d84cc9cc39d66cdcdb1bf73cb7f7f6ea8`, com gatilhos de unicidade de rótulo em inserção e atualização.
+- Testes de migração e integridade atualizados nos commits `dc2d175bcee6b97dfb88f4c5399f4c1846008c2e`, `7bc3089c0b61434d21fb33b33e42dde246461976`, `0946db8ca4772393bd7825e2d778bedbc89057a3` e `f86dbe85ccff6c0953ca8bc9521e71d221dab32f`.
+- CI final no commit `f86dbe85ccff6c0953ca8bc9521e71d221dab32f`: run `51740849363`, suíte completa **success**.
+- M-01 concluído. A-08 continua parcial conforme registro anterior.
+- Próximo item da sequência: A-07.
