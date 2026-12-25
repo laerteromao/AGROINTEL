@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -81,6 +81,9 @@ def initialize_database():
             version = 14
         if version < 15:
             _run_migration(db, SCHEMA_V15, 15)
+            version = 15
+        if version < 16:
+            _run_migration(db, SCHEMA_V16, 16)
     return path
 
 SCHEMA_V1 = """
@@ -754,4 +757,19 @@ WHEN NEW.dimension IS NULL OR NEW.dimension NOT IN (
  'temperature','pressure','electrical_conductivity'
 )
 BEGIN SELECT RAISE(ABORT,'unit dimension is required and controlled'); END;
+""";
+
+
+SCHEMA_V16 = """
+-- Resultados substituídos não devem impedir a revisão do vínculo da versão atual.
+DROP TRIGGER IF EXISTS trg_report_sample_protect_results_update;
+CREATE TRIGGER trg_report_sample_protect_results_update
+BEFORE UPDATE OF report_id,sample_id,link_status ON report_samples
+WHEN EXISTS (
+ SELECT 1 FROM lab_results lr
+ WHERE lr.report_id=OLD.report_id AND lr.sample_id=OLD.sample_id
+ AND lr.record_status='active'
+)
+ AND (NEW.report_id<>OLD.report_id OR NEW.sample_id<>OLD.sample_id OR NEW.link_status<>'confirmed')
+BEGIN SELECT RAISE(ABORT, 'active lab results prevent report/sample link changes'); END;
 """;
