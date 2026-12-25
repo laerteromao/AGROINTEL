@@ -507,7 +507,7 @@ def _parse_decimal_result(value_text):
     raw=(value_text or "").strip().replace(" ","")
     # Um ponto seguido de exatamente três algarismos pode representar milhar
     # ou decimal. Sem convenção declarada, não inferir: exigir revisão manual.
-    if re.fullmatch(r"[+-]?[0-9]{1,3}\\.[0-9]{3}", raw):
+    if re.fullmatch(r"[+-]?[0-9]{1,3}\.[0-9]{3}", raw):
         raise ValueError("Separador numérico ambíguo; mantenha o valor original para revisão manual.")
     if not raw or not re.fullmatch(r"[+-]?(?:[0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)",raw):
         raise ValueError("Valor não é um número decimal inequívoco; mantenha-o para revisão manual.")
