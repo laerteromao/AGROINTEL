@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -72,6 +72,9 @@ def initialize_database():
             version = 11
         if version < 12:
             _run_migration(db, SCHEMA_V12, 12)
+            version = 12
+        if version < 13:
+            _run_migration(db, SCHEMA_V13, 13)
     return path
 
 SCHEMA_V1 = """
@@ -639,4 +642,29 @@ WHEN NEW.laboratory_sample_label IS NOT NULL
     AND lower(trim(rs.laboratory_sample_label))=lower(trim(NEW.laboratory_sample_label))
  )
 BEGIN SELECT RAISE(ABORT,'laboratory sample label already assigned in this report'); END;
+""";
+
+
+SCHEMA_V13 = """
+ALTER TABLE audit_events ADD COLUMN actor_label TEXT;
+ALTER TABLE audit_events ADD COLUMN before_json TEXT;
+ALTER TABLE audit_events ADD COLUMN after_json TEXT;
+
+CREATE TRIGGER trg_audit_events_no_update
+BEFORE UPDATE ON audit_events
+BEGIN SELECT RAISE(ABORT,'audit events are immutable'); END;
+
+CREATE TRIGGER trg_audit_events_no_delete
+BEFORE DELETE ON audit_events
+BEGIN SELECT RAISE(ABORT,'audit events cannot be deleted'); END;
+
+CREATE TRIGGER trg_lab_results_original_immutable_update
+BEFORE UPDATE OF report_id,sample_id,report_revision_id,
+ original_parameter_label,original_value_text,original_unit_text,created_at
+ON lab_results
+BEGIN SELECT RAISE(ABORT,'original laboratory result fields are immutable'); END;
+
+CREATE TRIGGER trg_lab_results_no_delete
+BEFORE DELETE ON lab_results
+BEGIN SELECT RAISE(ABORT,'laboratory results cannot be deleted'); END;
 """;
