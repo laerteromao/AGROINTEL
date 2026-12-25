@@ -96,7 +96,8 @@ def read_report_document(org_id, report_id):
     """Lê o original por chave interna; nunca aceita caminho fornecido pelo usuário."""
     with transaction() as db:
         row = db.execute(
-            "SELECT document_storage_key FROM reports WHERE id=? AND organization_id=?",
+            """SELECT document_storage_key,document_sha256,document_size_bytes
+               FROM reports WHERE id=? AND organization_id=?""",
             (report_id, org_id),
         ).fetchone()
     if not row or not row["document_storage_key"]:
@@ -108,7 +109,10 @@ def read_report_document(org_id, report_id):
     path = (root / key).resolve()
     if path.parent != root or not path.is_file():
         raise FileNotFoundError("Arquivo original ausente; restauração do backup necessária.")
-    return path.read_bytes()
+    content = path.read_bytes()
+    if len(content) != row["document_size_bytes"] or hashlib.sha256(content).hexdigest() != row["document_sha256"]:
+        raise ValueError("Falha de integridade: o documento original foi alterado ou está incompleto.")
+    return content
 
 
 def attach_report_revision(org_id, report_id, filename, content, revision_kind, reason, author_label=None):
@@ -187,8 +191,8 @@ def read_report_revision_document(org_id, revision_id):
     """Lê o documento de uma versão específica dentro da organização."""
     with transaction() as db:
         row = db.execute(
-            """SELECT document_storage_key FROM report_revisions
-               WHERE id=? AND organization_id=?""",
+            """SELECT document_storage_key,document_sha256,document_size_bytes
+               FROM report_revisions WHERE id=? AND organization_id=?""",
             (revision_id,org_id),
         ).fetchone()
     if not row or not row["document_storage_key"]:
@@ -200,4 +204,7 @@ def read_report_revision_document(org_id, revision_id):
     path=(root/key).resolve()
     if path.parent!=root or not path.is_file():
         raise FileNotFoundError("Arquivo da versão ausente; restauração do backup necessária.")
-    return path.read_bytes()
+    content=path.read_bytes()
+    if len(content)!=row["document_size_bytes"] or hashlib.sha256(content).hexdigest()!=row["document_sha256"]:
+        raise ValueError("Falha de integridade: o documento desta versão foi alterado ou está incompleto.")
+    return content
