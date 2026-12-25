@@ -2,8 +2,41 @@
 from uuid import uuid4
 import json
 from decimal import Decimal, InvalidOperation
+from datetime import date, datetime
 import re
 from .database import transaction
+
+def _parse_iso_date(value, label):
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        parsed=value.date()
+    elif isinstance(value, date):
+        parsed=value
+    elif isinstance(value, str):
+        try:
+            parsed=date.fromisoformat(value)
+        except ValueError:
+            raise ValueError(f"{label} deve estar no formato AAAA-MM-DD e ser uma data válida.")
+        if parsed.isoformat()!=value:
+            raise ValueError(f"{label} deve estar no formato AAAA-MM-DD.")
+    else:
+        raise ValueError(f"{label} deve estar no formato AAAA-MM-DD.")
+    return parsed.isoformat()
+
+
+def _is_within_validity(valid_from, valid_until, today=None):
+    start=_parse_iso_date(valid_from,"Início da vigência")
+    end=_parse_iso_date(valid_until,"Fim da vigência")
+    current=today or date.today()
+    if isinstance(current,str):
+        current=date.fromisoformat(current)
+    elif isinstance(current,datetime):
+        current=current.date()
+    if start and date.fromisoformat(start)>current: return False
+    if end and date.fromisoformat(end)<current: return False
+    return True
+
 
 def new_id(): return str(uuid4())
 
