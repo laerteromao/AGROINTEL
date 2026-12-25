@@ -154,7 +154,8 @@ class DatabaseTests(unittest.TestCase):
   source=create_technical_source("Fonte pendente")
   method=create_analytical_method("M-01","Método fictício",source)
   with self.assertRaises(ValueError):
-   set_catalog_item_status("analytical_methods",method,"approved")
+   set_catalog_item_status("analytical_methods",method,"under_review","Revisor teste","Encaminhado")
+   set_catalog_item_status("analytical_methods",method,"approved","Revisor teste","Aprovação")
 
  def test_compatibility_requires_approved_items_and_verified_source(self):
   from agrointel.services import (create_technical_source,verify_technical_source,
@@ -170,8 +171,9 @@ class DatabaseTests(unittest.TestCase):
   with self.assertRaises(ValueError):
    review_analytical_compatibility(compatibility,True,"Revisor teste","Conferência da compatibilidade")
   for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
-   set_catalog_item_status(table,item,"approved")
-  review_analytical_compatibility(compatibility,True,"Revisor teste")
+   set_catalog_item_status(table,item,"under_review","Revisor teste","Encaminhado para revisão")
+   set_catalog_item_status(table,item,"approved","Revisor teste","Aprovado após conferência")
+  review_analytical_compatibility(compatibility,True,"Revisor teste","Compatibilidade aprovada após revisão")
   with transaction() as db:
    self.assertEqual(db.execute("SELECT status FROM analytical_compatibilities WHERE id=?",(compatibility,)).fetchone()[0],"approved")
 
@@ -186,7 +188,8 @@ class DatabaseTests(unittest.TestCase):
   method=create_analytical_method("MET-D","Método",source)
   compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
   for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
-   set_catalog_item_status(table,item,"approved")
+   set_catalog_item_status(table,item,"under_review","Revisor teste","Encaminhado para revisão")
+   set_catalog_item_status(table,item,"approved","Revisor teste","Aprovado após conferência")
   with self.assertRaises(ValueError):
    review_analytical_compatibility(compatibility,True,"Revisor teste","Compatibilidade aprovada após revisão")
 
@@ -213,7 +216,8 @@ class DatabaseTests(unittest.TestCase):
   unit=create_catalog_item("measurement_units","UNIT-LINK","1",dimension="dimensionless",unit_name="adimensional")
   method=create_analytical_method("MET-LINK","Método fictício",source)
   for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
-   set_catalog_item_status(table,item,"approved")
+   set_catalog_item_status(table,item,"under_review","Revisor teste","Encaminhado para revisão")
+   set_catalog_item_status(table,item,"approved","Revisor teste","Aprovado após conferência")
   compatibility=create_analytical_compatibility(matrix,parameter,method,unit,source_id=source)
   review_analytical_compatibility(compatibility,True,"Revisor catálogo","Compatibilidade aprovada após revisão")
   return compatibility
