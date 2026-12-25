@@ -197,7 +197,7 @@ class DatabaseTests(unittest.TestCase):
   report=create_report(self.org,"LAUDO-CATALOG-LINK")
   link_report_sample(self.org,report,sample,"PONTO 1")
   review_report_sample(self.org,report,sample,True,"Responsável fictício")
-  result=add_lab_result(self.org,report,sample,"pH","5,4","unidade fictícia")
+  result=add_lab_result(self.org,report,sample,"pH",original_value,"unidade fictícia")
   review_lab_result(self.org,result,"accepted",reviewer_label="Responsável fictício")
   close_report_review(self.org,report,True,"Conferência de teste",reviewer_label="Responsável fictício")
   return result
