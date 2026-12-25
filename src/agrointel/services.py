@@ -316,6 +316,13 @@ def list_laboratories(org_id):
             (org_id,),
         ).fetchall()
 
+def list_all_laboratories(org_id):
+    with transaction() as db:
+        return db.execute(
+            "SELECT * FROM laboratories WHERE organization_id=? ORDER BY name,id",
+            (org_id,),
+        ).fetchall()
+
 
 def create_report(org_id, report_code, laboratory_id=None, issued_at=None, document_filename=None, document_sha256=None, document_mime_type=None, notes=""):
     code=(report_code or "").strip()
