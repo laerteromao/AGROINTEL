@@ -51,7 +51,7 @@ O schema está na versão 15. Há cadastro de propriedades/talhões/amostras, fl
 | M-05 | Pendente de validação agronômica | Lacunas da tabela de fósforo não devem ser preenchidas por inferência. Exige fonte original e validação profissional. |
 | M-06 | Pendente de decisão do usuário | Banco legado permanece intocado; nenhuma limpeza de histórico ou alteração em `main`. |
 | B-01 | Concluído | `app.py`, `app_inicial.py` e `app_v02.py` foram copiados, verificados e retirados da raiz; cópias preservadas em `legado/`. |
-| B-02 | Concluído | Streamlit 1.69.0/Pandas 3.1.2 fixados; documentos carregados sob demanda; restauração de backup em streaming; testes de interface e memória adicionados. |
+| B-02 | Concluído | Streamlit 1.69.0/Pandas 3.1.2 fixados; documentos carregados sob demanda; restauração de backup em streaming; testes de interface e memória adicionados (94 testes totais). |
 
 ## 4. Decisões confirmadas pelo usuário
 
