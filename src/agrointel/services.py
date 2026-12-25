@@ -620,19 +620,35 @@ def create_analytical_method(code, name, source_id, description=None,
             (rid,code,name,description,source_id,version_label,limitations))
     return rid
 
-def set_catalog_item_status(table, item_id, status):
+def set_catalog_item_status(table, item_id, status, reviewer_label, reason):
+    reviewer=(reviewer_label or "").strip()
+    reason=(reason or "").strip()
+    if not reviewer: raise ValueError("Identifique o responsável pela revisão do item.")
+    if not reason: raise ValueError("Informe o motivo da alteração do estado.")
     if table not in {"matrices","parameters","measurement_units","analytical_methods"}:
         raise ValueError("Tipo de item de catálogo inválido.")
     if status not in {"under_review","approved","suspended","obsolete"}:
         raise ValueError("Estado de catálogo inválido.")
+    transitions={
+        "draft":{"under_review"},
+        "under_review":{"approved","suspended"},
+        "approved":{"suspended","obsolete"},
+        "suspended":{"under_review","obsolete"},
+        "obsolete":set(),
+    }
     with transaction() as db:
         row=db.execute(f"SELECT * FROM {table} WHERE id=?",(item_id,)).fetchone()
         if not row: raise ValueError("Item de catálogo não encontrado.")
+        current=row["status"]
+        if status not in transitions.get(current,set()):
+            raise ValueError(f"Transição de {current} para {status} não permitida.")
         if status=="approved" and table=="analytical_methods":
             source=db.execute("SELECT verification_status FROM technical_sources WHERE id=?",(row["source_id"],)).fetchone()
             if not source or source["verification_status"]!="verified":
                 raise ValueError("Método exige fonte técnica verificada.")
         db.execute(f"UPDATE {table} SET status=? WHERE id=?",(status,item_id))
+        _audit_event(db,ensure_default_organization(),table,item_id,"status_"+status,reviewer,reason,
+                     {"status":current},{"status":status})
 
 def create_analytical_compatibility(matrix_id, parameter_id, method_id,
                                     input_unit_id, normalized_unit_id=None,
@@ -665,9 +681,11 @@ def create_analytical_compatibility(matrix_id, parameter_id, method_id,
     return rid
 
 def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
-                                    reviewed_at=None):
+                                    reason, reviewed_at=None):
     reviewer=(reviewer_label or "").strip()
+    reason=(reason or "").strip()
     if not reviewer: raise ValueError("Identifique o revisor da compatibilidade.")
+    if not reason: raise ValueError("Informe o motivo da decisão.")
     with transaction() as db:
         row=db.execute("""SELECT ac.*,m.status AS matrix_status,p.status AS parameter_status,
             p.dimension AS parameter_dimension,am.status AS method_status,am.source_id AS method_source_id,
@@ -681,7 +699,10 @@ def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
             LEFT JOIN measurement_units nu ON nu.id=ac.normalized_unit_id
             WHERE ac.id=?""",(compatibility_id,)).fetchone()
         if not row: raise ValueError("Compatibilidade analítica não encontrada.")
-        status="approved" if approved else "rejected"
+        if row["status"] not in {"draft","under_review","suspended"}:
+            raise ValueError("Compatibilidade não está disponível para revisão.")
+        if row["status"]=="suspended" and row["review_decision"]!="rejected":
+            raise ValueError("Somente compatibilidade rejeitada pode voltar à revisão.")
         if approved:
             if any(row[k]!="approved" for k in
                    ("matrix_status","parameter_status","method_status","input_status")):
@@ -697,9 +718,15 @@ def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
                     raise ValueError("A unidade normalizada precisa estar aprovada.")
                 if row["input_dimension"] and row["normalized_dimension"] and row["input_dimension"]!=row["normalized_dimension"]:
                     raise ValueError("Unidades de dimensões diferentes não podem ser associadas.")
+        status="approved" if approved else "suspended"
+        decision="approved" if approved else "rejected"
         db.execute("""UPDATE analytical_compatibilities
-            SET status=?,reviewer_label=?,reviewed_at=COALESCE(?,CURRENT_TIMESTAMP)
-            WHERE id=?""",(status,reviewer,reviewed_at,compatibility_id))
+            SET status=?,review_decision=?,reviewer_label=?,reviewed_at=COALESCE(?,CURRENT_TIMESTAMP)
+            WHERE id=?""",(status,decision,reviewer,reviewed_at,compatibility_id))
+        _audit_event(db,ensure_default_organization(),"analytical_compatibility",compatibility_id,
+                     "review_"+decision,reviewer,reason,
+                     {"status":row["status"],"review_decision":row["review_decision"]},
+                     {"status":status,"review_decision":decision})
 
 def list_technical_catalog():
     with transaction() as db:
