@@ -26,7 +26,7 @@ class AuditImmutabilityTests(unittest.TestCase):
         self.lab = create_laboratory(self.org, "Laboratório fictício")
         self.report = create_report(self.org, "AUDIT-REPORT", self.lab)
         link_report_sample(self.org, self.report, self.sample, "AUD-01")
-        review_report_sample(self.org, self.report, self.sample, True)
+        review_report_sample(self.org, self.report, self.sample, True, "Responsável fictício")
         self.result = add_lab_result(self.org, self.report, self.sample, "pH", "5,2")
 
     def tearDown(self):
