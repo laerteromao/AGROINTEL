@@ -72,7 +72,7 @@ class FullBackupTests(unittest.TestCase):
             members = {name: source.read(name) for name in source.namelist()
                        if name != "manifest.json"}
         sentinel = Path(self.tmp.name) / "must_not_be_created.txt"
-        entry = "documents/" + str(sentinel).lstrip("/")
+        entry = "documents//" + str(sentinel).lstrip("/")
         payload = b"documento ficticio"
         members[entry] = payload
         manifest["files"][entry] = {
