@@ -126,6 +126,14 @@ class ReportDocumentStorageTests(unittest.TestCase):
         self.assertEqual(active_links, 0)
         self.assertEqual(history["record_status"], "superseded")
         self.assertNotEqual(history["report_revision_id"], revision["revision_id"])
+        with database.transaction() as db:
+            with self.assertRaises(Exception):
+                db.execute("DELETE FROM report_sample_link_history WHERE report_id=?", (report,))
+        from agrointel.services import create_lab_result_catalog_link, create_lab_result_normalization
+        with self.assertRaises(ValueError):
+            create_lab_result_catalog_link(self.org, old_result, "compatibilidade-inexistente", "teste")
+        with self.assertRaises(ValueError):
+            create_lab_result_normalization(self.org, old_result, "vinculo-inexistente", "teste")
 
         link_report_sample(self.org, report, sample, "PONTO 01")
         review_report_sample(self.org, report, sample, True)
