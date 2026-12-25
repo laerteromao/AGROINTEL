@@ -299,14 +299,14 @@ elif page=="Catálogo técnico":
                     st.write(f"{event['created_at']} · {event['verification_status']} · {event['reviewer_label']}: {event['reason']}")
                 source_options={"verified":["under_review","rejected"],"under_review":["verified","rejected"],"rejected":["under_review","verified"]}[source["verification_status"]]
                 with st.form(f"source_review_{source['id']}"):
-                        decision=st.selectbox("Resultado da revisão",source_options,format_func=lambda x:{"under_review":"Em análise","verified":"Verificada","rejected":"Rejeitada"}[x])
-                        reviewer=st.text_input("Revisor responsável")
-                        reason=st.text_area("Justificativa obrigatória")
-                        if st.form_submit_button("Registrar revisão da fonte"):
-                            try:
-                                verify_technical_source(source["id"],decision,reviewer,reason)
-                                st.success("Revisão registrada no histórico imutável."); st.rerun()
-                            except Exception as e: st.error(str(e))
+                    decision=st.selectbox("Resultado da revisão",source_options,format_func=lambda x:{"under_review":"Em análise","verified":"Verificada","rejected":"Rejeitada"}[x])
+                    reviewer=st.text_input("Revisor responsável")
+                    reason=st.text_area("Justificativa obrigatória")
+                    if st.form_submit_button("Registrar revisão da fonte"):
+                        try:
+                            verify_technical_source(source["id"],decision,reviewer,reason)
+                            st.success("Revisão registrada no histórico imutável."); st.rerun()
+                        except Exception as e: st.error(str(e))
     with tab_items:
         st.caption("Cadastro de itens sem aprovação automática.")
         kind=st.selectbox("Tipo de item",["matrices","parameters","measurement_units"],format_func=lambda x:{"matrices":"Matriz","parameters":"Parâmetro","measurement_units":"Unidade de medida"}[x])
