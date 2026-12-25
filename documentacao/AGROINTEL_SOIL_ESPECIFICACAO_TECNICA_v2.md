@@ -1,8 +1,8 @@
 # AGROINTEL Soil — Especificação Técnica Consolidada v2.0
 
-**Status:** documento de arquitetura e requisitos para orientar a reconstrução incremental do núcleo agronômico.  
-**Data:** 24/12/2026  
-**Base:** Arquitetura v1.1, especificação inicial v0.1, auditoria técnica independente e estado implementado na branch `laboratorio-mvp`.
+**Status:** especificação de domínio e arquitetura, atualizada para refletir o estado real do hardening.  
+**Data:** 25/12/2026  
+**Base:** Arquitetura v1.1, especificação inicial v0.1, auditoria independente Claude e implementação validada na branch `hardening-auditoria-20261225`.
 
 > Esta especificação não valida tabelas de fertilidade, fórmulas, doses ou recomendações. Ela define como tais conhecimentos deverão ser representados, verificados e executados com rastreabilidade. Não utilizar a versão atual do software com dados reais.
 
@@ -33,11 +33,13 @@ O MVP será construído em camadas incrementais. A primeira entrega agronômica 
 
 ## 2. Arquitetura e limites operacionais
 
-Tecnologias aprovadas: Python, Streamlit e SQLite; monólito modular local, com camadas de interface, serviços, repositórios e domínio. O motor determinístico deverá ser independente da interface e da eventual camada de IA.
+Tecnologias aprovadas: Python, Streamlit e SQLite; aplicação local em monólito modular. A separação pretendida é interface, serviços, persistência e domínio; a implementação atual ainda concentra regras em `services.py` e a interface em `app_novo.py`, sem camada de repositórios completa.
 
-O estado atual possui cadastro básico, amostras, laudos, vínculos, transcrição literal, revisão, armazenamento documental, backup/restauração e versionamento de laudos. A branch `laboratorio-mvp` tem migrações v1–v6. O schema atual ainda não contém tabelas próprias para catálogo agronômico, normalização, regras de compatibilidade ou avaliações.
+O estado validado nesta branch inclui cadastro, amostras, laudos, vínculos, transcrição literal, revisão, armazenamento documental, backup/restauração, versionamento de laudos, catálogo técnico, compatibilidades, fontes técnicas, normalização e regras de conversão vinculadas a parâmetro. O schema está na versão 15. A branch ativa é `hardening-auditoria-20261225`; o último commit de código validado nesta atualização é `392bd142fab7400a401c4a2841ae084cb9a30302`, com CI run `51744102902` em sucesso.
 
-O isolamento por organização possui verificações em alguns relacionamentos, mas não equivale a autenticação, autorização ou isolamento completo. A aplicação permanece inadequada para dados reais e exposição em rede.
+O banco desta branch usa `data/agrointel_mvp.db` por padrão, salvo configuração de `AGROINTEL_DATA_DIR`. O banco legado `agrointel.db` pertence à branch `main` e não deve ser confundido com este arquivo.
+
+O isolamento por organização possui verificações em alguns relacionamentos, mas não equivale a autenticação, autorização ou isolamento completo. A autoria é um rótulo declarado pelo operador, não identidade autenticada. A aplicação permanece inadequada para dados reais e exposição em rede.
 
 ## 3. Modelo conceitual de dados laboratoriais
 
@@ -264,10 +266,12 @@ A migração v9 acrescenta `unit_conversion_rules` e `lab_result_normalizations`
 
 ### Regras de conversão
 - Representação declarativa decimal: fator multiplicativo e deslocamento aditivo; não há execução de expressão arbitrária.
-- Unidade de origem e destino precisam existir e possuir a mesma dimensão.
-- Fonte técnica verificada, vigência e revisor são necessários para aprovação.
-- Regra guarda versão, fonte, justificativa, fator, deslocamento e período de validade.
-- Conversões dimensionais diferentes são bloqueadas.
+- Cada regra é vinculada a um `parameter_id`; não é uma relação genérica entre duas unidades.
+- Parâmetro e unidades precisam estar aprovados e possuir dimensão obrigatória da lista controlada.
+- Unidade de origem e destino precisam ter a mesma dimensão do parâmetro vinculado. Conversões entre dimensões distintas, como concentração mássica e concentração de carga, são bloqueadas.
+- Fonte técnica verificada, vigência e revisor com justificativa são necessários para aprovação.
+- Regra guarda versão, parâmetro, fonte, justificativa, fator, deslocamento e período de validade.
+- A criação e a aprovação da normalização revalidam parâmetro, unidades, fonte e vigência; regra de outro parâmetro não pode ser reutilizada.
 
 ### Registro de normalização
 - Exige resultado de laudo aceito, qualidade laboratorial aceita e associação de catálogo aprovada.
@@ -292,5 +296,30 @@ A migração v10 cria `technical_source_reviews`, histórico separado e append-o
 - O estado corrente permanece em `technical_sources`; cada decisão fica registrada com identificador, estado, revisor, justificativa e data.
 - Registros de revisão não podem ser atualizados nem excluídos por comandos SQL comuns, protegidos por triggers.
 - O rótulo de revisor é declaração textual; não equivale a autenticação ou identidade verificada.
-- A interface ainda não possui tela própria de gestão/revisão do catálogo técnico.
+- A interface permite enviar matrizes, parâmetros, unidades e métodos para revisão, aprovar, suspender ou tornar obsoletos com responsável e motivo; compatibilidades podem ser aprovadas ou rejeitadas com justificativa.
+- Fontes já verificadas podem ser reabertas para revisão ou rejeitadas/revogadas pela tela. Compatibilidades aprovadas que perdem fonte, item ou vigência são sinalizadas como bloqueadas para novos usos.
 - A verificação documental de uma fonte não comprova, sozinha, validade agronômica regional ou adequação de uma regra de conversão.
+
+
+## 15. Hardening de integridade, auditoria e datas — schema v13–v15
+
+### Imutabilidade e autoria (v13)
+- Eventos de auditoria não podem ser atualizados ou excluídos por SQL comum.
+- Campos originais dos resultados laboratoriais não podem ser alterados e resultados não podem ser excluídos.
+- Revisões, encerramentos e reaberturas registram responsável, motivo e estados antes/depois.
+- Eventos anteriores à migração permanecem preservados; autoria e antes/depois não são inventados retroativamente.
+
+### Decisão de compatibilidade (v14)
+- A decisão humana é armazenada em `review_decision` (`approved` ou `rejected`), separada do estado operacional.
+- Rejeição usa estado operacional suspenso, mantendo o motivo e impedindo uso como compatibilidade aprovada.
+
+### Dimensões e conversões (v15)
+- Parâmetros e unidades exigem dimensão controlada no serviço e no banco.
+- Regras de conversão incluem parâmetro vinculado e são bloqueadas quando dimensão, fonte, aprovação ou vigência não correspondem.
+- Datas de emissão, coleta e vigência aceitam somente datas ISO válidas (`AAAA-MM-DD`) e são comparadas pelo calendário local do sistema.
+
+### Limites que permanecem
+- Não há autenticação de usuários nem autoria criptograficamente confiável.
+- O fluxo de cadastro/revisão de regra de conversão e o fluxo de normalização ainda não estão completos na interface.
+- Nenhuma regra de fertilidade, dose, recomendação ou interpretação regional está habilitada.
+- Não usar dados reais até concluir as etapas de segurança, validação profissional e nova auditoria independente.
