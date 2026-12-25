@@ -9,7 +9,7 @@ import streamlit as st
 from agrointel.database import initialize_database,integrity_report
 from agrointel.document_storage import attach_report_document,read_report_document,attach_report_revision,read_report_revision_document
 from agrointel.backup_service import create_full_backup,restore_full_backup
-from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility)
+from agrointel.services import (ensure_default_organization,create_property,create_field,create_sample,list_properties,list_fields,list_samples,active_properties,active_fields,field_option_label,create_laboratory,create_report,link_report_sample,add_lab_result,review_report_sample,review_lab_result,close_report_review,list_laboratories,list_reports,list_report_samples,list_lab_results,list_report_revisions,create_lab_result_catalog_link,review_lab_result_catalog_link,list_lab_result_catalog_links,list_technical_catalog,create_lab_result_normalization,review_lab_result_normalization,list_lab_result_normalizations,create_technical_source,verify_technical_source,list_technical_source_reviews,create_catalog_item,create_analytical_method,set_catalog_item_status,create_analytical_compatibility,review_analytical_compatibility)
 st.set_page_config(page_title="AGROINTEL Soil",page_icon="🌱",layout="wide")
 DB=initialize_database(); ORG=ensure_default_organization()
 st.title("AGROINTEL Soil")
@@ -39,7 +39,7 @@ elif page=="Talhões":
                 except Exception as e: st.error(str(e))
     st.dataframe([dict(x) for x in list_fields(ORG)],use_container_width=True,hide_index=True)
 elif page=="Amostras":
-    fields=active_fields(ORG); mapping={f"{x['code']} — {x['name'] or ''}":x["id"] for x in fields}
+    fields=active_fields(ORG); mapping={field_option_label(x):x["id"] for x in fields}
     with st.form("sample",clear_on_submit=True):
         code=st.text_input("Identificação interna*"); date=st.date_input("Data de coleta",value=None); top=st.number_input("Profundidade inicial (cm)",min_value=0.0,value=0.0); bottom=st.number_input("Profundidade final (cm)",min_value=0.0,value=0.0); selected=st.multiselect("Talhões abrangidos",list(mapping)); purpose=st.text_input("Finalidade"); notes=st.text_area("Observações")
         if st.form_submit_button("Salvar amostra"):
