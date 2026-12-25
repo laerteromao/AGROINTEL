@@ -88,5 +88,29 @@ class FullBackupTests(unittest.TestCase):
         self.assertFalse(sentinel.exists())
 
 
+    def test_read_rejects_document_modified_after_attachment(self):
+        with database.transaction() as db:
+            key = db.execute(
+                "SELECT document_storage_key FROM reports WHERE id=?", (self.report,)
+            ).fetchone()[0]
+        path = Path(self.tmp.name) / "documents" / "reports" / key
+        path.write_bytes(b"%PDF-1.7\\nconteudo adulterado\\n")
+        with self.assertRaises(ValueError):
+            read_report_document(self.org, self.report)
+
+    def test_backup_rejects_missing_or_modified_original_document(self):
+        with database.transaction() as db:
+            key = db.execute(
+                "SELECT document_storage_key FROM reports WHERE id=?", (self.report,)
+            ).fetchone()[0]
+        path = Path(self.tmp.name) / "documents" / "reports" / key
+        path.write_bytes(b"%PDF-1.7\\nconteudo adulterado\\n")
+        with self.assertRaises(ValueError):
+            create_full_backup(self.backup)
+        path.unlink()
+        with self.assertRaises((ValueError, FileNotFoundError)):
+            create_full_backup(self.backup)
+
+
 if __name__ == "__main__":
     unittest.main()
