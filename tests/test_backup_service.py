@@ -44,7 +44,7 @@ class FullBackupTests(unittest.TestCase):
         doc = next((Path(self.tmp.name) / "documents" / "reports").glob("*.pdf"))
         doc.unlink()
         result = restore_full_backup(self.backup)
-        self.assertEqual(result["schema_version"], 10)
+        self.assertEqual(result["schema_version"], 11)
         self.assertEqual(result["documents_restored"], 1)
         self.assertEqual(read_report_document(self.org, self.report), self.content)
         with database.transaction() as db:
