@@ -24,6 +24,24 @@ def _sha256(path):
     return digest.hexdigest()
 
 
+def _document_records(connection):
+    """Retorna a relação autoritativa de documentos referenciados pelo banco."""
+    rows = connection.execute(
+        """SELECT document_storage_key,document_sha256,document_size_bytes
+           FROM reports WHERE document_storage_key IS NOT NULL
+           UNION ALL
+           SELECT document_storage_key,document_sha256,document_size_bytes
+           FROM report_revisions WHERE document_storage_key IS NOT NULL"""
+    ).fetchall()
+    records = {}
+    for key, digest, size in rows:
+        metadata = (digest, size)
+        if key in records and records[key] != metadata:
+            raise ValueError("Metadados divergentes para o mesmo documento no banco.")
+        records[key] = metadata
+    return records
+
+
 def create_full_backup(destination):
     """Cria pacote ZIP consistente com DB SQLite e documentos, sem alterar origem."""
     target = Path(destination).expanduser().resolve()
@@ -37,17 +55,27 @@ def create_full_backup(destination):
         database.backup_database(snapshot)
         entries = {"database.sqlite3": {"sha256": _sha256(snapshot), "size": snapshot.stat().st_size}}
         files = [(snapshot, "database.sqlite3")]
+        with sqlite3.connect(snapshot) as snapshot_db:
+            expected_documents = _document_records(snapshot_db)
         root = document_root()
+        disk_documents = {}
         for path in sorted(root.rglob("*")):
             if path.is_symlink():
                 raise ValueError("Backup interrompido: link simbólico encontrado na pasta de documentos.")
             if path.is_file():
                 relative = path.relative_to(root).as_posix()
-                if not re.fullmatch(r"[0-9a-f]{32}\.(pdf|png|jpg)", relative):
+                if not re.fullmatch(r"[0-9a-f]{32}\\.(pdf|png|jpg)", relative):
                     raise ValueError("Estrutura inesperada na pasta de documentos.")
-                archive_name = f"documents/{relative}"
-                entries[archive_name] = {"sha256": _sha256(path), "size": path.stat().st_size}
-                files.append((path, archive_name))
+                disk_documents[relative] = path
+        if set(disk_documents) != set(expected_documents):
+            raise ValueError("Backup interrompido: arquivos no disco não correspondem aos documentos registrados no banco.")
+        for relative, (expected_hash, expected_size) in sorted(expected_documents.items()):
+            path = disk_documents[relative]
+            if path.stat().st_size != expected_size or _sha256(path) != expected_hash:
+                raise ValueError(f"Falha de integridade no documento original {relative}.")
+            archive_name = f"documents/{relative}"
+            entries[archive_name] = {"sha256": expected_hash, "size": expected_size}
+            files.append((path, archive_name))
         manifest = {"format_version": FORMAT_VERSION, "schema_version": database.SCHEMA_VERSION, "files": entries}
         temporary = target.with_name(target.name + ".tmp")
         try:
@@ -144,6 +172,13 @@ def restore_full_backup(source):
             version = check.execute("PRAGMA user_version").fetchone()[0]
             if version != manifest.get("schema_version") or version > database.SCHEMA_VERSION:
                 raise ValueError("Versão do banco incompatível com o aplicativo.")
+            expected_documents = _document_records(check)
+            archived_documents = {
+                name[len("documents/"):]: (metadata["sha256"], metadata["size"])
+                for name, metadata in manifest["files"].items() if name.startswith("documents/")
+            }
+            if archived_documents != expected_documents:
+                raise ValueError("Os documentos do backup não correspondem aos registros e hashes do banco.")
         staged_docs = stage / "documents" / "reports"
         staged_docs.mkdir(parents=True, exist_ok=True)
         live_db = database.database_path()
