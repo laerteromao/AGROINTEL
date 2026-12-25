@@ -714,4 +714,40 @@ WHEN NEW.parameter_id IS NULL OR NOT EXISTS (
  AND su.dimension=p.dimension AND tu.dimension=p.dimension
 )
 BEGIN SELECT RAISE(ABORT,'conversion rule must be linked to a parameter with matching unit dimensions'); END;
+
+CREATE TRIGGER trg_parameter_dimension_control_insert
+BEFORE INSERT ON parameters
+WHEN NEW.dimension IS NULL OR NEW.dimension NOT IN (
+ 'dimensionless','mass_concentration','molar_concentration','charge_concentration',
+ 'mass_fraction','volume_fraction','length','area','volume','mass','time',
+ 'temperature','pressure','electrical_conductivity'
+)
+BEGIN SELECT RAISE(ABORT,'parameter dimension is required and controlled'); END;
+
+CREATE TRIGGER trg_parameter_dimension_control_update
+BEFORE UPDATE OF dimension ON parameters
+WHEN NEW.dimension IS NULL OR NEW.dimension NOT IN (
+ 'dimensionless','mass_concentration','molar_concentration','charge_concentration',
+ 'mass_fraction','volume_fraction','length','area','volume','mass','time',
+ 'temperature','pressure','electrical_conductivity'
+)
+BEGIN SELECT RAISE(ABORT,'parameter dimension is required and controlled'); END;
+
+CREATE TRIGGER trg_unit_dimension_control_insert
+BEFORE INSERT ON measurement_units
+WHEN NEW.dimension IS NULL OR NEW.dimension NOT IN (
+ 'dimensionless','mass_concentration','molar_concentration','charge_concentration',
+ 'mass_fraction','volume_fraction','length','area','volume','mass','time',
+ 'temperature','pressure','electrical_conductivity'
+)
+BEGIN SELECT RAISE(ABORT,'unit dimension is required and controlled'); END;
+
+CREATE TRIGGER trg_unit_dimension_control_update
+BEFORE UPDATE OF dimension ON measurement_units
+WHEN NEW.dimension IS NULL OR NEW.dimension NOT IN (
+ 'dimensionless','mass_concentration','molar_concentration','charge_concentration',
+ 'mass_fraction','volume_fraction','length','area','volume','mass','time',
+ 'temperature','pressure','electrical_conductivity'
+)
+BEGIN SELECT RAISE(ABORT,'unit dimension is required and controlled'); END;
 """;
