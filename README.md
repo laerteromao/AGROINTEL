@@ -9,7 +9,7 @@ AGROINTEL Soil registra dados de propriedades, amostras e laudos laboratoriais, 
 **Aplicativo principal:** `app_novo.py`  
 **Banco padrão desta branch:** `data/agrointel_mvp.db` (configurável por `AGROINTEL_DATA_DIR`).
 
-## Implementado
+Os protótipos antigos (`app.py`, `app_inicial.py` e `app_v02.py`) foram preservados em `legado/`; não os execute como aplicação atual.\n\n## Implementado
 
 - Python + Streamlit + SQLite, com migrações versionadas, chaves estrangeiras e restrições no banco.
 - Cadastros de propriedades, talhões e amostras; identificação de talhões por propriedade, código e ID.
