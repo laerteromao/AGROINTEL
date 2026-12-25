@@ -392,6 +392,7 @@ def review_unit_conversion_rule(rule_id, approved, reviewer_label, reason):
     reason=(reason or "").strip()
     if not reviewer: raise ValueError("Identifique o revisor da regra.")
     if not reason: raise ValueError("Informe o motivo da decisão.")
+    audit_org=ensure_default_organization()
     with transaction() as db:
         row=db.execute("""SELECT cr.*,su.dimension AS source_dimension,tu.dimension AS target_dimension,
           su.status AS source_unit_status,tu.status AS target_unit_status,
@@ -419,7 +420,7 @@ def review_unit_conversion_rule(rule_id, approved, reviewer_label, reason):
         db.execute("""UPDATE unit_conversion_rules SET status=?,reviewer_label=?,
           reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='draft'""",
           (status,reviewer,rule_id))
-        _audit_event(db,ensure_default_organization(),"unit_conversion_rule",rule_id,
+        _audit_event(db,audit_org,"unit_conversion_rule",rule_id,
                      "review_"+status,reviewer,reason,
                      {"status":row["status"]},{"status":status,"parameter_id":row["parameter_id"]})
 
@@ -432,7 +433,7 @@ def create_lab_result_normalization(org_id, result_id, catalog_link_id,
     with transaction() as db:
         row=db.execute("""SELECT lr.original_value_text,lr.original_unit_text,lr.record_status,lr.quality_status,
           r.status AS report_status,l.status AS link_status,l.compatibility_version,
-          ac.id AS compatibility_id,ac.version_number,
+          ac.id AS compatibility_id,ac.parameter_id AS compatibility_parameter_id,ac.version_number,
           ac.input_unit_id,ac.normalized_unit_id,iu.symbol AS input_symbol
           FROM lab_results lr JOIN reports r ON r.id=lr.report_id
           JOIN lab_result_catalog_links l ON l.lab_result_id=lr.id
@@ -448,9 +449,12 @@ def create_lab_result_normalization(org_id, result_id, catalog_link_id,
         target_unit=row["normalized_unit_id"] or row["input_unit_id"]
         rule_version=None
         if conversion_rule_id:
-            rule=db.execute("""SELECT cr.*,su.dimension AS source_dimension,tu.dimension AS target_dimension
+            rule=db.execute("""SELECT cr.*,su.dimension AS source_dimension,tu.dimension AS target_dimension,
+              su.status AS source_unit_status,tu.status AS target_unit_status,
+              p.dimension AS parameter_dimension,p.status AS parameter_status
               FROM unit_conversion_rules cr JOIN measurement_units su ON su.id=cr.source_unit_id
-              JOIN measurement_units tu ON tu.id=cr.target_unit_id WHERE cr.id=?""",
+              JOIN measurement_units tu ON tu.id=cr.target_unit_id
+              JOIN parameters p ON p.id=cr.parameter_id WHERE cr.id=?""",
               (conversion_rule_id,)).fetchone()
             if not rule or rule["status"]!="approved": raise ValueError("Regra de conversão não aprovada.")
             today=db.execute("SELECT date('now')").fetchone()[0]
@@ -458,8 +462,13 @@ def create_lab_result_normalization(org_id, result_id, catalog_link_id,
                 raise ValueError("Regra de conversão fora da vigência.")
             if rule["source_unit_id"]!=row["input_unit_id"] or rule["target_unit_id"]!=target_unit:
                 raise ValueError("A regra não corresponde às unidades da compatibilidade.")
-            if rule["source_dimension"]!=rule["target_dimension"]:
-                raise ValueError("Dimensões incompatíveis.")
+            if rule["parameter_id"]!=row["compatibility_parameter_id"]:
+                raise ValueError("A regra de conversão pertence a outro parâmetro analítico.")
+            if (rule["parameter_status"]!="approved" or rule["source_unit_status"]!="approved" or
+                rule["target_unit_status"]!="approved" or not rule["parameter_dimension"] or
+                rule["source_dimension"]!=rule["parameter_dimension"] or
+                rule["target_dimension"]!=rule["parameter_dimension"]):
+                raise ValueError("Parâmetro ou unidades perderam aprovação ou possuem dimensão incompatível.")
             normalized=source_value*Decimal(rule["factor_decimal"])+Decimal(rule["offset_decimal"])
             rule_version=rule["version_number"]
         else:
@@ -484,9 +493,11 @@ def review_lab_result_normalization(org_id, normalization_id, approved, reviewer
     with transaction() as db:
         row=db.execute("""SELECT n.*,lr.quality_status,lr.record_status,r.status AS report_status,
           l.status AS link_status,l.compatibility_version AS linked_compatibility_version,
-          ac.id AS compatibility_id,ac.version_number AS compatibility_version,
+          ac.id AS compatibility_id,ac.parameter_id AS compatibility_parameter_id,ac.version_number AS compatibility_version,
           cr.status AS conversion_status,cr.version_number AS current_conversion_version,
           cr.valid_from AS conversion_valid_from,cr.valid_until AS conversion_valid_until,
+          cr.parameter_id AS conversion_parameter_id,cp.status AS conversion_parameter_status,
+          cp.dimension AS conversion_parameter_dimension,
           ts.verification_status AS conversion_source_status,
           su.dimension AS conversion_source_dimension,tu.dimension AS conversion_target_dimension,
           su.status AS conversion_source_unit_status,tu.status AS conversion_target_unit_status
@@ -495,6 +506,7 @@ def review_lab_result_normalization(org_id, normalization_id, approved, reviewer
           JOIN lab_result_catalog_links l ON l.id=n.catalog_link_id
           JOIN analytical_compatibilities ac ON ac.id=l.compatibility_id
           LEFT JOIN unit_conversion_rules cr ON cr.id=n.conversion_rule_id
+          LEFT JOIN parameters cp ON cp.id=cr.parameter_id
           LEFT JOIN technical_sources ts ON ts.id=cr.source_id
           LEFT JOIN measurement_units su ON su.id=cr.source_unit_id
           LEFT JOIN measurement_units tu ON tu.id=cr.target_unit_id
@@ -514,9 +526,13 @@ def review_lab_result_normalization(org_id, normalization_id, approved, reviewer
             if (row["conversion_status"]!="approved" or
                 row["current_conversion_version"]!=row["conversion_rule_version"] or
                 row["conversion_source_status"]!="verified" or
+                row["conversion_parameter_id"]!=row["compatibility_parameter_id"] or
+                row["conversion_parameter_status"]!="approved" or
                 row["conversion_source_unit_status"]!="approved" or
                 row["conversion_target_unit_status"]!="approved" or
-                row["conversion_source_dimension"]!=row["conversion_target_dimension"] or
+                not row["conversion_parameter_dimension"] or
+                row["conversion_source_dimension"]!=row["conversion_parameter_dimension"] or
+                row["conversion_target_dimension"]!=row["conversion_parameter_dimension"] or
                 (row["conversion_valid_from"] and row["conversion_valid_from"]>today) or
                 (row["conversion_valid_until"] and row["conversion_valid_until"]<today)):
                 raise ValueError("A regra de conversão foi alterada, perdeu aprovação ou está fora da vigência; revise a normalização.")
