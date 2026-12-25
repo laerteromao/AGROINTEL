@@ -608,3 +608,12 @@ Itens restantes: C-02, A-08, M-01, A-07, A-04, A-03, A-02, M-03, M-04, B-01 e B-
 - A-06 — correções: `ea78801b1e09a6e98f1cc4f48061e9c4aa84cf43` verifica SHA-256 e tamanho ao ler documentos atuais e versões; `7e32d1bb2a7d8743b67587494d6997a48a882e76` cruza arquivos físicos com registros e hashes do snapshot SQLite e também valida a correspondência banco/manifesto na restauração; `99619c54c934633914b0cab1d877f6a71c6ed287` corrige a expressão regular de nome interno usada no backup.
 - CI do commit final A-06: run `51739231164`, suíte completa concluída com **success**. O teste comprova a rejeição de adulteração e ausência de documento no backup; a restauração também confere se os documentos do pacote correspondem aos registros e hashes do banco.
 - A-01, A-05 e A-06 estão concluídos. Próximo item: M-02. Continuar com teste primeiro, CI vermelho esperado, correção, suíte verde e commit separado. Não avançar se a suíte não passar.
+
+
+### Atualização de execução — M-02 concluído (25/12/2026)
+
+- Testes de interface criados primeiro no commit `75fd2072acd80822db7426755129b913067bc695`. CI run `51739372427` falhou nos quatro casos previstos: profundidades iniciavam em zero, UF em MT, ano da fonte em 2026 e estado de conferência em `accepted`.
+- Correção no commit `9b9c64eefdd6118a4aae61de20873c821f31094d`: profundidades inicial/final começam vazias e são enviadas independentemente ao serviço (que rejeita preenchimento parcial); UF começa vazia; ano da fonte começa vazio e permanece opcional; conferência exige seleção explícita antes de gravar.
+- Os testes usam `streamlit.testing.v1.AppTest` para abrir as páginas e verificar os valores efetivos dos controles, além de preparar um laudo e resultado fictícios em banco temporário.
+- CI run `51739484817` no commit de correção: **success**, suíte completa.
+- M-02 concluído. Próximo item: C-02, respeitando teste vermelho, correção, suíte verde e commit.
