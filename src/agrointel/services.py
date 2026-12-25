@@ -217,7 +217,7 @@ def reopen_report_review(org_id, report_id, responsible_label, reason):
     if not reason: raise ValueError("Informe o motivo da reabertura.")
     with transaction() as db:
         report=db.execute(
-            "SELECT status FROM reports WHERE id=? AND organization_id=?",
+            "SELECT status,reviewed_at,review_notes FROM reports WHERE id=? AND organization_id=?",
             (report_id,org_id),
         ).fetchone()
         if not report: raise ValueError("Laudo não encontrado nesta organização.")
@@ -227,13 +227,8 @@ def reopen_report_review(org_id, report_id, responsible_label, reason):
             "UPDATE reports SET status='pending_review',reviewed_at=NULL WHERE id=? AND organization_id=?",
             (report_id,org_id),
         )
-        db.execute(
-            """INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
-               VALUES(?,?,?,?,?,?)""",
-            (new_id(),org_id,"report",report_id,"reopened",
-             f"Responsável: {responsible}. Motivo: {reason}"),
-        )
-
+        _audit_event(db,org_id,"report",report_id,"reopened",responsible,reason,
+                     dict(report),{"status":"pending_review","reviewed_at":None,"review_notes":report["review_notes"]})
 
 def reopen_report_sample_link(org_id, report_id, sample_id, responsible_label, reason):
     """Retorna vínculo rejeitado ao estado pendente sem apagar a rejeição auditada."""
@@ -257,272 +252,13 @@ def reopen_report_sample_link(org_id, report_id, sample_id, responsible_label, r
         ).fetchone()
         if not link or link["link_status"]!="rejected":
             raise ValueError("Somente um vínculo rejeitado pode ser reaberto.")
+        before={"link_status":link["link_status"]}
         db.execute(
             "UPDATE report_samples SET link_status='pending' WHERE report_id=? AND sample_id=?",
             (report_id,sample_id),
         )
-        db.execute(
-            """INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
-               VALUES(?,?,?,?,?,?)""",
-            (new_id(),org_id,"report_sample",report_id,"reopened",
-             f"Responsável: {responsible}. Motivo: {reason}"),
-        )
-
-
-def list_laboratories(org_id):
-    with transaction() as db: return db.execute("SELECT * FROM laboratories WHERE organization_id=? ORDER BY name",(org_id,)).fetchall()
-
-def list_reports(org_id):
-    with transaction() as db:
-        return db.execute("""SELECT r.*,l.name AS laboratory_name,COUNT(DISTINCT rs.sample_id) AS linked_samples,COUNT(DISTINCT lr.id) AS result_count
-                             FROM reports r LEFT JOIN laboratories l ON l.id=r.laboratory_id
-                             LEFT JOIN report_samples rs ON rs.report_id=r.id LEFT JOIN lab_results lr ON lr.report_id=r.id
-                             WHERE r.organization_id=? GROUP BY r.id ORDER BY r.received_at DESC""",(org_id,)).fetchall()
-
-def list_report_sample_link_history(org_id, report_id):
-    with transaction() as db:
-        return db.execute("""SELECT h.*,s.sample_code,rr.version_number
-                             FROM report_sample_link_history h
-                             JOIN reports r ON r.id=h.report_id
-                             JOIN samples s ON s.id=h.sample_id
-                             JOIN report_revisions rr ON rr.id=h.report_revision_id
-                             WHERE r.organization_id=? AND h.report_id=?
-                             ORDER BY rr.version_number DESC,h.archived_at DESC""",
-                          (org_id,report_id)).fetchall()
-
-
-def list_report_samples(org_id, report_id):
-    with transaction() as db:
-        return db.execute("""SELECT rs.*,s.sample_code,s.depth_top_cm,s.depth_bottom_cm FROM report_samples rs
-                             JOIN reports r ON r.id=rs.report_id JOIN samples s ON s.id=rs.sample_id
-                             WHERE r.organization_id=? AND rs.report_id=? ORDER BY s.sample_code""",(org_id,report_id)).fetchall()
-
-def list_lab_results(org_id, report_id):
-    with transaction() as db:
-        return db.execute("""SELECT lr.* FROM lab_results lr JOIN reports r ON r.id=lr.report_id
-                             WHERE r.organization_id=? AND lr.report_id=? ORDER BY lr.created_at,lr.id""",(org_id,report_id)).fetchall()
-
-
-def list_report_revisions(org_id, report_id):
-    with transaction() as db:
-        return db.execute("""SELECT rr.*,CASE WHEN rr.is_current=1 THEN 'vigente' ELSE 'substituída' END AS version_status
-                             FROM report_revisions rr JOIN reports r ON r.id=rr.report_id
-                             WHERE rr.organization_id=? AND rr.report_id=?
-                             ORDER BY rr.version_number DESC""",(org_id,report_id)).fetchall()
-
-
-# Catálogo técnico: registros começam em rascunho e não são usados
-# operacionalmente até aprovação explícita e rastreável.
-def create_technical_source(title, institution=None, authors=None, edition=None,
-                            publication_year=None, identifier=None, url=None,
-                            locator=None, accessed_at=None, notes=None):
-    title=(title or "").strip()
-    if not title: raise ValueError("Informe o título da fonte técnica.")
-    if publication_year is not None and not 1000 <= int(publication_year) <= 2200:
-        raise ValueError("Ano de publicação inválido.")
-    rid=new_id()
-    with transaction() as db:
-        db.execute("""INSERT INTO technical_sources(
-            id,title,institution,authors,edition,publication_year,identifier,url,
-            locator,accessed_at,notes,verification_status)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,'unverified')""",
-            (rid,title,institution,authors,edition,publication_year,identifier,url,
-             locator,accessed_at,notes))
-    return rid
-
-
-def verify_technical_source(source_id, verification_status, reviewer_label, reason):
-    allowed={"under_review","verified","rejected"}
-    reviewer=(reviewer_label or "").strip()
-    reason=(reason or "").strip()
-    if verification_status not in allowed:
-        raise ValueError("Estado de verificação da fonte inválido.")
-    if not reviewer or not reason:
-        raise ValueError("Identifique o revisor e registre a justificativa da verificação.")
-    review_id=new_id()
-    with transaction() as db:
-        row=db.execute("SELECT id,verification_status FROM technical_sources WHERE id=?",(source_id,)).fetchone()
-        if not row: raise ValueError("Fonte técnica não encontrada.")
-        if row["verification_status"]==verification_status:
-            raise ValueError("A fonte já está nesse estado; registre uma nova revisão somente quando houver nova avaliação.")
-        db.execute("UPDATE technical_sources SET verification_status=? WHERE id=?",
-                   (verification_status,source_id))
-        db.execute("""INSERT INTO technical_source_reviews(
-          id,source_id,verification_status,reviewer_label,reason)
-          VALUES(?,?,?,?,?)""",(review_id,source_id,verification_status,reviewer,reason))
-    return review_id
-
-
-def list_technical_source_reviews(source_id):
-    with transaction() as db:
-        return db.execute("""SELECT * FROM technical_source_reviews
-          WHERE source_id=? ORDER BY created_at DESC,id DESC""",(source_id,)).fetchall()
-
-
-def create_catalog_item(table, code, name, dimension=None, description=None, unit_name=None, definition=None):
-    definitions={
-        "matrices":("name","description"),
-        "parameters":("preferred_name","description"),
-        "measurement_units":("symbol","name","dimension","definition"),
-    }
-    if table not in definitions: raise ValueError("Tipo de item de catálogo inválido.")
-    code=(code or "").strip(); name=(name or "").strip()
-    if not code or not name: raise ValueError("Código e nome/símbolo são obrigatórios.")
-    rid=new_id()
-    with transaction() as db:
-        if table=="matrices":
-            db.execute("INSERT INTO matrices(id,code,name,description,status) VALUES(?,?,?,?, 'draft')",
-                       (rid,code,name,description))
-        elif table=="parameters":
-            db.execute("INSERT INTO parameters(id,code,preferred_name,dimension,description,status) VALUES(?,?,?,?,?,'draft')",
-                       (rid,code,name,dimension,description))
-        else:
-            unit_label=(unit_name or "").strip()
-            if not unit_label: raise ValueError("Informe o nome por extenso da unidade.")
-            db.execute("INSERT INTO measurement_units(id,code,symbol,name,dimension,definition,status) VALUES(?,?,?,?,?,?, 'draft')",
-                       (rid,code,name,unit_label,dimension,definition))
-    return rid
-
-
-def create_analytical_method(code, name, source_id, description=None,
-                             version_label=None, limitations=None):
-    code=(code or "").strip(); name=(name or "").strip()
-    if not code or not name: raise ValueError("Código e nome do método são obrigatórios.")
-    rid=new_id()
-    with transaction() as db:
-        source=db.execute("SELECT verification_status FROM technical_sources WHERE id=?",(source_id,)).fetchone()
-        if not source: raise ValueError("Fonte técnica não encontrada.")
-        db.execute("""INSERT INTO analytical_methods(
-            id,code,name,description,source_id,version_label,limitations,status)
-            VALUES(?,?,?,?,?,?,?,'draft')""",
-            (rid,code,name,description,source_id,version_label,limitations))
-    return rid
-
-
-def set_catalog_item_status(table, item_id, status):
-    if table not in {"matrices","parameters","measurement_units","analytical_methods"}:
-        raise ValueError("Tipo de item de catálogo inválido.")
-    if status not in {"under_review","approved","suspended","obsolete"}:
-        raise ValueError("Estado de catálogo inválido.")
-    with transaction() as db:
-        row=db.execute(f"SELECT * FROM {table} WHERE id=?",(item_id,)).fetchone()
-        if not row: raise ValueError("Item de catálogo não encontrado.")
-        if status=="approved" and table=="analytical_methods":
-            source=db.execute("SELECT verification_status FROM technical_sources WHERE id=?",(row["source_id"],)).fetchone()
-            if not source or source["verification_status"]!="verified":
-                raise ValueError("Método exige fonte técnica verificada.")
-        db.execute(f"UPDATE {table} SET status=? WHERE id=?",(status,item_id))
-
-
-def create_analytical_compatibility(matrix_id, parameter_id, method_id,
-                                    input_unit_id, normalized_unit_id=None,
-                                    source_id=None, conditions=None, limitations=None,
-                                    version_number=1, valid_from=None, valid_until=None):
-    if int(version_number)<1: raise ValueError("A versão deve ser maior que zero.")
-    if valid_from and valid_until and valid_until<valid_from:
-        raise ValueError("A vigência final não pode anteceder a inicial.")
-    rid=new_id()
-    with transaction() as db:
-        matrix=db.execute("SELECT status FROM matrices WHERE id=?",(matrix_id,)).fetchone()
-        parameter=db.execute("SELECT status,dimension FROM parameters WHERE id=?",(parameter_id,)).fetchone()
-        method=db.execute("SELECT status,source_id FROM analytical_methods WHERE id=?",(method_id,)).fetchone()
-        input_unit=db.execute("SELECT status,dimension FROM measurement_units WHERE id=?",(input_unit_id,)).fetchone()
-        if not all((matrix,parameter,method,input_unit)):
-            raise ValueError("Matriz, parâmetro, método e unidade de entrada devem existir.")
-        if normalized_unit_id:
-            normalized=db.execute("SELECT status,dimension FROM measurement_units WHERE id=?",(normalized_unit_id,)).fetchone()
-            if not normalized: raise ValueError("Unidade normalizada não encontrada.")
-        else:
-            normalized=None
-        if source_id and not db.execute("SELECT 1 FROM technical_sources WHERE id=?",(source_id,)).fetchone():
-            raise ValueError("Fonte técnica da compatibilidade não encontrada.")
-        db.execute("""INSERT INTO analytical_compatibilities(
-            id,matrix_id,parameter_id,method_id,input_unit_id,normalized_unit_id,
-            source_id,conditions,limitations,version_number,valid_from,valid_until,status)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'draft')""",
-            (rid,matrix_id,parameter_id,method_id,input_unit_id,normalized_unit_id,
-             source_id,conditions,limitations,int(version_number),valid_from,valid_until))
-    return rid
-
-
-def review_analytical_compatibility(compatibility_id, approved, reviewer_label,
-                                    reviewed_at=None):
-    reviewer=(reviewer_label or "").strip()
-    if not reviewer: raise ValueError("Identifique o revisor da compatibilidade.")
-    with transaction() as db:
-        row=db.execute("""SELECT ac.*,m.status AS matrix_status,p.status AS parameter_status,
-            p.dimension AS parameter_dimension,am.status AS method_status,am.source_id AS method_source_id,
-            iu.status AS input_status,iu.dimension AS input_dimension,
-            nu.status AS normalized_status,nu.dimension AS normalized_dimension
-            FROM analytical_compatibilities ac
-            JOIN matrices m ON m.id=ac.matrix_id
-            JOIN parameters p ON p.id=ac.parameter_id
-            JOIN analytical_methods am ON am.id=ac.method_id
-            JOIN measurement_units iu ON iu.id=ac.input_unit_id
-            LEFT JOIN measurement_units nu ON nu.id=ac.normalized_unit_id
-            WHERE ac.id=?""",(compatibility_id,)).fetchone()
-        if not row: raise ValueError("Compatibilidade analítica não encontrada.")
-        status="approved" if approved else "rejected"
-        if approved:
-            if any(row[k]!="approved" for k in
-                   ("matrix_status","parameter_status","method_status","input_status")):
-                raise ValueError("Todos os itens relacionados precisam estar aprovados.")
-            source_id=row["source_id"] or row["method_source_id"]
-            source=db.execute("SELECT verification_status FROM technical_sources WHERE id=?",(source_id,)).fetchone() if source_id else None
-            if not source or source["verification_status"]!="verified":
-                raise ValueError("Compatibilidade exige fonte técnica verificada.")
-            if row["parameter_dimension"] and row["input_dimension"] and row["parameter_dimension"]!=row["input_dimension"]:
-                raise ValueError("A dimensão da unidade de entrada não corresponde ao parâmetro.")
-            if row["normalized_unit_id"]:
-                if row["normalized_status"]!="approved":
-                    raise ValueError("A unidade normalizada precisa estar aprovada.")
-                if row["input_dimension"] and row["normalized_dimension"] and row["input_dimension"]!=row["normalized_dimension"]:
-                    raise ValueError("Unidades de dimensões diferentes não podem ser associadas.")
-        db.execute("""UPDATE analytical_compatibilities
-            SET status=?,reviewer_label=?,reviewed_at=COALESCE(?,CURRENT_TIMESTAMP)
-            WHERE id=?""",(status,reviewer,reviewed_at,compatibility_id))
-
-
-def list_technical_catalog():
-    with transaction() as db:
-        return {
-            "sources":db.execute("SELECT * FROM technical_sources ORDER BY title").fetchall(),
-            "matrices":db.execute("SELECT * FROM matrices ORDER BY code").fetchall(),
-            "parameters":db.execute("SELECT * FROM parameters ORDER BY code").fetchall(),
-            "units":db.execute("SELECT * FROM measurement_units ORDER BY code").fetchall(),
-            "methods":db.execute("SELECT * FROM analytical_methods ORDER BY code").fetchall(),
-            "compatibilities":db.execute("SELECT * FROM analytical_compatibilities ORDER BY created_at DESC").fetchall(),
-        }
-
-
-# Vínculo explícito entre resultado transcrito e compatibilidade do catálogo.
-def create_lab_result_catalog_link(org_id, result_id, compatibility_id, reason):
-    reason=(reason or "").strip()
-    if not reason: raise ValueError("Informe a justificativa para propor o vínculo.")
-    rid=new_id()
-    with transaction() as db:
-        result=db.execute("""SELECT lr.quality_status,lr.record_status,r.status AS report_status
-            FROM lab_results lr JOIN reports r ON r.id=lr.report_id
-            WHERE lr.id=? AND r.organization_id=?""",(result_id,org_id)).fetchone()
-        if not result: raise ValueError("Resultado não encontrado nesta organização.")
-        if result["record_status"]!="active" or result["report_status"]!="accepted" or result["quality_status"] not in {"accepted","accepted_with_warning"}:
-            raise ValueError("Somente resultados aceitos na conferência laboratorial podem receber proposta de associação.")
-        compatibility=db.execute("""SELECT id,version_number,status,valid_from,valid_until
-            FROM analytical_compatibilities WHERE id=?""",(compatibility_id,)).fetchone()
-        if not compatibility or compatibility["status"]!="approved":
-            raise ValueError("A compatibilidade analítica precisa existir e estar aprovada.")
-        today=db.execute("SELECT date('now')").fetchone()[0]
-        if compatibility["valid_from"] and compatibility["valid_from"]>today:
-            raise ValueError("A compatibilidade ainda não está vigente.")
-        if compatibility["valid_until"] and compatibility["valid_until"]<today:
-            raise ValueError("A vigência da compatibilidade terminou.")
-        db.execute("""INSERT INTO lab_result_catalog_links(
-            id,organization_id,lab_result_id,compatibility_id,compatibility_version,reason)
-            VALUES(?,?,?,?,?,?)""",(rid,org_id,result_id,compatibility_id,compatibility["version_number"],reason))
-        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
-            VALUES(?,?,?,?,?,?)""",(new_id(),org_id,"lab_result_catalog_link",rid,"proposed",reason))
-    return rid
-
+        _audit_event(db,org_id,"report_sample",report_id,"reopened",responsible,reason,
+                     before,{"link_status":"pending","sample_id":sample_id})
 
 def review_lab_result_catalog_link(org_id, link_id, approved, reviewer_label, reason=None):
     reviewer=(reviewer_label or "").strip()
