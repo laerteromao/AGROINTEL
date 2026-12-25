@@ -59,7 +59,7 @@ elif page=="Laudos laboratoriais":
     st.divider(); st.subheader("Registrar laudo")
     with st.form("report",clear_on_submit=True):
         code=st.text_input("Identificação do laudo*"); lab_choice=st.selectbox("Laboratório",list(lab_map))
-        issued=st.text_input("Data de emissão (texto original, opcional)")
+        issued=st.date_input("Data de emissão",value=None)
         uploaded=st.file_uploader("Documento original (PDF, PNG ou JPEG; até 20 MB)",type=["pdf","png","jpg","jpeg"])
         notes=st.text_area("Observações")
         if st.form_submit_button("Registrar laudo"):
@@ -400,8 +400,8 @@ elif page=="Catálogo técnico":
                 conditions=st.text_area("Condições de aplicação")
                 limitations=st.text_area("Limitações")
                 version=st.number_input("Versão",min_value=1,value=1)
-                valid_from=st.text_input("Vigente a partir de (AAAA-MM-DD, opcional)")
-                valid_until=st.text_input("Vigente até (AAAA-MM-DD, opcional)")
+                valid_from=st.date_input("Vigente a partir de",value=None)
+                valid_until=st.date_input("Vigente até",value=None)
                 if st.form_submit_button("Cadastrar compatibilidade como rascunho"):
                     try:
                         create_analytical_compatibility(matrix_map[cm],param_map[cp],method_map[cmethod],unit_map[cu],unit_map[cn] if cn!="Nenhuma" else None,source_map[cs],conditions or None,limitations or None,int(version),valid_from or None,valid_until or None)
