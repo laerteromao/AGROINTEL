@@ -226,12 +226,15 @@ elif page=="Laudos laboratoriais":
                         with st.form(f"catalog_review_{link['id']}"):
                             reviewer=st.text_input("Revisor responsável",key=f"catalog_reviewer_{link['id']}")
                             review_reason=st.text_area("Observação da revisão (opcional)",key=f"catalog_reason_{link['id']}")
-                            decision=st.radio("Decisão",["Aprovar associação","Rejeitar associação"],horizontal=True,key=f"catalog_decision_{link['id']}")
+                            decision=st.radio("Decisão",["Selecione...","Aprovar associação","Rejeitar associação"],horizontal=True,key=f"catalog_decision_{link['id']}")
                             if st.form_submit_button("Registrar decisão"):
-                                try:
-                                    review_lab_result_catalog_link(ORG,link["id"],decision=="Aprovar associação",reviewer,review_reason)
-                                    st.success("Revisão registrada."); st.rerun()
-                                except Exception as e: st.error(str(e))
+                                if decision=="Selecione...":
+                                    st.warning("Escolha explicitamente aprovar ou rejeitar.")
+                                else:
+                                    try:
+                                        review_lab_result_catalog_link(ORG,link["id"],decision=="Aprovar associação",reviewer,review_reason)
+                                        st.success("Revisão registrada."); st.rerun()
+                                    except Exception as e: st.error(str(e))
                 # Normalização controlada: nesta interface só é proposta sem conversão.
                 # Conversões entre unidades dependem de regra própria aprovada e ainda não são expostas.
                 approved_links=[x for x in existing if x["status"]=="approved"]
@@ -243,12 +246,15 @@ elif page=="Laudos laboratoriais":
                         with st.form(f"normalization_review_{norm['id']}"):
                             norm_reviewer=st.text_input("Revisor da normalização",key=f"norm_reviewer_{norm['id']}")
                             norm_reason=st.text_area("Observação da revisão",key=f"norm_reason_{norm['id']}")
-                            norm_decision=st.radio("Decisão",["Aprovar normalização","Rejeitar normalização"],horizontal=True,key=f"norm_decision_{norm['id']}")
+                            norm_decision=st.radio("Decisão",["Selecione...","Aprovar normalização","Rejeitar normalização"],horizontal=True,key=f"norm_decision_{norm['id']}")
                             if st.form_submit_button("Registrar revisão da normalização"):
-                                try:
-                                    review_lab_result_normalization(ORG,norm["id"],norm_decision=="Aprovar normalização",norm_reviewer,norm_reason)
-                                    st.success("Revisão da normalização registrada."); st.rerun()
-                                except Exception as e: st.error(str(e))
+                                if norm_decision=="Selecione...":
+                                    st.warning("Escolha explicitamente aprovar ou rejeitar.")
+                                else:
+                                    try:
+                                        review_lab_result_normalization(ORG,norm["id"],norm_decision=="Aprovar normalização",norm_reviewer,norm_reason)
+                                        st.success("Revisão da normalização registrada."); st.rerun()
+                                    except Exception as e: st.error(str(e))
                 active_norms=[x for x in normalizations if x["status"] in {"pending_review","approved"}]
                 if approved_links and not active_norms:
                     with st.expander("Propor normalização do resultado"):
@@ -437,12 +443,15 @@ elif page=="Catálogo técnico":
                 comp=st.selectbox("Compatibilidade para revisar",list(comp_map))
                 reviewer=st.text_input("Revisor responsável")
                 reason=st.text_area("Motivo obrigatório da decisão")
-                approve=st.radio("Decisão",["Aprovar","Rejeitar"],horizontal=True)
+                approve=st.radio("Decisão",["Selecione...","Aprovar","Rejeitar"],horizontal=True)
                 if st.form_submit_button("Registrar revisão"):
-                    try:
-                        review_analytical_compatibility(comp_map[comp],approve=="Aprovar",reviewer,reason)
-                        st.success("Revisão da compatibilidade registrada."); st.rerun()
-                    except Exception as e: st.error(str(e))
+                    if approve=="Selecione...":
+                        st.warning("Escolha explicitamente aprovar ou rejeitar.")
+                    else:
+                        try:
+                            review_analytical_compatibility(comp_map[comp],approve=="Aprovar",reviewer,reason)
+                            st.success("Revisão da compatibilidade registrada."); st.rerun()
+                        except Exception as e: st.error(str(e))
 
 elif page=="Backup e restauração":
     st.subheader("Backup completo")
