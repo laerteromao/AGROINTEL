@@ -4,9 +4,9 @@
 **Branch de trabalho:** `hardening-auditoria-20261225`  
 **Repositório:** `laerteromao/AGROINTEL`  
 **Base da auditoria:** `a07f7a5307ac30d0c0081db84c6f5380e767b805`  
-**Última validação automatizada:** CI run `51745834958` — sucesso, 94 testes.  
+**Última validação automatizada:** CI run `51785482335` — sucesso, 94 testes.  
 **Último commit de código validado:** `f8f02b8b841639bcbd9aa2678053e2e72fa7c053` (B-02; dependências fixadas).  
-**Último commit documental validado:** `5de6180aa6a160cd040f4486b77c8a401ec9f1b4` (registro mestre; CI run `51745834958`).  
+**Último commit documental validado:** `ebe8a114265457e206f879a5d261dd299dd21e6d` (sincronização do registro mestre; CI run `51785482335`).  
 **Versão do schema:** 15.
 
 > Este é o documento de estado atual. O histórico de decisões e marcos anteriores foi preservado em [REGISTRO_MESTRE_HISTORICO_2026-12-25.md](historico/REGISTRO_MESTRE_HISTORICO_2026-12-25.md). O relatório integral da auditoria independente está em [AUDITORIA_INDEPENDENTE_CLAUDE_2026-12-25.md](auditorias/AUDITORIA_INDEPENDENTE_CLAUDE_2026-12-25.md).
@@ -71,14 +71,14 @@ O schema está na versão 15. Há cadastro de propriedades/talhões/amostras, fl
 
 ## 6. Próxima sequência
 
-1. Concluir M-04 (consolidação documental).
-2. Executar B-01 (organização dos protótipos).
-3. Executar B-02 (testes de tela, dependências fixas e desempenho).
-4. Retomar a parte pendente de A-08: edição/arquivamento com histórico.
-5. Manter M-05 e M-06 bloqueados até validação agronômica e decisão expressa do usuário, respectivamente.
+1. Preparar nova auditoria independente, usando esta branch e o commit atual como referência; solicitar que o auditor confirme também as limitações e os itens parciais/pendentes.
+2. Após receber a auditoria, priorizar correções de segurança e integridade que forem confirmadas, mantendo o fluxo teste vermelho → correção → suíte verde → commit.
+3. Concluir a parte pendente de A-08: edição/arquivamento auditáveis de propriedades, talhões, amostras e laboratórios, sem exclusão física.
+4. Manter M-05 bloqueado até validação agronômica profissional e M-06 até decisão expressa do usuário.
+5. Não liberar dados reais nem funções agronômicas antes de validação profissional, controles operacionais e auditoria de liberação.
 
 ## 7. Histórico e rastreabilidade
 
 - Histórico completo de marcos e decisões: `documentacao/historico/REGISTRO_MESTRE_HISTORICO_2026-12-25.md`.
 - Auditoria independente original: `documentacao/auditorias/AUDITORIA_INDEPENDENTE_CLAUDE_2026-12-25.md`.
-- Os commits de implementação e os resultados de CI estão registrados no histórico. A última suíte completa passou no run `51745834958` (94 testes). O commit mais recente da branch é `5de6180aa6a160cd040f4486b77c8a401ec9f1b4`.
+- Os commits de implementação e os resultados de CI estão registrados no histórico. A última suíte completa passou no run `51785482335` (94 testes). O commit mais recente da branch é `ebe8a114265457e206f879a5d261dd299dd21e6d`.
