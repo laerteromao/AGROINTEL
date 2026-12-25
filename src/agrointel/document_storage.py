@@ -208,6 +208,42 @@ def attach_report_revision(org_id, report_id, filename, content, revision_kind, 
                  original_name,digest,mime,storage_key,len(content),
                  author_label or None),
             )
+            if revision_kind == "administrative_correction":
+                # A correção administrativa troca somente o documento. Os vínculos
+                # confirmados/rejeitados/pedentes continuam válidos e passam a
+                # apontar para a revisão documental vigente.
+                links = db.execute(
+                    """SELECT sample_id,report_revision_id,link_status,laboratory_sample_label
+                       FROM report_samples WHERE report_id=?""",
+                    (report_id,),
+                ).fetchall()
+                for link in links:
+                    before = {
+                        "report_revision_id": link["report_revision_id"],
+                        "link_status": link["link_status"],
+                        "laboratory_sample_label": link["laboratory_sample_label"],
+                    }
+                    after = {
+                        "report_revision_id": revision_id,
+                        "link_status": link["link_status"],
+                        "laboratory_sample_label": link["laboratory_sample_label"],
+                    }
+                    db.execute(
+                        """UPDATE report_samples SET report_revision_id=?
+                           WHERE report_id=? AND sample_id=?""",
+                        (revision_id,report_id,link["sample_id"]),
+                    )
+                    db.execute(
+                        """INSERT INTO audit_events(
+                           id,organization_id,entity_type,entity_id,action,reason,
+                           actor_label,before_json,after_json)
+                           VALUES(?,?,?,?,?,?,?,?,?)""",
+                        (new_id(),org_id,"report_sample",report_id,
+                         "administrative_revision_carried_forward",reason,
+                         author_label or None,
+                         json.dumps(before,ensure_ascii=False,sort_keys=True),
+                         json.dumps(after,ensure_ascii=False,sort_keys=True)),
+                    )
             db.execute(
                 """UPDATE reports SET document_filename=?,document_sha256=?,document_mime_type=?,
                    document_storage_key=?,document_size_bytes=? WHERE id=? AND organization_id=?""",
