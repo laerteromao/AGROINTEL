@@ -64,7 +64,7 @@ def create_full_backup(destination):
                 raise ValueError("Backup interrompido: link simbólico encontrado na pasta de documentos.")
             if path.is_file():
                 relative = path.relative_to(root).as_posix()
-                if not re.fullmatch(r"[0-9a-f]{32}\\.(pdf|png|jpg)", relative):
+                if not re.fullmatch(r"[0-9a-f]{32}\.(pdf|png|jpg)", relative):
                     raise ValueError("Estrutura inesperada na pasta de documentos.")
                 disk_documents[relative] = path
         if set(disk_documents) != set(expected_documents):
