@@ -58,7 +58,7 @@ class InterfaceDefaultTests(unittest.TestCase):
         lab = create_laboratory(self.org, "Laboratório fictício")
         report = create_report(self.org, "M02-REPORT", lab)
         link_report_sample(self.org, report, sample, "PONTO 01")
-        review_report_sample(self.org, report, sample, True)
+        review_report_sample(self.org, report, sample, True, "Responsável fictício")
         add_lab_result(self.org, report, sample, "pH", "5,2")
         app = self.open_page("Laudos laboratoriais")
         choice = next(item.value for item in app.selectbox if item.label == "Conferência")
