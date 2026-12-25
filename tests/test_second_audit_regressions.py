@@ -60,5 +60,25 @@ class SecondAuditRegressionTests(unittest.TestCase):
         self.assertTrue(result_id)
 
 
+    def test_superseded_results_do_not_block_rejecting_new_revision_link(self):
+        report, sample = self._report_with_confirmed_sample("R-OFFICIAL")
+        attach_report_revision(
+            self.org, report, "retificado.pdf", b"%PDF-1.4\\nofficial",
+            "official_correction", "Retificação oficial", "Operador fictício",
+        )
+        link_report_sample(self.org, report, sample, "PONTO 01")
+        review_report_sample(self.org, report, sample, True, "Operador fictício")
+        add_lab_result(self.org, report, sample, "Parâmetro fictício", "2,50", "unidade fictícia")
+
+        review_report_sample(self.org, report, sample, False, "Operador fictício")
+
+        with transaction() as db:
+            status = db.execute(
+                "SELECT link_status FROM report_samples WHERE report_id=? AND sample_id=?",
+                (report, sample),
+            ).fetchone()["link_status"]
+        self.assertEqual(status, "rejected")
+
+
 if __name__ == "__main__":
     unittest.main()
