@@ -8,6 +8,19 @@ class DatabaseTests(unittest.TestCase):
   self.tmp=tempfile.TemporaryDirectory(); os.environ["AGROINTEL_DATA_DIR"]=self.tmp.name; initialize_database(); self.org=ensure_default_organization()
  def tearDown(self):
   os.environ.pop("AGROINTEL_DATA_DIR",None); self.tmp.cleanup()
+ def test_active_field_options_distinguish_same_code_across_properties(self):
+  from agrointel.services import active_fields,field_option_label
+  p1=create_property(self.org,"Fazenda Norte")
+  p2=create_property(self.org,"Fazenda Sul")
+  create_field(self.org,p1,"T1")
+  create_field(self.org,p2,"T1")
+  fields=active_fields(self.org)
+  options=[field_option_label(row) for row in fields]
+  self.assertEqual(len(options),2)
+  self.assertEqual(len(set(options)),2)
+  self.assertTrue(any("Fazenda Norte" in option for option in options))
+  self.assertTrue(any("Fazenda Sul" in option for option in options))
+
  def test_hierarchy(self):
   p=create_property(self.org,"Fazenda teste",area_ha=100); f=create_field(self.org,p,"T01",area_ha=25); s=create_sample(self.org,"AM001",depth_top_cm=0,depth_bottom_cm=10,field_ids=[f])
   with transaction() as db:
