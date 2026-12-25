@@ -159,6 +159,66 @@ def close_report_review(org_id, report_id, accepted, review_notes=""):
         db.execute("UPDATE reports SET status=?,reviewed_at=CURRENT_TIMESTAMP,review_notes=? WHERE id=?",(status,review_notes.strip() or None,report_id))
         db.execute("INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason) VALUES(?,?,?,?,?,?)",(new_id(),org_id,"report",report_id,status,review_notes.strip() or None))
 
+def reopen_report_review(org_id, report_id, responsible_label, reason):
+    """Reabre laudo encerrado com identificação e justificativa auditáveis."""
+    responsible=(responsible_label or "").strip()
+    reason=(reason or "").strip()
+    if not responsible: raise ValueError("Informe o nome do responsável pela reabertura.")
+    if not reason: raise ValueError("Informe o motivo da reabertura.")
+    with transaction() as db:
+        report=db.execute(
+            "SELECT status FROM reports WHERE id=? AND organization_id=?",
+            (report_id,org_id),
+        ).fetchone()
+        if not report: raise ValueError("Laudo não encontrado nesta organização.")
+        if report["status"] not in {"accepted","rejected"}:
+            raise ValueError("Somente um laudo encerrado pode ser reaberto.")
+        db.execute(
+            "UPDATE reports SET status='pending_review',reviewed_at=NULL WHERE id=? AND organization_id=?",
+            (report_id,org_id),
+        )
+        db.execute(
+            """INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
+               VALUES(?,?,?,?,?,?)""",
+            (new_id(),org_id,"report",report_id,"reopened",
+             f"Responsável: {responsible}. Motivo: {reason}"),
+        )
+
+
+def reopen_report_sample_link(org_id, report_id, sample_id, responsible_label, reason):
+    """Retorna vínculo rejeitado ao estado pendente sem apagar a rejeição auditada."""
+    responsible=(responsible_label or "").strip()
+    reason=(reason or "").strip()
+    if not responsible: raise ValueError("Informe o nome do responsável pela correção do vínculo.")
+    if not reason: raise ValueError("Informe o motivo da correção do vínculo.")
+    with transaction() as db:
+        report=db.execute(
+            "SELECT status FROM reports WHERE id=? AND organization_id=?",
+            (report_id,org_id),
+        ).fetchone()
+        if not report or report["status"]!="pending_review":
+            raise ValueError("Reabra o laudo antes de corrigir um vínculo.")
+        link=db.execute(
+            """SELECT rs.link_status FROM report_samples rs
+               JOIN reports r ON r.id=rs.report_id
+               JOIN samples s ON s.id=rs.sample_id
+               WHERE rs.report_id=? AND rs.sample_id=? AND r.organization_id=? AND s.organization_id=?""",
+            (report_id,sample_id,org_id,org_id),
+        ).fetchone()
+        if not link or link["link_status"]!="rejected":
+            raise ValueError("Somente um vínculo rejeitado pode ser reaberto.")
+        db.execute(
+            "UPDATE report_samples SET link_status='pending' WHERE report_id=? AND sample_id=?",
+            (report_id,sample_id),
+        )
+        db.execute(
+            """INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
+               VALUES(?,?,?,?,?,?)""",
+            (new_id(),org_id,"report_sample",report_id,"reopened",
+             f"Responsável: {responsible}. Motivo: {reason}"),
+        )
+
+
 def list_laboratories(org_id):
     with transaction() as db: return db.execute("SELECT * FROM laboratories WHERE organization_id=? ORDER BY name",(org_id,)).fetchall()
 
