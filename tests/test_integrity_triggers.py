@@ -116,6 +116,18 @@ class IntegrityTriggerTests(unittest.TestCase):
                 ("sample-b", "report-a", "sample-a"),
             )
 
+    def test_parameter_and_unit_dimensions_are_controlled_in_database(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO parameters(id,code,preferred_name,dimension)
+                   VALUES('bad-parameter','BAD','Dimensão inválida','banana')"""
+            )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                """INSERT INTO measurement_units(id,code,symbol,name,dimension)
+                   VALUES('bad-unit','BAD-U','u','Unidade inválida',NULL)"""
+            )
+
     def test_laboratory_sample_label_is_unique_within_report(self):
         self.db.execute(
             "INSERT INTO samples(id,organization_id,sample_code) VALUES(?,?,?)",
