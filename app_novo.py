@@ -22,7 +22,7 @@ if page=="Painel":
     st.write("Banco de desenvolvimento:",str(DB)); st.info("Esta versão utiliza banco separado. O banco legado agrointel.db não é aberto nem alterado.")
 elif page=="Propriedades":
     with st.form("property",clear_on_submit=True):
-        name=st.text_input("Nome da propriedade*"); city=st.text_input("Município"); uf=st.text_input("UF",value="MT",max_chars=2); area=st.number_input("Área total (ha), opcional",min_value=0.0,value=0.0)
+        name=st.text_input("Nome da propriedade*"); city=st.text_input("Município"); uf=st.text_input("UF",max_chars=2); area=st.number_input("Área total (ha), opcional",min_value=0.0,value=0.0)
         if st.form_submit_button("Salvar propriedade"):
             try: create_property(ORG,name,city,uf,area or None); st.success("Propriedade cadastrada.")
             except Exception as e: st.error(str(e))
@@ -41,9 +41,9 @@ elif page=="Talhões":
 elif page=="Amostras":
     fields=active_fields(ORG); mapping={field_option_label(x):x["id"] for x in fields}
     with st.form("sample",clear_on_submit=True):
-        code=st.text_input("Identificação interna*"); date=st.date_input("Data de coleta",value=None); top=st.number_input("Profundidade inicial (cm)",min_value=0.0,value=0.0); bottom=st.number_input("Profundidade final (cm)",min_value=0.0,value=0.0); selected=st.multiselect("Talhões abrangidos",list(mapping)); purpose=st.text_input("Finalidade"); notes=st.text_area("Observações")
+        code=st.text_input("Identificação interna*"); date=st.date_input("Data de coleta",value=None); top=st.number_input("Profundidade inicial (cm)",min_value=0.0,value=None); bottom=st.number_input("Profundidade final (cm)",min_value=0.0,value=None); selected=st.multiselect("Talhões abrangidos",list(mapping)); purpose=st.text_input("Finalidade"); notes=st.text_area("Observações")
         if st.form_submit_button("Salvar amostra"):
-            try: create_sample(ORG,code,date.isoformat() if date else None,top if bottom>0 else None,bottom if bottom>0 else None,[mapping[x] for x in selected],purpose,notes); st.success("Amostra cadastrada.")
+            try: create_sample(ORG,code,date.isoformat() if date else None,top,bottom,[mapping[x] for x in selected],purpose,notes); st.success("Amostra cadastrada.")
             except Exception as e: st.error(str(e))
     st.caption("Profundidades desconhecidas permanecem nulas. Vínculo territorial não comprova representatividade.")
     st.dataframe([dict(x) for x in list_samples(ORG)],use_container_width=True,hide_index=True)
@@ -146,10 +146,13 @@ elif page=="Laudos laboratoriais":
             for item in list_lab_results(ORG,rid):
                 st.write(f"{item['original_parameter_label']}: {item['original_value_text']} {item['original_unit_text'] or ''} · {item['quality_status']}")
                 if item["quality_status"]=="unreviewed":
-                    choice=st.selectbox("Conferência",["accepted","accepted_with_warning","restricted","rejected_for_use"],key="quality_"+item["id"])
+                    choice=st.selectbox("Conferência",["Selecione...","accepted","accepted_with_warning","restricted","rejected_for_use"],key="quality_"+item["id"])
                     if st.button("Salvar conferência",key="save_quality_"+item["id"]):
-                        try: review_lab_result(ORG,item["id"],choice); st.rerun()
-                        except Exception as e: st.error(str(e))
+                        if choice=="Selecione...":
+                            st.warning("Escolha explicitamente o estado de conferência.")
+                        else:
+                            try: review_lab_result(ORG,item["id"],choice); st.rerun()
+                            except Exception as e: st.error(str(e))
             if st.button("Encerrar laudo como aceito",key="accept_report_"+rid):
                 try: close_report_review(ORG,rid,True); st.success("Laudo aceito para registro.")
                 except Exception as e: st.error(str(e))
@@ -249,14 +252,14 @@ elif page=="Catálogo técnico":
             institution=st.text_input("Instituição/editora")
             authors=st.text_input("Autores")
             edition=st.text_input("Edição")
-            year=st.number_input("Ano de publicação",min_value=1000,max_value=2200,value=2026)
+            year=st.number_input("Ano de publicação",min_value=1000,max_value=2200,value=None)
             identifier=st.text_input("ISBN, DOI ou identificador")
             url=st.text_input("URL")
             locator=st.text_input("Página, capítulo, tabela ou seção")
             notes=st.text_area("Notas")
             if st.form_submit_button("Cadastrar fonte como não verificada"):
                 try:
-                    create_technical_source(title,institution or None,authors or None,edition or None,int(year),identifier or None,url or None,locator or None,notes=notes or None)
+                    create_technical_source(title,institution or None,authors or None,edition or None,int(year) if year is not None else None,identifier or None,url or None,locator or None,notes=notes or None)
                     st.success("Fonte cadastrada como não verificada."); st.rerun()
                 except Exception as e: st.error(str(e))
         for source in catalog["sources"]:
