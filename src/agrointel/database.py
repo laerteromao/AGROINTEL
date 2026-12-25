@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -78,6 +78,9 @@ def initialize_database():
             version = 13
         if version < 14:
             _run_migration(db, SCHEMA_V14, 14)
+            version = 14
+        if version < 15:
+            _run_migration(db, SCHEMA_V15, 15)
     return path
 
 SCHEMA_V1 = """
@@ -679,4 +682,36 @@ ALTER TABLE analytical_compatibilities ADD COLUMN review_decision TEXT
 UPDATE analytical_compatibilities
 SET review_decision='approved'
 WHERE status='approved' AND reviewer_label IS NOT NULL;
+""";
+
+
+SCHEMA_V15 = """
+ALTER TABLE unit_conversion_rules ADD COLUMN parameter_id TEXT
+    REFERENCES parameters(id) ON DELETE RESTRICT;
+CREATE INDEX idx_unit_conversion_rules_parameter
+    ON unit_conversion_rules(parameter_id);
+
+CREATE TRIGGER trg_unit_conversion_parameter_required_insert
+BEFORE INSERT ON unit_conversion_rules
+WHEN NEW.parameter_id IS NULL OR NOT EXISTS (
+ SELECT 1 FROM parameters p
+ JOIN measurement_units su ON su.id=NEW.source_unit_id
+ JOIN measurement_units tu ON tu.id=NEW.target_unit_id
+ WHERE p.id=NEW.parameter_id
+ AND p.dimension IS NOT NULL AND length(trim(p.dimension))>0
+ AND su.dimension=p.dimension AND tu.dimension=p.dimension
+)
+BEGIN SELECT RAISE(ABORT,'conversion rule must be linked to a parameter with matching unit dimensions'); END;
+
+CREATE TRIGGER trg_unit_conversion_parameter_required_update
+BEFORE UPDATE OF parameter_id,source_unit_id,target_unit_id ON unit_conversion_rules
+WHEN NEW.parameter_id IS NULL OR NOT EXISTS (
+ SELECT 1 FROM parameters p
+ JOIN measurement_units su ON su.id=NEW.source_unit_id
+ JOIN measurement_units tu ON tu.id=NEW.target_unit_id
+ WHERE p.id=NEW.parameter_id
+ AND p.dimension IS NOT NULL AND length(trim(p.dimension))>0
+ AND su.dimension=p.dimension AND tu.dimension=p.dimension
+)
+BEGIN SELECT RAISE(ABORT,'conversion rule must be linked to a parameter with matching unit dimensions'); END;
 """;
