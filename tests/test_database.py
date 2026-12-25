@@ -188,7 +188,7 @@ class DatabaseTests(unittest.TestCase):
   for table,item in (("matrices",matrix),("parameters",parameter),("measurement_units",unit),("analytical_methods",method)):
    set_catalog_item_status(table,item,"approved")
   with self.assertRaises(ValueError):
-   review_analytical_compatibility(compatibility,True,"Revisor teste")
+   review_analytical_compatibility(compatibility,True,"Revisor teste","Compatibilidade aprovada após revisão")
 
  def _accepted_lab_result_for_catalog_test(self, original_value="5,4"):
   from agrointel.services import (create_report,link_report_sample,review_report_sample,
