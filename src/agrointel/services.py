@@ -287,8 +287,9 @@ def review_lab_result_catalog_link(org_id, link_id, approved, reviewer_label, re
         db.execute("""UPDATE lab_result_catalog_links SET status=?,reviewer_label=?,
             reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'""",
             (status,reviewer,link_id))
-        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
-            VALUES(?,?,?,?,?,?)""",(new_id(),org_id,"lab_result_catalog_link",link_id,status,(reason or "").strip() or None))
+        _audit_event(db,org_id,"lab_result_catalog_link",link_id,status,reviewer,reason,
+                     {"status":link["status"],"reviewer_label":link["reviewer_label"]},
+                     {"status":status,"reviewer_label":reviewer})
 
 
 def list_lab_result_catalog_links(org_id, result_id=None):
@@ -473,8 +474,9 @@ def review_lab_result_normalization(org_id, normalization_id, approved, reviewer
         db.execute("""UPDATE lab_result_normalizations SET status=?,reviewer_label=?,
           reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'""",
           (status,reviewer,normalization_id))
-        db.execute("""INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
-          VALUES(?,?,?,?,?,?)""",(new_id(),org_id,"lab_result_normalization",normalization_id,status,(reason or "").strip() or None))
+        _audit_event(db,org_id,"lab_result_normalization",normalization_id,status,reviewer,reason,
+                     {"status":row["status"],"normalized_value":row["normalized_value"]},
+                     {"status":status,"normalized_value":row["normalized_value"]})
 
 
 def list_lab_result_normalizations(org_id, result_id=None):
