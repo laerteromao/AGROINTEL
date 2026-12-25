@@ -690,6 +690,7 @@ def verify_technical_source(source_id, verification_status, reviewer_label, reas
     if not reviewer or not reason:
         raise ValueError("Identifique o revisor e registre a justificativa da verificação.")
     review_id=new_id()
+    audit_org=ensure_default_organization()
     with transaction() as db:
         row=db.execute("SELECT id,verification_status FROM technical_sources WHERE id=?",(source_id,)).fetchone()
         if not row: raise ValueError("Fonte técnica não encontrada.")
@@ -701,7 +702,7 @@ def verify_technical_source(source_id, verification_status, reviewer_label, reas
           id,source_id,verification_status,reviewer_label,reason)
           VALUES(?,?,?,?,?)""",(review_id,source_id,verification_status,reviewer,reason))
         _audit_event(
-            db,ensure_default_organization(),"technical_source",source_id,
+            db,audit_org,"technical_source",source_id,
             "verification_"+verification_status,reviewer,reason,
             {"verification_status":row["verification_status"]},
             {"verification_status":verification_status},
@@ -723,7 +724,7 @@ def verify_technical_source(source_id, verification_status, reviewer_label, reas
                     (item["id"],),
                 )
                 _audit_event(
-                    db,ensure_default_organization(),"lab_result_catalog_link",item["id"],
+                    db,audit_org,"lab_result_catalog_link",item["id"],
                     "superseded_on_source_revocation",reviewer,reason,
                     {"status":item["status"]},{"status":"superseded"},
                 )
@@ -749,7 +750,7 @@ def verify_technical_source(source_id, verification_status, reviewer_label, reas
                     (item["id"],),
                 )
                 _audit_event(
-                    db,ensure_default_organization(),"lab_result_normalization",item["id"],
+                    db,audit_org,"lab_result_normalization",item["id"],
                     "superseded_on_source_revocation",reviewer,reason,
                     {"status":item["status"]},{"status":"superseded"},
                 )
