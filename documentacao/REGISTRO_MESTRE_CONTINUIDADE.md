@@ -1,13 +1,13 @@
 # REGISTRO MESTRE DE CONTINUIDADE — AGROINTEL Soil
 
-**Estado vigente em:** 25/12/2026  
+**Estado vigente em:** 25/12/2026 · após execução das etapas 1–3 da segunda auditoria  
 **Branch de trabalho:** `hardening-auditoria-20261225`  
 **Repositório:** `laerteromao/AGROINTEL`  
 **Base da auditoria:** `a07f7a5307ac30d0c0081db84c6f5380e767b805`  
-**Última validação automatizada:** CI run `51785482335` — sucesso, 94 testes.  
-**Último commit de código validado:** `f8f02b8b841639bcbd9aa2678053e2e72fa7c053` (B-02; dependências fixadas).  
-**Último commit documental validado:** `ebe8a114265457e206f879a5d261dd299dd21e6d` (sincronização do registro mestre; CI run `51785482335`).  
-**Versão do schema:** 15.
+**Última validação automatizada:** CI run 51789931732 — sucesso, 107 testes.  
+**Último commit de código validado:** 776e4c712bfee5e01e9f9f0a42a2fdbffd2876f8 (etapas 1–3 da segunda auditoria).  
+**Último commit documental validado:** atualização deste registro após CI run 51789931732.  
+**Versão do schema:** 18.
 
 > Este é o documento de estado atual. O histórico de decisões e marcos anteriores foi preservado em [REGISTRO_MESTRE_HISTORICO_2026-12-25.md](historico/REGISTRO_MESTRE_HISTORICO_2026-12-25.md). O relatório integral da auditoria independente está em [AUDITORIA_INDEPENDENTE_CLAUDE_2026-12-25.md](auditorias/AUDITORIA_INDEPENDENTE_CLAUDE_2026-12-25.md).
 
@@ -33,25 +33,40 @@ O schema está na versão 15. Há cadastro de propriedades/talhões/amostras, fl
 
 | Item | Estado | Resultado verificado |
 |---|---|---|
-| C-01 | Concluído | Restauração de backup valida nomes, manifesto, hash, tamanho e destino contido na área de dados. |
-| C-02 | Concluído | Retificação oficial reabre o laudo inteiro, preserva resultados antigos como substituídos e permite nova transcrição na revisão vigente. |
+| C-01 | Concluído | Restauração valida nomes, manifesto, hash, tamanho e destino; arquivos de sistema conhecidos não bloqueiam backup e anomalias podem ser colocadas em quarentena com confirmação. |
+| C-02 | Parcial | Retificação oficial, correção administrativa, reabertura e vínculo da versão vigente possuem cobertura automatizada; falta execução operacional completa da tela. |
 | C-03 | Concluído | Talhões são identificados por propriedade + código + ID; opções não colidem entre propriedades. |
-| A-01 | Concluído | Streamlit limitado a `localhost`. |
+| A-01 | Concluído, não testado em rede | Streamlit configurado para localhost; verificação de acesso a partir de outra máquina permanece pendente. |
 | A-02 | Concluído | Conversão exige parâmetro e dimensões controladas e correspondentes; regra não pode ser aplicada a outro parâmetro. |
-| A-03 | Concluído | Fonte, itens, compatibilidade e vigência são revalidados em cada etapa; fontes verificadas podem ser revogadas e usos posteriores são bloqueados. |
-| A-04 | Concluído | Tela permite revisar matriz, parâmetro, unidade, método e compatibilidade, com responsável, motivo e trilha antes/depois. |
-| A-05 | Concluído | Parser bloqueia números ambíguos e valores censurados/limites não representáveis. |
+| A-03 | Concluído no backend | Revogar ou retirar uma fonte verificada invalida associações e normalizações dependentes; histórico é preservado. |
+| A-04 | Parcial | Fluxos de catálogo estão implementados; execução completa da tela ainda não foi validada. |
+| A-05 | Parcial | Parser bloqueia números ambíguos e valores censurados; convenção decimal por laudo (N-06) continua pendente. |
 | A-06 | Concluído | Backup e restauração cruzam arquivos/documentos e hashes; ausência ou adulteração é detectada. |
-| A-07 | Concluído | Campos originais dos resultados e eventos de auditoria são protegidos contra alteração/exclusão; novas revisões registram autor e antes/depois. |
-| A-08 | Parcial | Laudo encerrado e vínculo rejeitado podem ser reabertos com nome e motivo. Edição/arquivamento de propriedades, talhões, amostras e laboratórios ainda falta. |
-| M-01 | Concluído | Rótulo laboratorial único por laudo; laudo não pode ser aceito sem resultado ativo aceito. |
-| M-02 | Concluído | Campos presumidos removidos; profundidade incompleta gera erro; escolhas explícitas e vazias. |
-| M-03 | Concluído | Datas ISO estritas e vigências comparadas com calendário local, não como texto nem em UTC. |
-| M-04 | Concluído | Estado atual curto; histórico separado e renumerado; relatório de auditoria versionado; especificação/protocolo/README alinhados; cópia duplicada de arquitetura substituída por ponteiro. |
+| A-07 | Parcial | REPLACE não contorna mais gatilhos de imutabilidade; ainda faltam autoria obrigatória para transcrições, vínculos, propostas e criação de itens do catálogo. |
+| A-08 | Parcial | Serviços e tela de manutenção permitem editar/arquivar propriedades, talhões, amostras e laboratórios com justificativa e trilha; falta execução manual da tela e validação dos fluxos operacionais. |
+| M-01 | Concluído no backend | Laudo aceito exige resultado ativo aceito para cada amostra confirmada. |
+| M-02 | Parcial | As três decisões da interface começam sem escolha e exigem ação explícita; falta validação manual da tela. |
+| M-03 | Concluído | Datas ISO estritas e vigências comparadas com calendário local. |
+| M-04 | Concluído | Estado atual curto; histórico separado; documentação alinhada. |
 | M-05 | Pendente de validação agronômica | Lacunas da tabela de fósforo não devem ser preenchidas por inferência. Exige fonte original e validação profissional. |
-| M-06 | Pendente de decisão do usuário | Banco legado permanece intocado; nenhuma limpeza de histórico ou alteração em `main`. |
-| B-01 | Concluído | `app.py`, `app_inicial.py` e `app_v02.py` foram copiados, verificados e retirados da raiz; cópias preservadas em `legado/`. |
-| B-02 | Concluído | Streamlit 1.69.0/Pandas 3.1.2 fixados; documentos carregados sob demanda; restauração de backup em streaming; testes de interface e memória adicionados (94 testes totais). |
+| M-06 | Pendente de decisão do usuário | Banco legado permanece intocado; nenhuma limpeza de histórico ou alteração em main. |
+| B-01 | Concluído | Protótipos antigos preservados em legado/; não são a aplicação ativa. |
+| B-02 | Concluído nos testes automatizados | Dependências fixadas, documentos sob demanda e restauração em streaming; suíte atual com 107 testes. |
+
+### 3.1. Achados novos da segunda auditoria
+
+| ID | Estado após correção | Evidência automatizada |
+|---|---|---|
+| N-01 | Corrigido | Correção administrativa troca o documento, carrega os vínculos para a nova revisão e registra a transição. |
+| N-02 | Corrigido | Gatilho de vínculo considera somente resultados ativos ao impedir rejeição/alteração. |
+| N-03 | Corrigido | Reabertura invalida associações e normalizações derivadas. |
+| N-04 | Corrigido | Migração v17 reabre laudos encerrados com resultados/vínculos presos a revisão substituída e preserva histórico. |
+| N-05 | Corrigido | Arquivos de sistema conhecidos são ignorados; anomalias podem ser listadas e movidas para quarentena somente com confirmação. |
+| N-06 | Pendente | O parser ainda não registra convenção decimal por laudo; não flexibilizar a interpretação numérica por inferência. |
+
+**Decisões funcionais aplicadas:** correção administrativa troca somente o documento e transporta os vínculos para a nova revisão; alteração de valores exige reabrir o laudo. Reabertura e revogação de fonte substituem os derivados, sem apagar o histórico.
+
+**Commits de implementação:** N-01 644cea1c9e9d5547f52984b10efc6e5dbcda7d20 / afb87425862b6576620d1187ae53f9e2592f4282; N-02 e schema v16 053d8a0f9d108f7c66f81223148bd93f81850ea9; N-03/A-03 fe62156cacd05dcae3142ccc31d4b479ab769d0b / ae6cc9ab596f50c337f6ec0fe400b66c2a1ba492; A-07 imutabilidade 8e3240ffc39c84a99ecb7f9640b3e68c0e7810e7; M-01 1a0782d0e9df781b1515d93e95cff3d87a25fab2; M-02 9be2cbe5553b8e863531f743ffb16081e9d9bc16; N-04/schema v17 e90f91a70080f73dbc63a1bf1e4abb54960cdf17; N-05 2da0cd1f642837b9231d661804329d51e46bca22 / 85d9ba9bd6b3719afd24a9e93882cf541f1ab2b5; A-08/schema v18 e manutenção 0ac979fdf8e8e27ff3ebf82e8d799ee2e9de85a0 / 8912272d40ffcb0fd1cfcfa413092317641cbc09 / 776e4c712bfee5e01e9f9f0a42a2fdbffd2876f8.
 
 ## 4. Decisões confirmadas pelo usuário
 
@@ -81,4 +96,4 @@ O schema está na versão 15. Há cadastro de propriedades/talhões/amostras, fl
 
 - Histórico completo de marcos e decisões: `documentacao/historico/REGISTRO_MESTRE_HISTORICO_2026-12-25.md`.
 - Auditoria independente original: `documentacao/auditorias/AUDITORIA_INDEPENDENTE_CLAUDE_2026-12-25.md`.
-- Os commits de implementação e os resultados de CI estão registrados no histórico. A última suíte completa passou no run `51785482335` (94 testes). O commit mais recente da branch é `ebe8a114265457e206f879a5d261dd299dd21e6d`.
+- Os commits de implementação e os resultados de CI estão registrados no histórico. A última suíte completa passou no run 51789931732 (107 testes). O commit de código validado é 776e4c712bfee5e01e9f9f0a42a2fdbffd2876f8.
