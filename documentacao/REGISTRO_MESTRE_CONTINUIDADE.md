@@ -685,3 +685,14 @@ Itens restantes: C-02, A-08, M-01, A-07, A-04, A-03, A-02, M-03, M-04, B-01 e B-
 - Testes de catálogo verificam aprovação auditável dos quatro tipos de item e rejeição válida de compatibilidade; os testes existentes continuam verificando aprovação e bloqueio por dimensão/fonte.
 - CI final no commit `43428424ee77c5e3535c25a29bdbcadf6c2ca67c`: run `51742522077`, suíte completa **success**.
 - A-04 concluído. Próximo item da sequência: A-03.
+
+
+### Atualização de execução — A-03 concluído: revalidação de fontes e itens em cada etapa (25/12/2026)
+
+- Testes primeiro: commit `3e621213fdc55fd7fe53ffa1e50325263b4a7e30`; CI run `51742730107` falhou nos cenários esperados: uma fonte revogada e um parâmetro suspenso ainda permitiam novas associações; a normalização não revalidava a fonte em todas as etapas.
+- Criado validador central de compatibilidade: verifica estado aprovado da própria compatibilidade, matriz, parâmetro, método, unidades, fonte técnica verificada e vigência atual.
+- A validação é executada ao propor e aprovar associação de resultado, ao criar normalização e ao aprovar normalização. Rejeição/suspensão posterior bloqueia novos usos e aprovações pendentes, mesmo quando a compatibilidade continua aprovada no histórico.
+- A interface agora permite rever fontes já verificadas e rejeitá-las/revogá-las com responsável e motivo. Compatibilidades antigas que continuam marcadas como aprovadas, mas perderam fonte/item/vigência, são sinalizadas como bloqueadas para novos usos.
+- Testes cobrem revogação de fonte, suspensão de parâmetro, associação pendente, criação de associação e criação/aprovação de normalização após revogação.
+- CI final no commit `2bf3a8c7726a9f45ba7806398fdde50ef5013149`: run `51742992655`, suíte completa **success**.
+- A-03 concluído. Próximo item da sequência: A-02.
