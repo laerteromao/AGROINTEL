@@ -4,9 +4,9 @@
 **Branch de trabalho:** `hardening-auditoria-20261225`  
 **Repositório:** `laerteromao/AGROINTEL`  
 **Base da auditoria:** `a07f7a5307ac30d0c0081db84c6f5380e767b805`  
-**Última validação automatizada:** CI run `51744736642` — sucesso, suíte completa.  
-**Último commit de código validado:** `392bd142fab7400a401c4a2841ae084cb9a30302` (M-03).  
-**Último commit documental validado:** `b0b7cc0e6835d2f16bb44038f5542efb3d4ae89a` (M-04).  
+**Última validação automatizada:** CI run `51745279901` — sucesso, suíte completa.  
+**Último commit de código validado:** `f8f02b8b841639bcbd9aa2678053e2e72fa7c053` (B-02; dependências fixadas).  
+**Último commit documental validado:** `b0b7cc0e6835d2f16bb44038f5542efb3d4ae89a` (M-04; consolidação documental).  
 **Versão do schema:** 15.
 
 > Este é o documento de estado atual. O histórico de decisões e marcos anteriores foi preservado em [REGISTRO_MESTRE_HISTORICO_2026-12-25.md](historico/REGISTRO_MESTRE_HISTORICO_2026-12-25.md). O relatório integral da auditoria independente está em [AUDITORIA_INDEPENDENTE_CLAUDE_2026-12-25.md](auditorias/AUDITORIA_INDEPENDENTE_CLAUDE_2026-12-25.md).
@@ -50,8 +50,8 @@ O schema está na versão 15. Há cadastro de propriedades/talhões/amostras, fl
 | M-04 | Concluído | Estado atual curto; histórico separado e renumerado; relatório de auditoria versionado; especificação/protocolo/README alinhados; cópia duplicada de arquitetura substituída por ponteiro. |
 | M-05 | Pendente de validação agronômica | Lacunas da tabela de fósforo não devem ser preenchidas por inferência. Exige fonte original e validação profissional. |
 | M-06 | Pendente de decisão do usuário | Banco legado permanece intocado; nenhuma limpeza de histórico ou alteração em `main`. |
-| B-01 | Pendente | Mover protótipos antigos para `legado/`, preservando-os. |
-| B-02 | Pendente | Fixar dependências, ampliar testes de interface e otimizar leitura documental/restauração. |
+| B-01 | Concluído | `app.py`, `app_inicial.py` e `app_v02.py` foram copiados, verificados e retirados da raiz; cópias preservadas em `legado/`. |
+| B-02 | Concluído | Streamlit/Pandas fixados; documentos carregados sob demanda; restauração de backup em streaming; testes de interface e memória adicionados. |
 
 ## 4. Decisões confirmadas pelo usuário
 
