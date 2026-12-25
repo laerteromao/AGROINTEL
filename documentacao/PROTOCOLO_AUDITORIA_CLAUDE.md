@@ -49,7 +49,7 @@ Examine os arquivos disponíveis, especialmente:
 - app.py
 - app_inicial.py
 - app_v02.py
-- data/agrointel_mvp.db
+- Banco desta branch: `data/agrointel_mvp.db` por padrão; se `AGROINTEL_DATA_DIR` estiver definido, o caminho é configurado por essa variável. O banco legado `agrointel.db` pertence à branch `main` e não deve ser aberto nem alterado durante esta auditoria.
 - demais arquivos de documentação, código, testes e dados de exemplo que estiverem disponíveis.
 
 Não presuma que a lista acima representa todos os arquivos existentes. Explore o repositório.
