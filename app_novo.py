@@ -313,7 +313,8 @@ elif page=="Catálogo técnico":
         with st.form("catalog_item_create",clear_on_submit=True):
             code=st.text_input("Código único*")
             name=st.text_input("Nome preferencial ou símbolo*")
-            dimension=st.text_input("Dimensão física (ex.: massa/volume)")
+            dimension_options=["dimensionless","mass_concentration","molar_concentration","charge_concentration","mass_fraction","volume_fraction","length","area","volume","mass","time","temperature","pressure","electrical_conductivity"]
+            dimension=st.selectbox("Dimensão controlada",dimension_options) if kind in {"parameters","measurement_units"} else None
             unit_name=st.text_input("Nome por extenso (obrigatório para unidade)")
             description=st.text_area("Descrição")
             definition=st.text_area("Definição da unidade")
