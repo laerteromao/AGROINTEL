@@ -451,12 +451,14 @@ def create_lab_result_normalization(org_id, result_id, catalog_link_id,
         if conversion_rule_id:
             rule=db.execute("""SELECT cr.*,su.dimension AS source_dimension,tu.dimension AS target_dimension,
               su.status AS source_unit_status,tu.status AS target_unit_status,
-              p.dimension AS parameter_dimension,p.status AS parameter_status
+              p.dimension AS parameter_dimension,p.status AS parameter_status,
+              ts.verification_status AS conversion_source_status
               FROM unit_conversion_rules cr JOIN measurement_units su ON su.id=cr.source_unit_id
               JOIN measurement_units tu ON tu.id=cr.target_unit_id
-              JOIN parameters p ON p.id=cr.parameter_id WHERE cr.id=?""",
+              JOIN parameters p ON p.id=cr.parameter_id
+              JOIN technical_sources ts ON ts.id=cr.source_id WHERE cr.id=?""",
               (conversion_rule_id,)).fetchone()
-            if not rule or rule["status"]!="approved": raise ValueError("Regra de conversão não aprovada.")
+            if not rule or rule["status"]!="approved" or rule["conversion_source_status"]!="verified": raise ValueError("Regra de conversão não aprovada ou fonte revogada.")
             today=db.execute("SELECT date('now')").fetchone()[0]
             if (rule["valid_from"] and rule["valid_from"]>today) or (rule["valid_until"] and rule["valid_until"]<today):
                 raise ValueError("Regra de conversão fora da vigência.")
