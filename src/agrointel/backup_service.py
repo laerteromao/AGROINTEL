@@ -148,9 +148,6 @@ def restore_full_backup(source):
         with zipfile.ZipFile(backup, "r") as archive:
             manifest = _validate_archive(archive)
             for name, metadata in manifest["files"].items():
-                content = archive.read(name)
-                if hashlib.sha256(content).hexdigest() != metadata["sha256"]:
-                    raise ValueError(f"Falha de integridade no arquivo {name}.")
                 if name.startswith("documents/"):
                     relative = name[len("documents/"):]
                     destination = stage / "documents" / "reports" / relative
@@ -161,8 +158,18 @@ def restore_full_backup(source):
                 if resolved_destination.parent != allowed_root:
                     raise ValueError("Destino de restauração inválido.")
                 destination.parent.mkdir(parents=True, exist_ok=True)
-                with open(destination, "xb") as output:
-                    output.write(content)
+                digest = hashlib.sha256()
+                size = 0
+                with archive.open(name, "r") as source_stream, open(destination, "xb") as output:
+                    while True:
+                        chunk = source_stream.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        digest.update(chunk)
+                        size += len(chunk)
+                        output.write(chunk)
+                if size != metadata["size"] or digest.hexdigest() != metadata["sha256"]:
+                    raise ValueError(f"Falha de integridade no arquivo {name}.")
         staged_db = stage / "database.sqlite3"
         with sqlite3.connect(staged_db) as check:
             if check.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
