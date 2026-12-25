@@ -334,5 +334,25 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(active_links, 0)
 
 
+    def test_v17_database_upgrades_to_v18_sample_archiving(self):
+        self.make_database_at(17)
+        with sqlite3.connect(self.path) as db:
+            db.execute("INSERT INTO organizations(id,name) VALUES('org-v18','Org')")
+            db.execute(
+                "INSERT INTO samples(id,organization_id,sample_code) "
+                "VALUES('sample-v18','org-v18','S-V18')"
+            )
+        report = self.upgrade()
+        self.assertEqual(report["schema_version"], 18)
+        self.assertEqual(report["integrity"], "ok")
+        with sqlite3.connect(self.path) as db:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(samples)")}
+            status = db.execute(
+                "SELECT status FROM samples WHERE id='sample-v18'"
+            ).fetchone()[0]
+        self.assertIn("status", columns)
+        self.assertEqual(status, "active")
+
+
 if __name__ == "__main__":
     unittest.main()
