@@ -698,7 +698,11 @@ WHEN NEW.parameter_id IS NULL OR NOT EXISTS (
  JOIN measurement_units su ON su.id=NEW.source_unit_id
  JOIN measurement_units tu ON tu.id=NEW.target_unit_id
  WHERE p.id=NEW.parameter_id
- AND p.dimension IS NOT NULL AND length(trim(p.dimension))>0
+ AND p.dimension IN (
+  'dimensionless','mass_concentration','molar_concentration','charge_concentration',
+  'mass_fraction','volume_fraction','length','area','volume','mass','time',
+  'temperature','pressure','electrical_conductivity'
+ )
  AND su.dimension=p.dimension AND tu.dimension=p.dimension
 )
 BEGIN SELECT RAISE(ABORT,'conversion rule must be linked to a parameter with matching unit dimensions'); END;
