@@ -95,9 +95,9 @@ class DatabaseTests(unittest.TestCase):
    with transaction() as db: db.execute("UPDATE lab_results SET sample_id=NULL WHERE report_id=?",(report,))
   with self.assertRaises(Exception):
    with transaction() as db: db.execute("UPDATE report_samples SET sample_id=? WHERE report_id=?",(other_sample_id,report))
- def test_schema_version_seventeen(self):
+ def test_schema_version_eighteen(self):
   with transaction() as db:
-   self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],17)
+   self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],18)
 
  def test_rejected_sample_link_cannot_make_report_accepted(self):
   from agrointel.services import create_report,link_report_sample,review_report_sample,close_report_review,list_reports
