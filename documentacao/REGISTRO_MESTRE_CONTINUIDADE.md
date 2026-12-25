@@ -4,7 +4,7 @@
 **Branch de trabalho:** `hardening-auditoria-20261225`  
 **Repositório:** `laerteromao/AGROINTEL`  
 **Base da auditoria:** `a07f7a5307ac30d0c0081db84c6f5380e767b805`  
-**Última validação automatizada:** CI run 51789931732 — sucesso, 107 testes.  
+**Última validação automatizada:** CI run 51790307170 — sucesso, 107 testes.  
 **Último commit de código validado:** 776e4c712bfee5e01e9f9f0a42a2fdbffd2876f8 (etapas 1–3 da segunda auditoria).  
 **Último commit documental validado:** atualização deste registro após CI run 51789931732.  
 **Versão do schema:** 18.
@@ -84,7 +84,7 @@ O schema está na versão 15. Há cadastro de propriedades/talhões/amostras, fl
 - Ainda faltam autenticação, autorização, isolamento multiusuário completo, criptografia do backup/em repouso, avaliação LGPD e validação operacional independente.
 - A autoria é um rótulo declarado pelo operador; não é identidade autenticada.
 - Eventos anteriores à migração v13 permanecem preservados, mas não podem receber autoria/antes/depois retroativamente.
-- A-08 ainda precisa de edição/arquivamento auditáveis para cadastros.
+- A-08 tem serviços e tela de edição/arquivamento auditáveis; a validação manual da interface permanece pendente.
 - Regras de conversão e catálogo não equivalem a validação agronômica regional. Nenhuma interpretação, dose ou recomendação está habilitada.
 
 ## 6. Próxima sequência
@@ -100,4 +100,4 @@ O schema está na versão 15. Há cadastro de propriedades/talhões/amostras, fl
 
 - Histórico completo de marcos e decisões: `documentacao/historico/REGISTRO_MESTRE_HISTORICO_2026-12-25.md`.
 - Auditoria independente original: `documentacao/auditorias/AUDITORIA_INDEPENDENTE_CLAUDE_2026-12-25.md`.
-- Os commits de implementação e os resultados de CI estão registrados no histórico. A última suíte completa passou no run 51789931732 (107 testes). O commit de código validado é 776e4c712bfee5e01e9f9f0a42a2fdbffd2876f8.
+- Os commits de implementação e os resultados de CI estão registrados no histórico. A última suíte completa passou no run 51790307170 (107 testes). O commit de código validado é 776e4c712bfee5e01e9f9f0a42a2fdbffd2876f8.
