@@ -484,7 +484,7 @@ def review_lab_result_normalization(org_id, normalization_id, approved, reviewer
           (status,reviewer,normalization_id))
         _audit_event(db,org_id,"lab_result_normalization",normalization_id,status,reviewer,reason,
                      {"status":row["status"],"normalized_value":row["normalized_value_decimal"]},
-                     {"status":status,"normalized_value":row["normalized_value"]})
+                     {"status":status,"normalized_value":row["normalized_value_decimal"]})
 
 
 def list_lab_result_normalizations(org_id, result_id=None):
