@@ -428,8 +428,9 @@ def create_lab_result_normalization(org_id, result_id, catalog_link_id,
     if not reason: raise ValueError("Informe a justificativa da normalização.")
     rid=new_id()
     with transaction() as db:
-        row=db.execute("""SELECT lr.original_value_text,lr.original_unit_text,lr.record_status,
-          l.status AS link_status,l.compatibility_version,ac.version_number,
+        row=db.execute("""SELECT lr.original_value_text,lr.original_unit_text,lr.record_status,lr.quality_status,
+          r.status AS report_status,l.status AS link_status,l.compatibility_version,
+          ac.id AS compatibility_id,ac.version_number,
           ac.input_unit_id,ac.normalized_unit_id,iu.symbol AS input_symbol
           FROM lab_results lr JOIN reports r ON r.id=lr.report_id
           JOIN lab_result_catalog_links l ON l.lab_result_id=lr.id
@@ -437,8 +438,10 @@ def create_lab_result_normalization(org_id, result_id, catalog_link_id,
           JOIN measurement_units iu ON iu.id=ac.input_unit_id
           WHERE lr.id=? AND l.id=? AND l.organization_id=? AND r.organization_id=?""",
           (result_id,catalog_link_id,org_id,org_id)).fetchone()
-        if not row or row["record_status"]!="active" or row["link_status"]!="approved" or row["version_number"]!=row["compatibility_version"]:
-            raise ValueError("A normalização exige associação aprovada e versão vigente.")
+        if not row or row["record_status"]!="active" or row["report_status"]!="accepted" or row["quality_status"] not in {"accepted","accepted_with_warning"} or row["link_status"]!="approved" or row["version_number"]!=row["compatibility_version"]:
+            raise ValueError("A normalização exige resultado aceito, associação aprovada e versão vigente.")
+        valid,validation_error=_compatibility_validation(db,row["compatibility_id"])
+        if not valid: raise ValueError(validation_error or "A compatibilidade perdeu validade.")
         source_value=_parse_decimal_result(row["original_value_text"])
         target_unit=row["normalized_unit_id"] or row["input_unit_id"]
         rule_version=None
@@ -477,9 +480,9 @@ def review_lab_result_normalization(org_id, normalization_id, approved, reviewer
     reviewer=(reviewer_label or "").strip()
     if not reviewer: raise ValueError("Identifique o revisor da normalização.")
     with transaction() as db:
-        row=db.execute("""SELECT n.*,lr.quality_status,r.status AS report_status,
+        row=db.execute("""SELECT n.*,lr.quality_status,lr.record_status,r.status AS report_status,
           l.status AS link_status,l.compatibility_version AS linked_compatibility_version,
-          ac.version_number AS compatibility_version,
+          ac.id AS compatibility_id,ac.version_number AS compatibility_version,
           cr.status AS conversion_status,cr.version_number AS current_conversion_version,
           cr.valid_from AS conversion_valid_from,cr.valid_until AS conversion_valid_until,
           ts.verification_status AS conversion_source_status,
@@ -497,10 +500,13 @@ def review_lab_result_normalization(org_id, normalization_id, approved, reviewer
           (normalization_id,org_id,org_id)).fetchone()
         if not row or row["status"]!="pending_review":
             raise ValueError("Normalização pendente não encontrada.")
-        if approved and (row["link_status"]!="approved" or
+        if approved and (row["record_status"]!="active" or row["link_status"]!="approved" or
             row["compatibility_version"]!=row["linked_compatibility_version"] or
             row["report_status"]!="accepted" or row["quality_status"] not in {"accepted","accepted_with_warning"}):
             raise ValueError("A evidência laboratorial ou associação deixou de estar válida.")
+        if approved:
+            valid,validation_error=_compatibility_validation(db,row["compatibility_id"])
+            if not valid: raise ValueError(validation_error or "A compatibilidade perdeu validade.")
         if approved and row["conversion_rule_id"]:
             today=db.execute("SELECT date('now')").fetchone()[0]
             if (row["conversion_status"]!="approved" or
