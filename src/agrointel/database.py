@@ -18,6 +18,7 @@ def connect():
     db = sqlite3.connect(database_path(), timeout=15)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
+    db.execute("PRAGMA recursive_triggers=ON")
     db.execute("PRAGMA busy_timeout=15000")
     db.execute("PRAGMA journal_mode=WAL")
     return db
