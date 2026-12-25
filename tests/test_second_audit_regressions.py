@@ -213,5 +213,61 @@ class SecondAuditRegressionTests(unittest.TestCase):
         self.assertIn('st.radio("Decisão",["Selecione...","Aprovar","Rejeitar"]', app_source)
 
 
+    def test_master_data_edits_and_archives_require_reason_and_write_audit(self):
+        from agrointel.services import (
+            create_property, create_field, create_laboratory,
+            update_property, archive_property, update_field, archive_field,
+            update_sample, archive_sample, update_laboratory, archive_laboratory,
+        )
+        property_id = create_property(self.org, "Fazenda de teste")
+        field_id = create_field(self.org, property_id, "T01")
+        sample_id = create_sample(self.org, "S-MAINT", field_ids=[field_id])
+        laboratory_id = create_laboratory(self.org, "Laboratório inicial")
+
+        update_property(
+            self.org, property_id, "Fazenda revisada", "Canarana", "MT", 100,
+            actor_label="Operador fictício", reason="Correção cadastral",
+        )
+        update_field(
+            self.org, field_id, "T-01", "Talhão revisado", 25, "Soja", "Plantio direto",
+            actor_label="Operador fictício", reason="Atualização cadastral",
+        )
+        update_sample(
+            self.org, sample_id, "S-MAINT-REV", "2026-12-20", 0, 20,
+            "Acompanhamento", "Dados fictícios",
+            actor_label="Operador fictício", reason="Correção da identificação",
+        )
+        update_laboratory(
+            self.org, laboratory_id, "Laboratório revisado",
+            actor_label="Operador fictício", reason="Correção do nome",
+        )
+        archive_field(self.org, field_id, "Operador fictício", "Talhão encerrado")
+        archive_property(self.org, property_id, "Operador fictício", "Propriedade encerrada")
+        archive_sample(self.org, sample_id, "Operador fictício", "Amostra arquivada")
+        archive_laboratory(self.org, laboratory_id, "Operador fictício", "Laboratório arquivado")
+
+        with transaction() as db:
+            statuses = {
+                "property": db.execute("SELECT status FROM properties WHERE id=?", (property_id,)).fetchone()[0],
+                "field": db.execute("SELECT status FROM fields WHERE id=?", (field_id,)).fetchone()[0],
+                "sample": db.execute("SELECT status FROM samples WHERE id=?", (sample_id,)).fetchone()[0],
+                "laboratory": db.execute("SELECT status FROM laboratories WHERE id=?", (laboratory_id,)).fetchone()[0],
+            }
+            events = db.execute(
+                "SELECT COUNT(*) FROM audit_events WHERE actor_label='Operador fictício' "
+                "AND action IN ('updated','archived')"
+            ).fetchone()[0]
+        self.assertEqual(set(statuses.values()), {"archived"})
+        self.assertGreaterEqual(events, 8)
+
+    def test_archived_sample_cannot_be_linked_to_a_new_report(self):
+        from agrointel.services import archive_sample
+        sample = create_sample(self.org, "S-ARCHIVED-LINK")
+        archive_sample(self.org, sample, "Operador fictício", "Amostra arquivada")
+        report = create_report(self.org, "R-ARCHIVED-SAMPLE")
+        with self.assertRaises(ValueError):
+            link_report_sample(self.org, report, sample, "PONTO 01")
+
+
 if __name__ == "__main__":
     unittest.main()
