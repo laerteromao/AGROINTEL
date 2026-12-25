@@ -94,5 +94,59 @@ class ReportDocumentStorageTests(unittest.TestCase):
             read_report_revision_document("other-org",result["revision_id"])
 
 
+    def test_official_retification_reopens_report_and_supersedes_previous_cycle(self):
+        from agrointel.services import (
+            create_laboratory, create_sample, link_report_sample, review_report_sample,
+            add_lab_result, review_lab_result, close_report_review,
+        )
+        sample = create_sample(self.org, "RET-SAMPLE-01")
+        laboratory = create_laboratory(self.org, "Laboratório fictício")
+        report = create_report(self.org, "RET-REPORT-01", laboratory)
+        attach_report_document(self.org, report, "original.pdf", b"%PDF-1.7\\noriginal")
+        link_report_sample(self.org, report, sample, "PONTO 01")
+        review_report_sample(self.org, report, sample, True)
+        old_result = add_lab_result(self.org, report, sample, "pH", "5,2")
+        review_lab_result(self.org, old_result, "accepted")
+        close_report_review(self.org, report, True, "Conferência inicial")
+
+        revision = attach_report_revision(
+            self.org, report, "retificado.pdf", b"%PDF-1.7\\nretificado",
+            "official_correction", "Valor corrigido pelo laboratório", "Responsável fictício",
+        )
+        with database.transaction() as db:
+            report_row = db.execute("SELECT status FROM reports WHERE id=?", (report,)).fetchone()
+            old_row = db.execute("SELECT record_status FROM lab_results WHERE id=?", (old_result,)).fetchone()
+            active_links = db.execute("SELECT COUNT(*) FROM report_samples WHERE report_id=?", (report,)).fetchone()[0]
+            history = db.execute(
+                "SELECT record_status,report_revision_id FROM report_sample_link_history WHERE report_id=?",
+                (report,),
+            ).fetchone()
+        self.assertEqual(report_row["status"], "pending_review")
+        self.assertEqual(old_row["record_status"], "superseded")
+        self.assertEqual(active_links, 0)
+        self.assertEqual(history["record_status"], "superseded")
+        self.assertNotEqual(history["report_revision_id"], revision["revision_id"])
+
+        link_report_sample(self.org, report, sample, "PONTO 01")
+        review_report_sample(self.org, report, sample, True)
+        new_result = add_lab_result(self.org, report, sample, "pH", "5,6")
+        with database.transaction() as db:
+            new_row = db.execute(
+                "SELECT report_revision_id,record_status FROM lab_results WHERE id=?", (new_result,)
+            ).fetchone()
+        self.assertEqual(new_row["report_revision_id"], revision["revision_id"])
+        self.assertEqual(new_row["record_status"], "active")
+        self.assertEqual(
+            read_report_document(self.org, report), b"%PDF-1.7\\nretificado"
+        )
+
+    def test_official_retification_requires_responsible_name(self):
+        with self.assertRaises(ValueError):
+            attach_report_revision(
+                self.org, self.report, "retificado.pdf", b"%PDF-1.7\\nx",
+                "official_correction", "Motivo informado", "",
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
