@@ -153,8 +153,8 @@ class DatabaseTests(unittest.TestCase):
   from agrointel.services import create_technical_source,create_analytical_method,set_catalog_item_status
   source=create_technical_source("Fonte pendente")
   method=create_analytical_method("M-01","Método fictício",source)
+  set_catalog_item_status("analytical_methods",method,"under_review","Revisor teste","Encaminhado")
   with self.assertRaises(ValueError):
-   set_catalog_item_status("analytical_methods",method,"under_review","Revisor teste","Encaminhado")
    set_catalog_item_status("analytical_methods",method,"approved","Revisor teste","Aprovação")
 
  def test_compatibility_requires_approved_items_and_verified_source(self):
