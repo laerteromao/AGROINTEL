@@ -175,6 +175,9 @@ class MigrationTests(unittest.TestCase):
         with sqlite3.connect(self.path) as db:
             db.execute("INSERT INTO organizations(id,name) VALUES('org','Org')")
             db.execute("INSERT INTO reports(id,organization_id,report_code) VALUES('report','org','R-11')")
+            db.execute("""INSERT INTO report_revisions(
+                id,report_id,organization_id,version_number,revision_kind,reason,is_current
+            ) VALUES('revision','report','org',1,'original','Teste de migração',1)""")
             db.execute("INSERT INTO samples(id,organization_id,sample_code) VALUES('sample','org','S-11')")
             db.execute("INSERT INTO report_samples(report_id,sample_id,link_status) VALUES('report','sample','confirmed')")
             db.execute("""INSERT INTO lab_results(
