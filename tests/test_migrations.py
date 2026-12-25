@@ -281,5 +281,56 @@ class MigrationTests(unittest.TestCase):
             db.close()
 
 
+    def test_v15_migration_reopens_closed_report_with_stale_revision_records(self):
+        self.make_database_at(15)
+        with sqlite3.connect(self.path) as db:
+            db.execute("INSERT INTO organizations(id,name) VALUES('org-n04','Org')")
+            db.execute(
+                "INSERT INTO reports(id,organization_id,report_code,status) "
+                "VALUES('report-n04','org-n04','R-N04','accepted')"
+            )
+            db.execute(
+                "INSERT INTO samples(id,organization_id,sample_code) "
+                "VALUES('sample-n04','org-n04','S-N04')"
+            )
+            db.execute("""INSERT INTO report_revisions(
+                id,report_id,organization_id,version_number,revision_kind,reason,is_current
+            ) VALUES('revision-old','report-n04','org-n04',1,'original','Original',1)""")
+            db.execute("""INSERT INTO report_samples(
+                report_id,sample_id,laboratory_sample_label,link_status,report_revision_id
+            ) VALUES('report-n04','sample-n04','PONTO 01','confirmed','revision-old')""")
+            db.execute("""INSERT INTO lab_results(
+                id,report_id,sample_id,original_parameter_label,original_value_text,
+                quality_status,report_revision_id,record_status
+            ) VALUES('result-n04','report-n04','sample-n04','P','12','accepted','revision-old','active')""")
+            db.execute("UPDATE report_revisions SET is_current=0 WHERE id='revision-old'")
+            db.execute("""INSERT INTO report_revisions(
+                id,report_id,organization_id,version_number,revision_kind,reason,is_current
+            ) VALUES('revision-current','report-n04','org-n04',2,'official_correction','Retificação',1)""")
+
+        report = self.upgrade()
+
+        self.assertEqual(report["schema_version"], 17)
+        self.assertEqual(report["integrity"], "ok")
+        self.assertEqual(report["foreign_key_violations"], [])
+        with sqlite3.connect(self.path) as db:
+            status = db.execute(
+                "SELECT status FROM reports WHERE id='report-n04'"
+            ).fetchone()[0]
+            result_status = db.execute(
+                "SELECT record_status FROM lab_results WHERE id='result-n04'"
+            ).fetchone()[0]
+            history = db.execute(
+                "SELECT COUNT(*) FROM report_sample_link_history WHERE report_id='report-n04'"
+            ).fetchone()[0]
+            active_links = db.execute(
+                "SELECT COUNT(*) FROM report_samples WHERE report_id='report-n04'"
+            ).fetchone()[0]
+        self.assertEqual(status, "pending_review")
+        self.assertEqual(result_status, "superseded")
+        self.assertEqual(history, 1)
+        self.assertEqual(active_links, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
