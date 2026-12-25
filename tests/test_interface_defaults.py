@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from agrointel.database import initialize_database
+from agrointel.document_storage import attach_report_document, attach_report_revision
 from agrointel.services import (
     ensure_default_organization, create_sample, create_laboratory, create_report,
     link_report_sample, review_report_sample, add_lab_result,
