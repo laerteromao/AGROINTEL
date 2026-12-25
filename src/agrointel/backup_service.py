@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -42,7 +43,7 @@ def create_full_backup(destination):
                 raise ValueError("Backup interrompido: link simbólico encontrado na pasta de documentos.")
             if path.is_file():
                 relative = path.relative_to(root).as_posix()
-                if Path(relative).name.startswith(".") or "/" in relative or "\\" in relative:
+                if not re.fullmatch(r"[0-9a-f]{32}\.(pdf|png|jpg)", relative):
                     raise ValueError("Estrutura inesperada na pasta de documentos.")
                 archive_name = f"documents/{relative}"
                 entries[archive_name] = {"sha256": _sha256(path), "size": path.stat().st_size}
@@ -61,24 +62,45 @@ def create_full_backup(destination):
 
 
 def _validate_archive(archive):
+    """Valida nomes canônicos, estrutura e metadados antes de extrair qualquer byte."""
     names = archive.namelist()
     if len(names) != len(set(names)) or "manifest.json" not in names:
         raise ValueError("Pacote de backup inválido: nomes duplicados ou manifesto ausente.")
+
     for name in names:
-        p = PurePosixPath(name)
-        if p.is_absolute() or ".." in p.parts or "\\" in name:
-            raise ValueError("Pacote de backup contém caminho inseguro.")
-    manifest = json.loads(archive.read("manifest.json"))
-    if manifest.get("format_version") != FORMAT_VERSION:
+        if name in {"manifest.json", "database.sqlite3"}:
+            continue
+        if not re.fullmatch(r"documents/[0-9a-f]{32}\.(pdf|png|jpg)", name):
+            raise ValueError("Pacote de backup contém nome de arquivo não permitido.")
+
+    try:
+        manifest = json.loads(archive.read("manifest.json"))
+    except (json.JSONDecodeError, UnicodeDecodeError, KeyError) as exc:
+        raise ValueError("Manifesto do backup inválido.") from exc
+    if not isinstance(manifest, dict) or manifest.get("format_version") != FORMAT_VERSION:
         raise ValueError("Versão do pacote de backup não suportada.")
-    expected = set(manifest.get("files", {}))
+    files = manifest.get("files")
+    if not isinstance(files, dict):
+        raise ValueError("Manifesto do backup inválido.")
+    expected = set(files)
     if expected != set(names) - {"manifest.json"} or "database.sqlite3" not in expected:
         raise ValueError("Conteúdo do pacote não corresponde ao manifesto.")
+
     total = 0
-    for name, metadata in manifest["files"].items():
+    for name, metadata in files.items():
+        if name != "database.sqlite3" and not re.fullmatch(r"documents/[0-9a-f]{32}\.(pdf|png|jpg)", name):
+            raise ValueError("Manifesto contém nome de arquivo não permitido.")
+        if not isinstance(metadata, dict):
+            raise ValueError("Metadados de arquivo inválidos.")
+        digest = metadata.get("sha256")
+        size = metadata.get("size")
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ValueError("Hash de arquivo inválido no manifesto.")
+        if isinstance(size, bool) or not isinstance(size, int) or size < 0:
+            raise ValueError("Tamanho de arquivo inválido no manifesto.")
         info = archive.getinfo(name)
         total += info.file_size
-        if info.file_size != metadata.get("size") or info.file_size > MAX_BACKUP_BYTES:
+        if info.file_size != size or info.file_size > MAX_BACKUP_BYTES:
             raise ValueError("Tamanho de arquivo inconsistente no backup.")
     if total > MAX_BACKUP_BYTES:
         raise ValueError("Backup excede o limite de restauração de 2 GiB.")
@@ -106,8 +128,13 @@ def restore_full_backup(source):
                     destination = stage / "documents" / "reports" / relative
                 else:
                     destination = stage / name
+                resolved_destination = destination.resolve()
+                allowed_root = (stage / "documents" / "reports").resolve() if name.startswith("documents/") else stage.resolve()
+                if resolved_destination.parent != allowed_root:
+                    raise ValueError("Destino de restauração inválido.")
                 destination.parent.mkdir(parents=True, exist_ok=True)
-                destination.write_bytes(content)
+                with open(destination, "xb") as output:
+                    output.write(content)
         staged_db = stage / "database.sqlite3"
         with sqlite3.connect(staged_db) as check:
             if check.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
