@@ -4,9 +4,9 @@
 **Branch de trabalho:** `hardening-auditoria-20261225`  
 **Repositório:** `laerteromao/AGROINTEL`  
 **Base da auditoria:** `a07f7a5307ac30d0c0081db84c6f5380e767b805`  
-**Última validação automatizada:** CI run `51745435700` — sucesso, suíte completa.  
+**Última validação automatizada:** CI run `51745834958` — sucesso, 94 testes.  
 **Último commit de código validado:** `f8f02b8b841639bcbd9aa2678053e2e72fa7c053` (B-02; dependências fixadas).  
-**Último commit documental validado:** `94f88a3a6175084d66ab6b64d9abc236a5f135bf` (README/legado; CI run `51745435700`).  
+**Último commit documental validado:** `5de6180aa6a160cd040f4486b77c8a401ec9f1b4` (registro mestre; CI run `51745834958`).  
 **Versão do schema:** 15.
 
 > Este é o documento de estado atual. O histórico de decisões e marcos anteriores foi preservado em [REGISTRO_MESTRE_HISTORICO_2026-12-25.md](historico/REGISTRO_MESTRE_HISTORICO_2026-12-25.md). O relatório integral da auditoria independente está em [AUDITORIA_INDEPENDENTE_CLAUDE_2026-12-25.md](auditorias/AUDITORIA_INDEPENDENTE_CLAUDE_2026-12-25.md).
@@ -81,4 +81,4 @@ O schema está na versão 15. Há cadastro de propriedades/talhões/amostras, fl
 
 - Histórico completo de marcos e decisões: `documentacao/historico/REGISTRO_MESTRE_HISTORICO_2026-12-25.md`.
 - Auditoria independente original: `documentacao/auditorias/AUDITORIA_INDEPENDENTE_CLAUDE_2026-12-25.md`.
-- Os commits de implementação e os resultados de CI estão registrados no histórico. A última suíte completa passou no run `51744102902`.
+- Os commits de implementação e os resultados de CI estão registrados no histórico. A última suíte completa passou no run `51745834958` (94 testes). O commit mais recente da branch é `5de6180aa6a160cd040f4486b77c8a401ec9f1b4`.
