@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -69,6 +69,9 @@ def initialize_database():
             version = 10
         if version < 11:
             _run_migration(db, SCHEMA_V11, 11)
+            version = 11
+        if version < 12:
+            _run_migration(db, SCHEMA_V12, 12)
     return path
 
 SCHEMA_V1 = """
@@ -607,4 +610,33 @@ WHEN NEW.status IN ('pending_review','approved') AND NOT EXISTS (
  WHERE lr.id=NEW.lab_result_id AND lr.record_status='active'
 )
 BEGIN SELECT RAISE(ABORT,'normalization requires an active lab result'); END;
+""";
+
+
+SCHEMA_V12 = """
+-- Um rótulo do laboratório identifica uma única amostra dentro do laudo.
+CREATE TRIGGER trg_report_sample_label_unique_insert
+BEFORE INSERT ON report_samples
+WHEN NEW.laboratory_sample_label IS NOT NULL
+ AND length(trim(NEW.laboratory_sample_label))>0
+ AND EXISTS (
+  SELECT 1 FROM report_samples rs
+  WHERE rs.report_id=NEW.report_id
+    AND rs.sample_id<>NEW.sample_id
+    AND lower(trim(rs.laboratory_sample_label))=lower(trim(NEW.laboratory_sample_label))
+ )
+BEGIN SELECT RAISE(ABORT,'laboratory sample label already assigned in this report'); END;
+
+CREATE TRIGGER trg_report_sample_label_unique_update
+BEFORE UPDATE OF report_id,sample_id,laboratory_sample_label ON report_samples
+WHEN NEW.laboratory_sample_label IS NOT NULL
+ AND length(trim(NEW.laboratory_sample_label))>0
+ AND EXISTS (
+  SELECT 1 FROM report_samples rs
+  WHERE rs.report_id=NEW.report_id
+    AND rs.sample_id<>OLD.sample_id
+    AND rs.sample_id<>NEW.sample_id
+    AND lower(trim(rs.laboratory_sample_label))=lower(trim(NEW.laboratory_sample_label))
+ )
+BEGIN SELECT RAISE(ABORT,'laboratory sample label already assigned in this report'); END;
 """;
