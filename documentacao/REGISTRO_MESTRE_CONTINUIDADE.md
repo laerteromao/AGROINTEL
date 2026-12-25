@@ -696,3 +696,15 @@ Itens restantes: C-02, A-08, M-01, A-07, A-04, A-03, A-02, M-03, M-04, B-01 e B-
 - Testes cobrem revogação de fonte, suspensão de parâmetro, associação pendente, criação de associação e criação/aprovação de normalização após revogação.
 - CI final no commit `2bf3a8c7726a9f45ba7806398fdde50ef5013149`: run `51742992655`, suíte completa **success**.
 - A-03 concluído. Próximo item da sequência: A-02.
+
+
+### Atualização de execução — A-02 concluído: conversões vinculadas a parâmetro e dimensão (25/12/2026)
+
+- Testes primeiro: commit `6092745e9fe49ad1123388bea75a127356bb6511`; CI run `51743155877` falhou porque regras de conversão não exigiam parâmetro, dimensões podiam faltar/ser arbitrárias e o serviço não vinculava regra ao parâmetro.
+- Migração v15 adiciona `parameter_id` às regras de conversão e gatilhos no banco que exigem parâmetro e dimensões correspondentes. Parâmetros e unidades passam a exigir dimensões de uma lista controlada, também protegida por gatilhos.
+- Serviço: criação e aprovação de regra exigem parâmetro aprovado, unidades aprovadas, fonte verificada, vigência válida e igualdade entre a dimensão do parâmetro e as dimensões das duas unidades. Regras antigas sem parâmetro permanecem preservadas, mas não podem ser usadas como conversões válidas.
+- Normalização agora verifica se a regra pertence ao mesmo parâmetro da compatibilidade e revalida fonte, parâmetro, unidades e vigência tanto na criação quanto na aprovação.
+- Interface de cadastro usa lista controlada de dimensões, em vez de texto livre.
+- Testes cobrem conversão válida no mesmo parâmetro/dimensão, bloqueio entre dimensões diferentes, dimensão ausente/desconhecida e integridade no banco.
+- CI final no commit `91132d291204bbc3bf15b33db4bedf1e2b32a20b`: run `51743690923`, suíte completa **success**.
+- A-02 concluído. Próximo item da sequência: M-03.
