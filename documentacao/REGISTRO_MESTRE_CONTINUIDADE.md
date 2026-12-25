@@ -27,7 +27,7 @@ AGROINTEL Soil é um protótipo local em Python, Streamlit e SQLite. O aplicativ
 
 O banco atual é `data/agrointel_mvp.db`, salvo se `AGROINTEL_DATA_DIR` definir outro diretório. O banco legado `agrointel.db` não pertence a esta branch de hardening.
 
-O schema está na versão 15. Há cadastro de propriedades/talhões/amostras, fluxo de laudos, versões e documentos, catálogo técnico, compatibilidades, fontes, conversões dimensionais vinculadas a parâmetros, normalizações e trilha de auditoria.
+O schema está na versão **18**. Há cadastro de propriedades/talhões/amostras, fluxo de laudos, versões e documentos, catálogo técnico, compatibilidades, fontes, conversões dimensionais vinculadas a parâmetros, normalizações e trilha de auditoria.
 
 ## 3. Estado dos achados da auditoria
 
