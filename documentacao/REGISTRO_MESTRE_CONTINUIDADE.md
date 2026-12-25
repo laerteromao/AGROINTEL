@@ -629,3 +629,13 @@ Itens restantes: C-02, A-08, M-01, A-07, A-04, A-03, A-02, M-03, M-04, B-01 e B-
 - Testes de migração, integridade e atualização do esquema v11: commits `2d989dc0daa35aa8c63e34862a29ffa46e227494`, `4a2f0337ef0c50bb7fc1a942518761b469c20124`, `3c266d9ddd1a3ecc2769e1c2b3ca36cefb79d65d`, `422316593d853877edd41ef99a2c6f1e64337b83`, `a7a8f6a327c9be5f4e0a42e5055c5d4c89fd3e52`, `fce178b0e27c503764b3be0008e06422f66d99c0` e `2fa0c4d0968db774a400c4684575230d748c4bc3`.
 - CI final do commit `2fa0c4d0968db774a400c4684575230d748c4bc3`: run `51740248145`, suíte completa **success**. O teste valida reabertura, preservação do resultado antigo, substituição do vínculo, novo resultado associado à revisão nova, obrigatoriedade do responsável e imutabilidade do histórico.
 - C-02 concluído. Próximo item: A-08.
+
+
+### Atualização de execução — A-08 parcialmente concluído: recuperação operacional (25/12/2026)
+
+- Testes primeiro: commit `30afe8990cfdc833888986f3ee84c51dc2f8048f`; CI run `51740408573` falhou porque ainda não existiam as operações explícitas de reabertura de laudo e de vínculo rejeitado.
+- Serviços implementados no commit `677f851b952999baab4dbf690a1a3b5f96c87eda`: reabertura de laudo encerrado exige nome do responsável e motivo; vínculo rejeitado só pode voltar a pendente quando o laudo está em conferência; ambas as operações geram evento de auditoria com responsável e justificativa.
+- Interface atualizada no commit `0e1649fbc4285afc10bb0198273641faec6b4484`: ação para reabrir laudo aceito/rejeitado, ação para corrigir vínculo rejeitado e possibilidade de revisar novamente resultados ativos após reabertura.
+- CI run `51740533574` no commit de interface: suíte completa **success**.
+- **A-08 permanece parcial**: reabertura de laudos e correção de vínculos rejeitados estão cobertas; edição e arquivamento dos cadastros de propriedades, talhões, amostras e laboratórios ainda não foram implementados. Não declarar A-08 totalmente concluído.
+- Próximo item da sequência: M-01. A lacuna de edição/arquivamento deve permanecer registrada como pendência A-08, sem ser confundida com o fluxo de reabertura.
