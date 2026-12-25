@@ -351,7 +351,7 @@ def list_lab_result_catalog_links(org_id, result_id=None):
 
 
 # Conversão decimal declarativa: sem eval, execução de fórmulas ou inferência de unidade.
-def create_unit_conversion_rule(source_unit_id, target_unit_id, factor_decimal,
+def create_unit_conversion_rule(parameter_id, source_unit_id, target_unit_id, factor_decimal,
                                 source_id, reason, offset_decimal="0",
                                 version_number=1, valid_from=None, valid_until=None):
     reason=(reason or "").strip()
@@ -368,58 +368,60 @@ def create_unit_conversion_rule(source_unit_id, target_unit_id, factor_decimal,
     rid=new_id()
     with transaction() as db:
         source=db.execute("SELECT verification_status FROM technical_sources WHERE id=?",(source_id,)).fetchone()
-        a=db.execute("SELECT dimension FROM measurement_units WHERE id=?",(source_unit_id,)).fetchone()
-        b=db.execute("SELECT dimension FROM measurement_units WHERE id=?",(target_unit_id,)).fetchone()
-        if not source or not a or not b: raise ValueError("Fonte e unidades devem existir.")
-        if a["dimension"]!=b["dimension"]:
-            raise ValueError("Conversão entre dimensões diferentes é proibida.")
+        parameter=db.execute("SELECT dimension,status FROM parameters WHERE id=?",(parameter_id,)).fetchone()
+        a=db.execute("SELECT dimension,status FROM measurement_units WHERE id=?",(source_unit_id,)).fetchone()
+        b=db.execute("SELECT dimension,status FROM measurement_units WHERE id=?",(target_unit_id,)).fetchone()
+        if not source or not parameter or not a or not b: raise ValueError("Fonte, parâmetro e unidades devem existir.")
+        if source["verification_status"]!="verified": raise ValueError("A fonte da regra precisa estar verificada.")
+        if parameter["status"]!="approved": raise ValueError("O parâmetro precisa estar aprovado.")
+        if a["status"]!="approved" or b["status"]!="approved": raise ValueError("As unidades precisam estar aprovadas.")
+        dimension=parameter["dimension"]
+        if not dimension or a["dimension"]!=dimension or b["dimension"]!=dimension:
+            raise ValueError("As duas unidades precisam ter a mesma dimensão controlada do parâmetro.")
         db.execute("""INSERT INTO unit_conversion_rules(
           id,source_unit_id,target_unit_id,factor_decimal,offset_decimal,source_id,
-          version_number,valid_from,valid_until,reason)
-          VALUES(?,?,?,?,?,?,?,?,?,?)""",
+          version_number,valid_from,valid_until,reason,parameter_id)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
           (rid,source_unit_id,target_unit_id,str(factor),str(offset),source_id,
-           int(version_number),valid_from,valid_until,reason))
+           int(version_number),valid_from,valid_until,reason,parameter_id))
     return rid
 
 
-def review_unit_conversion_rule(rule_id, approved, reviewer_label):
+def review_unit_conversion_rule(rule_id, approved, reviewer_label, reason):
     reviewer=(reviewer_label or "").strip()
+    reason=(reason or "").strip()
     if not reviewer: raise ValueError("Identifique o revisor da regra.")
+    if not reason: raise ValueError("Informe o motivo da decisão.")
     with transaction() as db:
         row=db.execute("""SELECT cr.*,su.dimension AS source_dimension,tu.dimension AS target_dimension,
           su.status AS source_unit_status,tu.status AS target_unit_status,
+          p.dimension AS parameter_dimension,p.status AS parameter_status,
           ts.verification_status FROM unit_conversion_rules cr
           JOIN measurement_units su ON su.id=cr.source_unit_id
           JOIN measurement_units tu ON tu.id=cr.target_unit_id
+          JOIN parameters p ON p.id=cr.parameter_id
           JOIN technical_sources ts ON ts.id=cr.source_id WHERE cr.id=?""",(rule_id,)).fetchone()
         if not row: raise ValueError("Regra de conversão não encontrada.")
         if row["status"]!="draft":
             raise ValueError("A regra já foi revisada; crie uma nova versão em vez de sobrescrevê-la.")
         if approved and (row["verification_status"]!="verified" or
+                         row["parameter_status"]!="approved" or
                          row["source_unit_status"]!="approved" or row["target_unit_status"]!="approved" or
-                         row["source_dimension"]!=row["target_dimension"]):
-            raise ValueError("Aprovação exige fonte verificada, unidades aprovadas e dimensões idênticas.")
+                         not row["parameter_dimension"] or
+                         row["source_dimension"]!=row["parameter_dimension"] or
+                         row["target_dimension"]!=row["parameter_dimension"]):
+            raise ValueError("Aprovação exige fonte verificada, parâmetro e unidades aprovados e dimensões correspondentes.")
         today=db.execute("SELECT date('now')").fetchone()[0]
         if approved and ((row["valid_from"] and row["valid_from"]>today) or
                          (row["valid_until"] and row["valid_until"]<today)):
             raise ValueError("A regra não está vigente.")
+        status="approved" if approved else "rejected"
         db.execute("""UPDATE unit_conversion_rules SET status=?,reviewer_label=?,
           reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='draft'""",
-          ("approved" if approved else "rejected",reviewer,rule_id))
-
-
-def _parse_decimal_result(value_text):
-    raw=(value_text or "").strip().replace(" ","")
-    # Um ponto seguido de exatamente três algarismos pode representar milhar
-    # ou decimal. Sem convenção declarada, não inferir: exigir revisão manual.
-    if re.fullmatch(r"[+-]?[0-9]{1,3}\.[0-9]{3}", raw):
-        raise ValueError("Separador numérico ambíguo; mantenha o valor original para revisão manual.")
-    if not raw or not re.fullmatch(r"[+-]?(?:[0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)",raw):
-        raise ValueError("Valor não é um número decimal inequívoco; mantenha-o para revisão manual.")
-    try: value=Decimal(raw.replace(",","."))
-    except InvalidOperation: raise ValueError("Valor decimal inválido.")
-    if not value.is_finite(): raise ValueError("Valor deve ser finito.")
-    return value
+          (status,reviewer,rule_id))
+        _audit_event(db,ensure_default_organization(),"unit_conversion_rule",rule_id,
+                     "review_"+status,reviewer,reason,
+                     {"status":row["status"]},{"status":status,"parameter_id":row["parameter_id"]})
 
 
 def create_lab_result_normalization(org_id, result_id, catalog_link_id,
@@ -622,6 +624,13 @@ def list_technical_source_reviews(source_id):
         return db.execute("""SELECT * FROM technical_source_reviews
           WHERE source_id=? ORDER BY created_at DESC,id DESC""",(source_id,)).fetchall()
 
+VALID_DIMENSIONS = {
+    "dimensionless","mass_concentration","molar_concentration","charge_concentration",
+    "mass_fraction","volume_fraction","length","area","volume","mass","time",
+    "temperature","pressure","electrical_conductivity",
+}
+
+
 def create_catalog_item(table, code, name, dimension=None, description=None, unit_name=None, definition=None):
     definitions={
         "matrices":("name","description"),
@@ -631,6 +640,10 @@ def create_catalog_item(table, code, name, dimension=None, description=None, uni
     if table not in definitions: raise ValueError("Tipo de item de catálogo inválido.")
     code=(code or "").strip(); name=(name or "").strip()
     if not code or not name: raise ValueError("Código e nome/símbolo são obrigatórios.")
+    if table in {"parameters","measurement_units"}:
+        dimension=(dimension or "").strip()
+        if not dimension: raise ValueError("A dimensão é obrigatória para parâmetros e unidades.")
+        if dimension not in VALID_DIMENSIONS: raise ValueError("Dimensão fora da lista controlada.")
     rid=new_id()
     with transaction() as db:
         if table=="matrices":
