@@ -47,13 +47,13 @@ class ReportRecoveryTests(unittest.TestCase):
         with database.transaction() as db:
             report = db.execute("SELECT status,reviewed_at FROM reports WHERE id=?", (self.report,)).fetchone()
             event = db.execute(
-                "SELECT action,reason FROM audit_events WHERE entity_type='report' AND entity_id=? ORDER BY occurred_at DESC,rowid DESC LIMIT 1",
+                "SELECT action,reason,actor_label FROM audit_events WHERE entity_type='report' AND entity_id=? ORDER BY occurred_at DESC,rowid DESC LIMIT 1",
                 (self.report,),
             ).fetchone()
         self.assertEqual(report["status"], "pending_review")
         self.assertIsNone(report["reviewed_at"])
         self.assertEqual(event["action"], "reopened")
-        self.assertIn("Responsável fictício", event["reason"])
+        self.assertEqual(event["actor_label"], "Responsável fictício")
         self.assertIn("Revisão necessária", event["reason"])
 
     def test_rejected_sample_link_can_be_reopened_with_reason_and_history(self):
@@ -69,7 +69,7 @@ class ReportRecoveryTests(unittest.TestCase):
                 (self.report, self.sample),
             ).fetchone()
             event = db.execute(
-                "SELECT action,reason FROM audit_events WHERE entity_type='report_sample' AND entity_id=? ORDER BY occurred_at DESC,rowid DESC LIMIT 1",
+                "SELECT action,reason,actor_label FROM audit_events WHERE entity_type='report_sample' AND entity_id=? ORDER BY occurred_at DESC,rowid DESC LIMIT 1",
                 (self.report,),
             ).fetchone()
         self.assertEqual(link["link_status"], "pending")
