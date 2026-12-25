@@ -55,7 +55,7 @@ class UnitConversionRuleTests(unittest.TestCase):
             source_id=self.source,
             reason="Conversão de mg/L para g/L",
         )
-        review_unit_conversion_rule(rule, True, self.reviewer)
+        review_unit_conversion_rule(rule, True, self.reviewer, "Regra conferida")
         with database.transaction() as db:
             row = db.execute(
                 "SELECT parameter_id,status FROM unit_conversion_rules WHERE id=?", (rule,)
