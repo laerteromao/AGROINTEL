@@ -169,6 +169,18 @@ def list_reports(org_id):
                              LEFT JOIN report_samples rs ON rs.report_id=r.id LEFT JOIN lab_results lr ON lr.report_id=r.id
                              WHERE r.organization_id=? GROUP BY r.id ORDER BY r.received_at DESC""",(org_id,)).fetchall()
 
+def list_report_sample_link_history(org_id, report_id):
+    with transaction() as db:
+        return db.execute("""SELECT h.*,s.sample_code,rr.version_number
+                             FROM report_sample_link_history h
+                             JOIN reports r ON r.id=h.report_id
+                             JOIN samples s ON s.id=h.sample_id
+                             JOIN report_revisions rr ON rr.id=h.report_revision_id
+                             WHERE r.organization_id=? AND h.report_id=?
+                             ORDER BY rr.version_number DESC,h.archived_at DESC""",
+                          (org_id,report_id)).fetchall()
+
+
 def list_report_samples(org_id, report_id):
     with transaction() as db:
         return db.execute("""SELECT rs.*,s.sample_code,s.depth_top_cm,s.depth_bottom_cm FROM report_samples rs
