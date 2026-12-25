@@ -538,3 +538,45 @@ Em 24/12/2026 foi adicionada à interface Streamlit a página **Catálogo técni
 - Compatibilidades: cadastro em rascunho somente quando os itens relacionados já estiverem aprovados; revisão com identificação do revisor, respeitando as validações do serviço.
 
 Nenhum item agronômico real foi pré-carregado. Nenhuma dose, fórmula ou interpretação foi habilitada. A página ainda não substitui autenticação, controle de permissões ou validação técnica independente. Próxima evolução: criar trilha append-only para revisão de matrizes, parâmetros, unidades e métodos, com revisor, justificativa e versionamento; ampliar revisão de compatibilidade para justificativa obrigatória e histórico próprio.
+
+
+---
+
+## 20. Hardening independente — continuidade em 25/12/2026
+
+**Branch isolada:** `hardening-auditoria-20261225`  
+**Base:** `a07f7a5307ac30d0c0081db84c6f5380e767b805`  
+**Regra:** não mesclar em `main`, não alterar histórico Git, não usar dados reais e não habilitar OCR, IA, cálculos ou recomendações.
+
+### Auditoria de referência
+
+O relatório integral do Claude foi recuperado do arquivo de conversa `Markdown colado.md` (25/12/2026). Ele registra 3 achados críticos, 8 altos, 6 médios e 2 baixos. A sequência operacional solicitada pelo proprietário é:
+1. C-01, C-03, A-01, A-05, A-06, M-02.
+2. C-02, A-08, M-01.
+3. A-07, A-04, A-03, A-02, M-03.
+4. M-04, B-01, B-02.
+
+Decisões do proprietário para o ciclo do laudo: retificação reabre o laudo inteiro; resultados anteriores ficam substituídos; reabertura exige nome e motivo; nesta fase, a mesma pessoa pode propor e aprovar, com registro.
+
+### Estado confirmado nesta branch
+
+- C-01 — implementado em `aba601866a0e50bc27c58347e0c58221ca13bbab`; CI run `51733037432`: success.
+- C-03 — serviço e interface atualizados em `b5dbb6a00d5e975dfa89abcb810dd8e526a5fc47` e `23f46572d25a57b8b6a6bd648068ab9972a5ca28`; teste de regressão em `eaa47ae04297192595bcff56c4a05d9969c46842`; CI runs `51733186997`, `51733205589` e `51733216748`: success. A lista agora diferencia talhões de propriedades distintas e usa o ID do talhão como valor.
+- **Desvio de processo em C-03:** a implementação foi commitada antes do teste de regressão, portanto não há evidência de teste vermelho anterior à correção. O teste atual passa no CI. Não reescrever histórico; todos os itens seguintes devem seguir estritamente teste primeiro, correção depois, teste verde e commit rastreável.
+- O commit `26d4a8fe40cc658c5648c4e3e62b540ebc907052` habilitou o workflow de CI nesta branch. Os runs intermediários `51732800885`, `51732846260` e `51732855075` falharam durante a construção dos testes de C-01; as versões finais dos testes e a correção foram aprovadas nos runs acima.
+- O HEAD funcional confirmado até aqui é `eaa47ae04297192595bcff56c4a05d9969c46842`. A atualização deste registro cria um novo commit documental; confirmar o CI desse commit antes de iniciar o próximo item.
+
+### Próximos itens e critérios
+
+Próximo item: A-01 (fixar Streamlit em localhost). Depois A-05, A-06 e M-02, nessa ordem. Para cada falha: adicionar primeiro teste que reproduza o problema, confirmar que falha, corrigir, confirmar suíte inteira verde e então commitar. Não avançar se a suíte falhar.
+
+Itens restantes: C-02, A-08, M-01, A-07, A-04, A-03, A-02, M-03, M-04, B-01 e B-02. Se um item não puder ser concluído com segurança, registrar a razão e prosseguir somente com itens independentes.
+
+### Restrições e pendências não autorizadas
+
+- Não remover `agrointel.db` nem limpar histórico da branch `main`; o relatório classifica isso como decisão pendente.
+- Não alterar visibilidade pública do repositório.
+- Não tratar a aprovação por rótulo digitado como autenticação real.
+- Não usar dados reais.
+- A-01 limita a escuta de rede a localhost; não implementa autenticação.
+- O relatório completo deve permanecer preservado como artefato de auditoria na continuidade do projeto.
