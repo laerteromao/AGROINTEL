@@ -297,9 +297,9 @@ elif page=="Catálogo técnico":
                 history=list_technical_source_reviews(source["id"])
                 for event in history:
                     st.write(f"{event['created_at']} · {event['verification_status']} · {event['reviewer_label']}: {event['reason']}")
-                if source["verification_status"]!="verified":
-                    with st.form(f"source_review_{source['id']}"):
-                        decision=st.selectbox("Resultado da revisão",["under_review","verified","rejected"],format_func=lambda x:{"under_review":"Em análise","verified":"Verificada","rejected":"Rejeitada"}[x])
+                source_options={"verified":["under_review","rejected"],"under_review":["verified","rejected"],"rejected":["under_review","verified"]}[source["verification_status"]]
+                with st.form(f"source_review_{source['id']}"):
+                        decision=st.selectbox("Resultado da revisão",source_options,format_func=lambda x:{"under_review":"Em análise","verified":"Verificada","rejected":"Rejeitada"}[x])
                         reviewer=st.text_input("Revisor responsável")
                         reason=st.text_area("Justificativa obrigatória")
                         if st.form_submit_button("Registrar revisão da fonte"):
@@ -407,6 +407,11 @@ elif page=="Catálogo técnico":
                         st.success("Compatibilidade cadastrada como rascunho."); st.rerun()
                     except Exception as e: st.error(str(e))
         st.dataframe([dict(x) for x in catalog["compatibilities"]],use_container_width=True,hide_index=True)
+        for compatibility_row in catalog["compatibilities"]:
+            if compatibility_row["status"]=="approved":
+                valid,validation_reason=validate_analytical_compatibility(compatibility_row["id"])
+                if not valid:
+                    st.warning(f"Compatibilidade {compatibility_row['id'][:8]} permanece aprovada no histórico, mas está bloqueada para novos usos: {validation_reason}")
         reviewable=[x for x in catalog["compatibilities"] if x["status"] in {"draft","under_review"} or (x["status"]=="suspended" and x["review_decision"]=="rejected")]
         if reviewable:
             comp_map={f"v{x['version_number']} · {x['id'][:8]} · {x['status']}":x["id"] for x in reviewable}
