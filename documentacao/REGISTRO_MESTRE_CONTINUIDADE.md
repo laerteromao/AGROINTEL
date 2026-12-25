@@ -674,3 +674,14 @@ Itens restantes: C-02, A-08, M-01, A-07, A-04, A-03, A-02, M-03, M-04, B-01 e B-
 - CI final no commit `524820aaae3ea4639adbb7eacb393371ee22d1c5`: run `51741882968`, suíte completa **success**.
 - A-07 concluído. Próximo item da sequência: A-04.
 - Observação: eventos antigos anteriores à migração v13 permanecem preservados, mas não podem receber autoria/antes/depois retroativamente; os novos eventos de revisão passam a registrar esses campos.
+
+
+### Atualização de execução — A-04 concluído: revisão do catálogo pela interface (25/12/2026)
+
+- Testes primeiro: commit `3b5e8606bc6d36c35900e99055828bac056ff3a6`; CI run `51742096477` reproduziu os dois bloqueios: a API não aceitava responsável/motivo na aprovação de itens e a rejeição de compatibilidade tentava gravar um estado proibido pelo CHECK do banco.
+- Migração v14: adiciona `analytical_compatibilities.review_decision` para distinguir a decisão humana (`approved/rejected`) do estado operacional. Uma rejeição fica com `status='suspended'` e `review_decision='rejected'`, portanto não pode ser usada em associações ou normalizações.
+- Serviço de catálogo: `set_catalog_item_status` exige revisor e justificativa e controla transições draft → under_review → approved/suspended → obsolete; métodos só podem ser aprovados com fonte verificada. A decisão fica em `audit_events` com responsável e antes/depois.
+- Interface: matrizes, parâmetros, unidades e métodos agora têm controles de envio para revisão, aprovação, suspensão e obsolescência. A revisão de compatibilidade pela tela exige revisor e motivo e permite registrar aprovação ou rejeição; compatibilidades rejeitadas podem voltar à revisão.
+- Testes de catálogo verificam aprovação auditável dos quatro tipos de item e rejeição válida de compatibilidade; os testes existentes continuam verificando aprovação e bloqueio por dimensão/fonte.
+- CI final no commit `43428424ee77c5e3535c25a29bdbcadf6c2ca67c`: run `51742522077`, suíte completa **success**.
+- A-04 concluído. Próximo item da sequência: A-03.
