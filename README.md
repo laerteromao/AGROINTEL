@@ -1,6 +1,6 @@
 # AGROINTEL Soil — núcleo MVP
 
-<badge>Protótipo local — não usar com dados reais</badge>
+**Estado: protótipo local — não usar com dados reais.**
 
 AGROINTEL Soil registra dados de propriedades, amostras e laudos laboratoriais, preservando o texto original e a trilha de revisão. O projeto ainda não interpreta fertilidade, calcula doses nem gera recomendações agronômicas.
 
