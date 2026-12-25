@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[2]
 DB_NAME = "agrointel_mvp.db"
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 
 def database_path():
     raw = os.environ.get("AGROINTEL_DATA_DIR")
@@ -85,6 +85,9 @@ def initialize_database():
             version = 15
         if version < 16:
             _run_migration(db, SCHEMA_V16, 16)
+            version = 16
+        if version < 17:
+            _run_migration(db, SCHEMA_V17, 17)
     return path
 
 SCHEMA_V1 = """
@@ -773,4 +776,91 @@ WHEN EXISTS (
 )
  AND (NEW.report_id<>OLD.report_id OR NEW.sample_id<>OLD.sample_id OR NEW.link_status<>'confirmed')
 BEGIN SELECT RAISE(ABORT, 'active lab results prevent report/sample link changes'); END;
+""";
+
+
+SCHEMA_V17 = """
+-- Reconcilia laudos encerrados cujos resultados/vínculos continuam ligados
+-- a uma revisão documental substituída em bancos anteriores.
+CREATE TEMP TABLE _reports_requiring_reconciliation AS
+SELECT DISTINCT r.id AS report_id
+FROM reports r
+WHERE r.status IN ('accepted','rejected')
+AND (
+    NOT EXISTS (
+        SELECT 1 FROM report_revisions current_revision
+        WHERE current_revision.report_id=r.id AND current_revision.is_current=1
+    )
+    OR EXISTS (
+        SELECT 1 FROM lab_results lr
+        WHERE lr.report_id=r.id AND lr.record_status='active'
+          AND lr.report_revision_id IS NOT (
+            SELECT current_revision.id FROM report_revisions current_revision
+            WHERE current_revision.report_id=r.id AND current_revision.is_current=1
+          )
+    )
+    OR EXISTS (
+        SELECT 1 FROM report_samples rs
+        WHERE rs.report_id=r.id
+          AND rs.report_revision_id IS NOT (
+            SELECT current_revision.id FROM report_revisions current_revision
+            WHERE current_revision.report_id=r.id AND current_revision.is_current=1
+          )
+    )
+);
+
+INSERT INTO report_sample_link_history(
+    id,report_id,sample_id,report_revision_id,laboratory_sample_label,link_status
+)
+SELECT lower(hex(randomblob(16))),rs.report_id,rs.sample_id,rs.report_revision_id,
+       rs.laboratory_sample_label,rs.link_status
+FROM report_samples rs
+JOIN _reports_requiring_reconciliation pending ON pending.report_id=rs.report_id
+WHERE rs.report_revision_id IS NOT NULL;
+
+UPDATE lab_result_normalizations
+SET status='superseded'
+WHERE status IN ('pending_review','approved')
+  AND lab_result_id IN (
+    SELECT lr.id FROM lab_results lr
+    JOIN _reports_requiring_reconciliation pending ON pending.report_id=lr.report_id
+  );
+
+UPDATE lab_result_catalog_links
+SET status='superseded'
+WHERE status IN ('pending_review','approved')
+  AND lab_result_id IN (
+    SELECT lr.id FROM lab_results lr
+    JOIN _reports_requiring_reconciliation pending ON pending.report_id=lr.report_id
+  );
+
+UPDATE lab_results
+SET record_status='superseded'
+WHERE record_status='active'
+  AND report_id IN (SELECT report_id FROM _reports_requiring_reconciliation);
+
+DELETE FROM report_samples
+WHERE report_id IN (SELECT report_id FROM _reports_requiring_reconciliation);
+
+UPDATE reports
+SET status='pending_review',reviewed_at=NULL,
+    review_notes=CASE
+      WHEN review_notes IS NULL OR trim(review_notes)=''
+      THEN 'Reaberto automaticamente na migração v17: revisar vínculos e resultados da versão documental vigente.'
+      ELSE review_notes || char(10) ||
+           'Reaberto automaticamente na migração v17: revisar vínculos e resultados da versão documental vigente.'
+    END
+WHERE id IN (SELECT report_id FROM _reports_requiring_reconciliation);
+
+INSERT INTO audit_events(
+    id,organization_id,entity_type,entity_id,action,reason,actor_label
+)
+SELECT lower(hex(randomblob(16))),r.organization_id,'report',r.id,
+       'migration_reconciliation',
+       'Laudo reaberto porque havia resultados ou vínculos ligados a revisão documental substituída.',
+       'Migração automática v17'
+FROM reports r
+JOIN _reports_requiring_reconciliation pending ON pending.report_id=r.id;
+
+DROP TABLE _reports_requiring_reconciliation;
 """;
