@@ -617,3 +617,15 @@ Itens restantes: C-02, A-08, M-01, A-07, A-04, A-03, A-02, M-03, M-04, B-01 e B-
 - Os testes usam `streamlit.testing.v1.AppTest` para abrir as páginas e verificar os valores efetivos dos controles, além de preparar um laudo e resultado fictícios em banco temporário.
 - CI run `51739484817` no commit de correção: **success**, suíte completa.
 - M-02 concluído. Próximo item: C-02, respeitando teste vermelho, correção, suíte verde e commit.
+
+
+### Atualização de execução — C-02 concluído: ciclo completo de retificação oficial (25/12/2026)
+
+- Testes primeiro: commit `8d2c71b48b6ebda094be886cd6853a18f4e59bfb`; CI run `51739667020` falhou nos casos esperados: não existia estado de substituição, não havia histórico de vínculos por versão e o nome do responsável não era obrigatório.
+- Migração de banco v11: commit `692eccdefaa391c8d6579dae28e5e6bd0c408353`. Acrescenta `lab_results.record_status` (`active/superseded`), associa `report_samples` à revisão vigente, cria histórico imutável de vínculos substituídos, valida a revisão atual em novos vínculos/resultados e protege registros substituídos.
+- Serviço de retificação: commit `02837aead33fd1510cc1e4b1c0c190859ed0d9fd`. Retificação oficial exige nome do responsável e motivo; arquiva vínculos antigos, marca resultados e associações como substituídos, substitui normalizações, remove apenas os vínculos ativos após arquivamento e reabre o laudo inteiro como `pending_review`. Correção administrativa não dispara esse ciclo.
+- Serviços e interface: commits `b64ce7ac5e70c72f272b3107ddf0798eac159279`, `593ab043ae306e329cacbc36767dbe62691e712a`, `29bc6c1598b4f6dc0c7385a318948a6cd562f40d`, `cb366f33580c7ef26ee63aa2c22c480fed712752` e `fcc64f342994400bc4d20dc03c7c3137f28b96e1`: novas transcrições e vínculos pertencem à revisão vigente; operações em resultados substituídos são bloqueadas; histórico de vínculos fica consultável; resultados antigos aparecem como substituídos.
+- Proteções adicionais no banco contra associação/normalização de resultados substituídos: commits `4498583ec43915f11ed3da7b1f31189f1463b009` e `f7051fd4dc012a3d1dd91287c9135fd529e9ed0f`.
+- Testes de migração, integridade e atualização do esquema v11: commits `2d989dc0daa35aa8c63e34862a29ffa46e227494`, `4a2f0337ef0c50bb7fc1a942518761b469c20124`, `3c266d9ddd1a3ecc2769e1c2b3ca36cefb79d65d`, `422316593d853877edd41ef99a2c6f1e64337b83`, `a7a8f6a327c9be5f4e0a42e5055c5d4c89fd3e52`, `fce178b0e27c503764b3be0008e06422f66d99c0` e `2fa0c4d0968db774a400c4684575230d748c4bc3`.
+- CI final do commit `2fa0c4d0968db774a400c4684575230d748c4bc3`: run `51740248145`, suíte completa **success**. O teste valida reabertura, preservação do resultado antigo, substituição do vínculo, novo resultado associado à revisão nova, obrigatoriedade do responsável e imutabilidade do histórico.
+- C-02 concluído. Próximo item: A-08.
