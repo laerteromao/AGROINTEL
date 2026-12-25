@@ -74,6 +74,9 @@ O schema está na versão 15. Há cadastro de propriedades/talhões/amostras, fl
 2. Reabrir laudo exige nome do responsável e motivo.
 3. A mesma pessoa pode propor e aprovar enquanto houver um único operador; o nome de quem executa cada ação deve ficar registrado.
 4. Não alterar `main`, não fazer merge, não apagar o banco legado e não usar dados reais durante o hardening.
+5. Correção administrativa altera somente o documento; os vínculos acompanham a nova revisão e a transição fica registrada. Alteração de valores exige reabertura do laudo.
+6. Reabrir um laudo ou revogar uma fonte técnica substitui os derivados aprovados/pendentes, sem apagar o histórico.
+7. Não marcar como concluído um achado que permaneça parcial ou sem validação suficiente.
 
 ## 5. Limitações e segurança
 
@@ -86,11 +89,12 @@ O schema está na versão 15. Há cadastro de propriedades/talhões/amostras, fl
 
 ## 6. Próxima sequência
 
-1. Preparar nova auditoria independente, usando esta branch e o commit atual como referência; solicitar que o auditor confirme também as limitações e os itens parciais/pendentes.
-2. Após receber a auditoria, priorizar correções de segurança e integridade que forem confirmadas, mantendo o fluxo teste vermelho → correção → suíte verde → commit.
-3. Concluir a parte pendente de A-08: edição/arquivamento auditáveis de propriedades, talhões, amostras e laboratórios, sem exclusão física.
-4. Manter M-05 bloqueado até validação agronômica profissional e M-06 até decisão expressa do usuário.
-5. Não liberar dados reais nem funções agronômicas antes de validação profissional, controles operacionais e auditoria de liberação.
+1. Completar A-07: exigir autoria declarada também em transcrições, vínculos, propostas e criação de itens do catálogo; registrar antes/depois quando aplicável.
+2. Executar validação manual da interface Streamlit no computador de desenvolvimento, cobrindo correção administrativa, retificação, reabertura, decisões de catálogo, manutenção de cadastros, backup e restauração.
+3. Concluir A-01/A-04/B-02 com verificação operacional de rede e dos fluxos completos da tela; a suíte automatizada não substitui esse teste.
+4. Avaliar N-06 separadamente: convenção decimal declarada por laudo, sem inferência automática.
+5. Manter M-05 bloqueado até validação agronômica profissional e M-06 até decisão expressa do usuário.
+6. Não liberar dados reais nem funções agronômicas antes de validação profissional, controles operacionais e auditoria de liberação.
 
 ## 7. Histórico e rastreabilidade
 
