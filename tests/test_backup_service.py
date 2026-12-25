@@ -66,20 +66,26 @@ class FullBackupTests(unittest.TestCase):
 
 
     def test_restore_rejects_noncanonical_document_paths(self):
-        payload = b"conteudo ficticio"
-        entry = "documents//unexpected/nested.pdf"
-        manifest = {
-            "format_version": 1,
-            "schema_version": database.SCHEMA_VERSION,
-            "files": {entry: {"sha256": hashlib.sha256(payload).hexdigest(), "size": len(payload)},
-                      "database.sqlite3": {"sha256": "0" * 64, "size": 0}}
+        create_full_backup(self.backup)
+        with zipfile.ZipFile(self.backup, "r") as source:
+            manifest = json.loads(source.read("manifest.json"))
+            members = {name: source.read(name) for name in source.namelist()
+                       if name != "manifest.json"}
+        sentinel = Path(self.tmp.name) / "must_not_be_created.txt"
+        entry = "documents/" + str(sentinel).lstrip("/")
+        payload = b"documento ficticio"
+        members[entry] = payload
+        manifest["files"][entry] = {
+            "sha256": hashlib.sha256(payload).hexdigest(),
+            "size": len(payload),
         }
-        with zipfile.ZipFile(self.backup, "w") as archive:
-            archive.writestr("manifest.json", json.dumps(manifest))
-            archive.writestr(entry, payload)
-            archive.writestr("database.sqlite3", b"")
+        with zipfile.ZipFile(self.backup, "w") as target:
+            target.writestr("manifest.json", json.dumps(manifest))
+            for name, content in members.items():
+                target.writestr(name, content)
         with self.assertRaises(ValueError):
             restore_full_backup(self.backup)
+        self.assertFalse(sentinel.exists())
 
 
 if __name__ == "__main__":
