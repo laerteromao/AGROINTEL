@@ -77,6 +77,18 @@ class ReportRecoveryTests(unittest.TestCase):
         self.assertIn("Responsável fictício", event["reason"])
         self.assertIn("Código do laboratório conferido novamente", event["reason"])
 
+    def test_same_laboratory_sample_label_cannot_map_to_two_internal_samples(self):
+        second_sample = create_sample(self.org, "REC-SAMPLE-02")
+        link_report_sample(self.org, self.report, self.sample, "A-01")
+        with self.assertRaises(ValueError):
+            link_report_sample(self.org, self.report, second_sample, " a-01 ")
+
+    def test_report_cannot_be_accepted_without_any_active_result(self):
+        link_report_sample(self.org, self.report, self.sample, "A-01")
+        review_report_sample(self.org, self.report, self.sample, True)
+        with self.assertRaises(ValueError):
+            close_report_review(self.org, self.report, True, "Sem resultados")
+
     def test_rejected_link_cannot_be_reopened_after_report_is_closed(self):
         from agrointel.services import reopen_report_sample_link
         link_report_sample(self.org, self.report, self.sample, "A-01")
