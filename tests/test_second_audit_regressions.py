@@ -202,7 +202,7 @@ class SecondAuditRegressionTests(unittest.TestCase):
                     """INSERT OR REPLACE INTO audit_events(
                        id,organization_id,entity_type,entity_id,action,reason,occurred_at,
                        actor_label,before_json,after_json)
-                       VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                       VALUES(?,?,?,?,?,?,?,?,?,?)""",
                     tuple(event),
                 )
 
