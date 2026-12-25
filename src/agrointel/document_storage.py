@@ -120,8 +120,11 @@ def attach_report_revision(org_id, report_id, filename, content, revision_kind, 
     if revision_kind not in {"official_correction", "administrative_correction"}:
         raise ValueError("Tipo de revisão inválido.")
     reason = (reason or "").strip()
+    author_label = (author_label or "").strip()
     if not reason:
         raise ValueError("Informe obrigatoriamente o motivo da revisão.")
+    if revision_kind == "official_correction" and not author_label:
+        raise ValueError("Informe o nome do responsável pela retificação oficial.")
     if not isinstance(content, (bytes, bytearray)) or not content:
         raise ValueError("O arquivo está vazio ou é inválido.")
     content = bytes(content)
@@ -144,15 +147,52 @@ def attach_report_revision(org_id, report_id, filename, content, revision_kind, 
         os.replace(temporary, destination)
         with transaction() as db:
             report = db.execute(
-                "SELECT id FROM reports WHERE id=? AND organization_id=?",
+                "SELECT id,status FROM reports WHERE id=? AND organization_id=?",
                 (report_id, org_id),
             ).fetchone()
             if not report:
                 raise ValueError("Laudo inexistente ou de outra organização.")
+            current_revision = db.execute(
+                "SELECT id FROM report_revisions WHERE report_id=? AND is_current=1",
+                (report_id,),
+            ).fetchone()
+            if not current_revision:
+                raise ValueError("A versão vigente do laudo não foi encontrada.")
             current = db.execute(
                 "SELECT COALESCE(MAX(version_number),0) AS version FROM report_revisions WHERE report_id=?",
                 (report_id,),
             ).fetchone()["version"]
+            if revision_kind == "official_correction":
+                db.execute(
+                    """INSERT INTO report_sample_link_history(
+                       id,report_id,sample_id,report_revision_id,laboratory_sample_label,link_status)
+                       SELECT lower(hex(randomblob(16))),report_id,sample_id,report_revision_id,
+                              laboratory_sample_label,link_status
+                       FROM report_samples WHERE report_id=?""",
+                    (report_id,),
+                )
+                db.execute(
+                    """UPDATE lab_result_normalizations SET status='superseded'
+                       WHERE lab_result_id IN (SELECT id FROM lab_results WHERE report_id=?)
+                       AND status IN ('pending_review','approved','rejected')""",
+                    (report_id,),
+                )
+                db.execute(
+                    """UPDATE lab_result_catalog_links SET status='superseded'
+                       WHERE lab_result_id IN (SELECT id FROM lab_results WHERE report_id=?)
+                       AND status IN ('pending_review','approved','rejected')""",
+                    (report_id,),
+                )
+                db.execute(
+                    "UPDATE lab_results SET record_status='superseded' WHERE report_id=? AND record_status='active'",
+                    (report_id,),
+                )
+                db.execute("DELETE FROM report_samples WHERE report_id=?", (report_id,))
+                db.execute(
+                    """UPDATE reports SET status='pending_review',reviewed_at=NULL,review_notes=NULL
+                       WHERE id=? AND organization_id=?""",
+                    (report_id,org_id),
+                )
             db.execute(
                 "UPDATE report_revisions SET is_current=0 WHERE report_id=? AND is_current=1",
                 (report_id,),
@@ -166,7 +206,7 @@ def attach_report_revision(org_id, report_id, filename, content, revision_kind, 
                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1)""",
                 (revision_id,report_id,org_id,current+1,revision_kind,reason,
                  original_name,digest,mime,storage_key,len(content),
-                 (author_label or "").strip() or None),
+                 author_label or None),
             )
             db.execute(
                 """UPDATE reports SET document_filename=?,document_sha256=?,document_mime_type=?,
@@ -176,7 +216,8 @@ def attach_report_revision(org_id, report_id, filename, content, revision_kind, 
             db.execute(
                 """INSERT INTO audit_events(id,organization_id,entity_type,entity_id,action,reason)
                    VALUES(?,?,?,?,?,?)""",
-                (new_id(),org_id,"report",report_id,"revision_"+revision_kind,reason),
+                (new_id(),org_id,"report",report_id,"revision_"+revision_kind,
+                 f"Responsável: {author_label or 'não informado'}. Motivo: {reason}"),
             )
         return {"revision_id":revision_id,"version_number":current+1,"filename":original_name,
                 "sha256":digest,"mime_type":mime,"size_bytes":len(content),"storage_key":storage_key}
