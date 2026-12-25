@@ -104,10 +104,10 @@ class ReportDocumentStorageTests(unittest.TestCase):
         report = create_report(self.org, "RET-REPORT-01", laboratory)
         attach_report_document(self.org, report, "original.pdf", b"%PDF-1.7\\noriginal")
         link_report_sample(self.org, report, sample, "PONTO 01")
-        review_report_sample(self.org, report, sample, True)
+        review_report_sample(self.org, report, sample, True, "Responsável fictício")
         old_result = add_lab_result(self.org, report, sample, "pH", "5,2")
-        review_lab_result(self.org, old_result, "accepted")
-        close_report_review(self.org, report, True, "Conferência inicial")
+        review_lab_result(self.org, old_result, "accepted", reviewer_label="Responsável fictício")
+        close_report_review(self.org, report, True, "Conferência inicial", reviewer_label="Responsável fictício")
 
         revision = attach_report_revision(
             self.org, report, "retificado.pdf", b"%PDF-1.7\\nretificado",
@@ -136,7 +136,7 @@ class ReportDocumentStorageTests(unittest.TestCase):
             create_lab_result_normalization(self.org, old_result, "vinculo-inexistente", "teste")
 
         link_report_sample(self.org, report, sample, "PONTO 01")
-        review_report_sample(self.org, report, sample, True)
+        review_report_sample(self.org, report, sample, True, "Responsável fictício")
         new_result = add_lab_result(self.org, report, sample, "pH", "5,6")
         with database.transaction() as db:
             new_row = db.execute(
