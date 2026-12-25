@@ -60,6 +60,19 @@ class FullBackupTests(unittest.TestCase):
             restore_full_backup(self.backup)
         self.assertEqual(read_report_document(self.org, self.report), self.content)
 
+    def test_restore_streams_archive_files_instead_of_reading_them_all_at_once(self):
+        create_full_backup(self.backup)
+        original_read = zipfile.ZipFile.read
+
+        def manifest_only_read(archive, name, pwd=None):
+            if name != "manifest.json":
+                raise AssertionError("Backup members must be streamed with ZipFile.open().")
+            return original_read(archive, name, pwd)
+
+        with patch.object(zipfile.ZipFile, "read", manifest_only_read):
+            result = restore_full_backup(self.backup)
+        self.assertEqual(result["documents_restored"], 1)
+
     def test_restore_rejects_missing_backup(self):
         with self.assertRaises(FileNotFoundError):
             restore_full_backup(Path(self.tmp.name) / "missing.zip")
