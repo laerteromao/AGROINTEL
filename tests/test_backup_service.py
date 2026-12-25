@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from agrointel import database
 from agrointel.services import ensure_default_organization, create_report
 from agrointel.document_storage import attach_report_document, read_report_document
-from agrointel.backup_service import create_full_backup, restore_full_backup
+from agrointel.backup_service import create_full_backup, restore_full_backup, list_document_anomalies, quarantine_document_anomalies
 
 
 class FullBackupTests(unittest.TestCase):
@@ -123,6 +123,28 @@ class FullBackupTests(unittest.TestCase):
         path.unlink()
         with self.assertRaises((ValueError, FileNotFoundError)):
             create_full_backup(self.backup)
+
+
+    def test_known_system_file_does_not_block_backup(self):
+        root = Path(self.tmp.name) / "documents" / "reports"
+        (root / "Thumbs.db").write_bytes(b"cache ficticio")
+        result = create_full_backup(self.backup)
+        self.assertEqual(result["files"], 2)
+        self.assertTrue(self.backup.is_file())
+
+    def test_orphan_document_can_be_quarantined_only_with_confirmation(self):
+        root = Path(self.tmp.name) / "documents" / "reports"
+        orphan = root / "documento-sem-registro.pdf"
+        orphan.write_bytes(b"%PDF-1.4\nórfão fictício")
+        anomalies = list_document_anomalies()
+        self.assertIn("documento-sem-registro.pdf", [item["name"] for item in anomalies])
+        with self.assertRaises(ValueError):
+            quarantine_document_anomalies(confirmed=False)
+        moved = quarantine_document_anomalies(confirmed=True)
+        self.assertTrue(moved)
+        self.assertFalse(orphan.exists())
+        self.assertTrue(all(Path(item["quarantine_path"]).is_file() for item in moved))
+        create_full_backup(self.backup)
 
 
 if __name__ == "__main__":
