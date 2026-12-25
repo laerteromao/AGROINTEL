@@ -100,7 +100,7 @@ elif page=="Laudos laboratoriais":
             with st.form("report_revision",clear_on_submit=True):
                 revision_kind=st.selectbox("Natureza",["official_correction","administrative_correction"],format_func=lambda x:"Retificação oficial emitida pelo laboratório" if x=="official_correction" else "Correção administrativa/manual")
                 revision_reason=st.text_area("Motivo obrigatório")
-                revision_author=st.text_input("Autor/responsável (opcional)")
+                revision_author=st.text_input("Nome do responsável (obrigatório para retificação oficial)")
                 revision_file=st.file_uploader("Novo documento (PDF, PNG ou JPEG; até 20 MB)",type=["pdf","png","jpg","jpeg"],key="revision_document")
                 if st.form_submit_button("Registrar nova versão"):
                     try:
@@ -144,8 +144,8 @@ elif page=="Laudos laboratoriais":
                         try: add_lab_result(ORG,rid,confirmed_map[internal_sample],parameter,value,unit,result_notes); st.success("Resultado transcrito como não conferido.")
                         except Exception as e: st.error(str(e))
             for item in list_lab_results(ORG,rid):
-                st.write(f"{item['original_parameter_label']}: {item['original_value_text']} {item['original_unit_text'] or ''} · {item['quality_status']}")
-                if item["quality_status"]=="unreviewed":
+                st.write(f"{item['original_parameter_label']}: {item['original_value_text']} {item['original_unit_text'] or ''} · {item['quality_status']} · {item['record_status']}")
+                if item["quality_status"]=="unreviewed" and item["record_status"]=="active":
                     choice=st.selectbox("Conferência",["Selecione...","accepted","accepted_with_warning","restricted","rejected_for_use"],key="quality_"+item["id"])
                     if st.button("Salvar conferência",key="save_quality_"+item["id"]):
                         if choice=="Selecione...":
