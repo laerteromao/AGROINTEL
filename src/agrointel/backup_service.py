@@ -6,6 +6,7 @@ import re
 import shutil
 import sqlite3
 import tempfile
+import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
 
@@ -14,6 +15,52 @@ from .document_storage import document_root
 
 FORMAT_VERSION = 1
 MAX_BACKUP_BYTES = 2 * 1024 * 1024 * 1024
+
+KNOWN_SYSTEM_FILES = {"thumbs.db", "desktop.ini", ".ds_store", "ehthumbs.db"}
+
+
+def list_document_anomalies():
+    """Lista arquivos não reconhecidos ou sem vínculo no banco, sem alterá-los."""
+    root = document_root()
+    with sqlite3.connect(database.database_path()) as db:
+        expected = set(_document_records(db))
+    anomalies = []
+    for path in sorted(root.rglob("*")):
+        if path.is_dir() and not path.is_symlink():
+            continue
+        relative = path.relative_to(root).as_posix()
+        if path.name.lower() in KNOWN_SYSTEM_FILES:
+            continue
+        if path.is_symlink():
+            anomalies.append({"name": relative, "reason": "link simbólico"})
+        elif not re.fullmatch(r"[0-9a-f]{32}\\.(pdf|png|jpg)", relative):
+            anomalies.append({"name": relative, "reason": "nome ou caminho não reconhecido"})
+        elif relative not in expected:
+            anomalies.append({"name": relative, "reason": "documento sem registro no banco"})
+    return anomalies
+
+
+def quarantine_document_anomalies(confirmed=False):
+    """Move anomalias para quarentena somente após confirmação explícita."""
+    if not confirmed:
+        raise ValueError("Confirme explicitamente a movimentação para quarentena.")
+    root = document_root()
+    anomalies = list_document_anomalies()
+    if not anomalies:
+        return []
+    quarantine_dir = root.parent / "quarantine" / uuid.uuid4().hex
+    moved = []
+    for item in anomalies:
+        source = root / item["name"]
+        destination = quarantine_dir / item["name"]
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(source, destination)
+        moved.append({
+            "name": item["name"],
+            "reason": item["reason"],
+            "quarantine_path": str(destination),
+        })
+    return moved
 
 
 def _sha256(path):
@@ -63,9 +110,14 @@ def create_full_backup(destination):
             if path.is_symlink():
                 raise ValueError("Backup interrompido: link simbólico encontrado na pasta de documentos.")
             if path.is_file():
+                if path.name.lower() in KNOWN_SYSTEM_FILES:
+                    continue
                 relative = path.relative_to(root).as_posix()
                 if not re.fullmatch(r"[0-9a-f]{32}\.(pdf|png|jpg)", relative):
-                    raise ValueError("Estrutura inesperada na pasta de documentos.")
+                    raise ValueError(
+                        f"Arquivo inesperado na pasta de documentos: {relative}. "
+                        "Revise a lista de anomalias e mova-o para quarentena com confirmação."
+                    )
                 disk_documents[relative] = path
         if set(disk_documents) != set(expected_documents):
             raise ValueError("Backup interrompido: arquivos no disco não correspondem aos documentos registrados no banco.")
